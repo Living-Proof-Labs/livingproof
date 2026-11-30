@@ -27,8 +27,8 @@ def _pins():
     pins = []
     for path in sorted(WORKFLOWS.glob("*.y*ml")):
         for match in USES.finditer(path.read_text()):
-            if "/.github/workflows/" in match["action"]:
-                continue  # reusable workflows are pinned by release tag
+            if "/.github/workflows/" in match["action"] or match["action"].startswith("Living-Proof-Labs/"):
+                continue  # Living Proof Labs workflows and actions are pinned by release tag
             pins.append((path.name, match["action"], match["ref"], match["tag"]))
     return pins
 

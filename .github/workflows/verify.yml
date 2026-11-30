@@ -292,7 +292,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
-    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.10.9
+    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.11.0
     with:
       draft-release: true
   assets:
@@ -341,21 +341,22 @@ jobs:
       - name: Assemble checksums for public packages and evidence
         run: |
           python tools/release_assets.py release-assets
-      - name: Attach all assets before publication
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$RELEASE_TAG" release-assets/*.whl release-assets/*.tar.gz release-assets/*.deb release-assets/compatibility-*.json release-assets/compatibility-*.md release-assets/registry-*.json release-assets/registry-*.md release-assets/SHA256SUMS --repo "$GITHUB_REPOSITORY"
-      - name: Append verified digest-pinned container instructions
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view "$RELEASE_TAG" --json body --jq .body --repo "$GITHUB_REPOSITORY" > notes.md
-          cat release-assets/registry-*.md >> notes.md
-          gh release edit "$RELEASE_TAG" --notes-file notes.md --repo "$GITHUB_REPOSITORY"
-      - name: Publish the tested draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$RELEASE_TAG" --draft=false --repo "$GITHUB_REPOSITORY"
+      - name: Prepare digest-pinned container instructions
+        run: cat release-assets/registry-*.md > registry-notes.md
+      - name: Attach assets, publish draft release, and verify public downloads
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@v9.11.0
+        with:
+          tag: ${{ needs.release.outputs.git-tag }}
+          notes-append-file: registry-notes.md
+          assets: |
+            release-assets/*.whl
+            release-assets/*.tar.gz
+            release-assets/*.deb
+            release-assets/compatibility-*.json
+            release-assets/compatibility-*.md
+            release-assets/registry-*.json
+            release-assets/registry-*.md
+            release-assets/SHA256SUMS
   consume-public:
     needs: [release, publish]
     if: needs.release.outputs.draft-created == 'true'
