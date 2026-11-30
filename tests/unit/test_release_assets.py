@@ -37,8 +37,14 @@ def test_registry_verification_gates_publication_without_permission_expansion():
     assert jobs['registry-consumption']['needs'] == ['release', 'manifest']
     assert 'registry-consumption' in jobs['publish']['needs']
     steps = jobs['publish']['steps']
-    upload, = [step['run'] for step in steps if 'gh release upload' in step.get('run', '')]
-    assert 'release-assets/*.tar ' not in upload
+    publish_step, = [
+        step for step in steps
+        if str(step.get('uses', '')).startswith(
+            'Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@'
+        )
+    ]
+    upload = publish_step['with']['assets']
+    assert 'release-assets/*.tar' not in upload.split()
     for asset in ('*.whl', '*.tar.gz', '*.deb', 'compatibility-*.json',
                   'compatibility-*.md', 'registry-*.json', 'registry-*.md', 'SHA256SUMS'):
         assert f'release-assets/{asset}' in upload
