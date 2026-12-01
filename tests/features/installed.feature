@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 Feature: Use the installed Living Proof Labs command home
   These examples run packaged wheels in fresh containers with networking disabled.
-  The reporting image includes the explicitly selected release in reporter-release.txt.
+  A neutral test plugin is installed only inside disposable test containers.
 
   Scenario: Root help teaches the available command families
     Given the root-only installed image
@@ -21,29 +21,18 @@ Feature: Use the installed Living Proof Labs command home
     Then the exit status is 0
     And the output contains "--version"
 
-  Scenario: Installed root discovers the reporting plugin
-    Given the reporting installed image
-    When I run "livingproof plugins status livingproof-capability-report"
+  Scenario: Installed root discovers a neutral packaged plugin
+    Given the fixture installed image
+    When I run "livingproof capability fixture --mode beta"
     Then the exit status is 0
-    And the output contains "livingproof-capability-report"
-    When I run "livingproof capability report --help"
-    Then the exit status is 0
-    And the output contains "validate"
-    And the output contains "render"
+    And the output contains "beta"
 
-  Scenario: Installed root validates a published example bundle
-    Given the reporting installed image
-    When I run "livingproof capability report validate /input/manifest.json"
-    Then the exit status is 0
-    And the output contains "Valid bundle structure"
-
-  Scenario: Missing manifest fails with useful command usage
-    Given the reporting installed image
-    When I run "livingproof capability report validate /input/missing.json"
+  Scenario: Invalid plugin choice fails with useful command usage
+    Given the fixture installed image
+    When I run "livingproof capability fixture --mode invalid"
     Then the exit status is 2
-    And the output contains "Usage:"
+    And the output contains "Invalid value"
     And the output contains "--help"
-    And the output contains "does not exist"
 
   Scenario: Plugin status overview reports missing plugins offline
     Given the root-only installed image
@@ -53,12 +42,3 @@ Feature: Use the installed Living Proof Labs command home
     When I run "livingproof plugins status livingproof-capability-report"
     Then the exit status is 1
     And the output contains "not installed"
-
-  Scenario: Plugin status overview reports installed plugin versions offline
-    Given the reporting installed image
-    When I run "livingproof plugins status"
-    Then the exit status is 0
-    And the output contains "livingproof-capability-report: installed ("
-    When I run "livingproof plugins status livingproof-capability-report"
-    Then the exit status is 0
-    And the output contains "livingproof-capability-report "

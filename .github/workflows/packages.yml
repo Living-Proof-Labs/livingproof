@@ -146,7 +146,6 @@ jobs:
           (cd common && sha256sum --ignore-missing -c SHA256SUMS-amd64)
           cp common/livingproof_*_all.deb dist/
       - run: task setup
-      - run: uv run --locked --no-sync python tools/fetch_reporter.py --distributions
       - run: task test:installed
         env:
           LIVINGPROOF_GITHUB_TOKEN: ${{ github.token }}

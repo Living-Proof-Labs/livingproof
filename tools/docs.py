@@ -140,19 +140,17 @@ def installed_evidence(guide):
     version = wheel.name.split('-')[1]
     arch = {'x86_64': 'amd64', 'aarch64': 'arm64'}[platform.machine()]
     helps = ['# Installed terminal help', '']
-    for suffix, commands in [('', [[], ['capability'], ['plugins'], ['completion']]),
-                             ('-reporting', [['capability', 'report'],
-                                            ['capability', 'report', 'validate'],
-                                            ['capability', 'report', 'render']])]:
-        image = f'ghcr.io/living-proof-labs/livingproof:{version}{suffix}-{arch}'
-        identity = run(['docker', 'image', 'inspect', '--format', '{{.Id}}', image]).strip()
-        helps += [f'Installed image: `{image}` (`{identity}`).', '']
-        for command in commands:
-            help_text = run(['docker', 'run', '--rm', '--network=none', '--read-only',
-                             image, *command, '--help'])
-            helps += ['```text', '$ livingproof ' + ' '.join([*command, '--help'])]
-            helps += help_text.splitlines()
-            helps += ['```', '']
+    image = f'ghcr.io/living-proof-labs/livingproof:{version}-{arch}'
+    identity = run(['docker', 'image', 'inspect', '--format', '{{.Id}}', image]).strip()
+    helps += [f'Installed image: `{image}` (`{identity}`).', '']
+    for command in [[], ['capability'], ['plugins'], ['completion']]:
+        help_text = run(['docker', 'run', '--rm', '--network=none', '--read-only',
+                         image, *command, '--help'])
+        helps += ['```text', '$ livingproof ' + ' '.join([*command, '--help'])]
+        helps += help_text.splitlines()
+        helps += ['```', '']
+    helps += ['Reporter commands are documented in the '
+              '[Reporter manual](https://docs.livingprooflabs.com/livingproof-capability-report/).', '']
     (guide / 'terminal-help.md').write_text('\n'.join(helps))
     # Preserve a small, explicit provenance record alongside the public manual.
     commit = run(['git', 'rev-parse', 'HEAD'], cwd=ROOT).strip()
@@ -166,7 +164,6 @@ def installed_evidence(guide):
                          + os.environ['GITHUB_RUN_ID'] if 'GITHUB_RUN_ID' in os.environ else None),
         'root_wheel': wheel.name,
         'root_wheel_sha256': hashlib.sha256(wheel.read_bytes()).hexdigest(),
-        'reporter_release': (ROOT / 'reporter-release.txt').read_text().split()[0],
         'architecture': arch,
         'scenario_source_sha256': hashlib.sha256(
             (ROOT / 'tests/features/installed.feature').read_bytes()).hexdigest(),
@@ -180,19 +177,18 @@ def build():
     stage()
     packages = OUTPUT / 'packages'
     wheel, = (ROOT / 'dist').glob('livingproof-*.whl')
-    reporter = (ROOT / 'reporter-release.txt').read_text().split()[0][1:]
     subprocess.run(['uv', 'pip', 'install', '--no-index', '--target', str(packages),
-                    '--find-links', str(ROOT / 'dist/wheels'), str(wheel),
-                    f'livingproof-capability-report=={reporter}'], check=True)
+                    '--find-links', str(ROOT / 'dist/wheels'), str(wheel)], check=True)
     env = {**os.environ, 'PYTHONPATH': str(packages)}
     probe = """import json
 from pathlib import Path
-import livingproof, livingproof_capability_report
+import livingproof
+from importlib import metadata
 from livingproof.cli import main
 import click
 root = Path.cwd() / 'packages'
-for module in (livingproof, livingproof_capability_report):
-    assert Path(module.__file__).is_relative_to(root), module.__file__
+assert Path(livingproof.__file__).is_relative_to(root), livingproof.__file__
+assert not metadata.entry_points(group='livingproof.capability.commands'), 'Manual must use root CLI only'
 def walk(command, name):
     result = [{'command': name, 'options': [opt for p in command.params if isinstance(p, click.Option) for opt in p.opts]}]
     if isinstance(command, click.Group):

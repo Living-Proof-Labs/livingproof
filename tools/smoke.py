@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Verify wheel consumption outside the source tree, optionally with the real reporter."""
+"""Verify root wheel/source consumption and neutral plugin lifecycle outside the checkout."""
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 import venv
 
 from completion_probe import probe as completion_probe
+from plugin_fixture import artifacts
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -54,65 +54,14 @@ def smoke():
             script = run([command], work, env={**os.environ,
                          "_LIVINGPROOF_COMPLETE": f"{shell}_source"})
             assert "livingproof" in script
-        # Build a real installed distribution to exercise importlib.metadata discovery.
-        fixture = work / "fixture"
-        fixture.mkdir()
-        (fixture / "pyproject.toml").write_text(
-            '[build-system]\nrequires=["hatchling==1.27.0"]\n'
-            'build-backend="hatchling.build"\n[project]\n'
-            'name="probe"\nversion="1.0.0"\n'
-            '[project.entry-points."livingproof.capability.commands"]\n'
-            'probe="probe:command"\n')
-        (fixture / "probe.py").write_text(
-            'import click\n@click.command()\ndef command():\n    click.echo("installed probe")\n')
-        run([python, "-m", "pip", "install", fixture], work)
-        assert "installed probe" in run([command, "capability", "probe"], work)
-        reporter = os.environ.get("REPORTER_WHEEL")
-        bundle = os.environ.get("REPORTER_BUNDLE")
-        if not reporter and not bundle and (ROOT / "artifacts/reporter/source").exists():
-            installed_candidates = list((ROOT / "artifacts/reporter").glob("*.whl"))
-            assert len(installed_candidates) == 1
-            reporter = str(installed_candidates[0])
-            bundle = str(ROOT / "artifacts/reporter/source/examples/bundle")
-        assert bool(reporter) == bool(bundle), "Set both REPORTER_WHEEL and REPORTER_BUNDLE"
-        if reporter:
-            run([python, "-m", "pip", "install", Path(reporter).resolve()], work)
-            completion_probe("installed", completion_setup)
-            shutil.copytree(Path(bundle).resolve(), work / "bundle")
-            standalone = bin_dir / "livingproof-capability-report"
-            nested_version = run([command, "capability", "report", "--version"],
-                                 work, env=version_env)
-            standalone_version = run([standalone, "--version"], work, env=version_env)
-            assert nested_version.split(", version ", 1)[1] == standalone_version.split(", version ", 1)[1]
-            assert run([command, "--version"], work, env=version_env) == root_version
-            for prefix, label in [([command, "capability", "report"], "nested"),
-                                  ([standalone], "standalone")]:
-                run([*prefix, "--help"], work)
-                run([*prefix, "validate", "bundle/manifest.json"], work)
-                run([*prefix, "render", "bundle/manifest.json", "--format", "json",
-                     "-o", f"{label}.json"], work)
-                for format in ("table", "json", "html", "csv"):
-                    run([*prefix, "render", f"{label}.json", "--format", format,
-                         "-o", f"{label}.{format}.out"], work)
-                run([*prefix, "render", "bundle/manifest.json", "--format", "json",
-                     "-o", f"{label}.json"], work, 1)
-                run([*prefix, "validate", "missing.json"], work, 2)
-            assert json.loads((work / "nested.json").read_text()) == json.loads(
-                (work / "standalone.json").read_text())
-            for format in ("table", "json", "html", "csv"):
-                assert (work / f"nested.{format}.out").read_bytes() == (
-                    work / f"standalone.{format}.out").read_bytes()
-            completion = run([command], work, env={**os.environ,
-                "_LIVINGPROOF_COMPLETE": "bash_complete",
-                "COMP_WORDS": "livingproof capability report r", "COMP_CWORD": "3"})
-            assert "plain,render" in completion
-            run([python, "-c", "from livingproof_capability_report import render, validate_bundle"], work)
-            run([python, "-m", "pip", "uninstall", "-y", "livingproof-capability-report"], work)
-            completion_probe("absent", completion_setup)
-            run([python, "-m", "pip", "install", Path(reporter).resolve()], work)
-            print("PASS: clean installed real reporter delegation, all formats, errors and completion")
-        else:
-            print("NOT RUN: real reporter consumption (set REPORTER_WHEEL and REPORTER_BUNDLE)")
+        run([python, ROOT / 'tools/test_plugin_lifecycle.py', 'wheel',
+             ROOT / 'artifacts/test-plugin'], work,
+            env={**os.environ, 'PATH': str(bin_dir) + os.pathsep + previous_path})
+        run([python, "-m", "pip", "install", "--no-index",
+             artifacts(ROOT / "artifacts/test-plugin", "wheel")[0][1]], work)
+        completion_probe("installed", completion_setup)
+        run([python, "-m", "pip", "uninstall", "-y", artifacts(ROOT / "artifacts/test-plugin", "wheel")[0][0][0]], work)
+        completion_probe("absent", completion_setup)
         sources = list(distribution.glob("livingproof-*.tar.gz"))
         assert len(sources) == 1, "Build exactly one source archive first"
         venv.create(work / "source-env", with_pip=True)
@@ -127,7 +76,7 @@ def smoke():
                 "print(json.dumps({'os':platform.freedesktop_os_release(), "
                 "'architecture':platform.machine(), 'python':platform.python_version(), "
                 "'versions':{name:version(name) for name in "
-                "('livingproof','livingproof-capability-report')}}))"], work))
+                "('livingproof','livingproof-common')}}))"], work))
             record.update(outcome="PASS", execution="native", install_method="wheel-and-source",
                           evidence=os.environ.get("COMPATIBILITY_EVIDENCE", "local execution"))
             Path(os.environ["SMOKE_RECORD"]).write_text(json.dumps(record, indent=2) + "\n")

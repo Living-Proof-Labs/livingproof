@@ -69,9 +69,3 @@ ENV PATH="/opt/livingproof/bin:${PATH}"
 WORKDIR /data
 ENTRYPOINT ["livingproof"]
 CMD ["--help"]
-
-FROM runtime AS reporting
-ARG REPORTER_VERSION
-LABEL io.livingproof.reporter.version="${REPORTER_VERSION}"
-COPY dist/wheels/ /tmp/wheels/
-RUN /opt/livingproof/bin/pip install --no-index --find-links=/tmp/wheels "livingproof-capability-report==${REPORTER_VERSION}" && rm -rf /tmp/wheels
