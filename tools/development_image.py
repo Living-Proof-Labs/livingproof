@@ -23,7 +23,7 @@ def configuration(image, destination, expected_id=None):
     elif not re.fullmatch(r'ghcr.io/living-proof-labs/livingproof@sha256:[0-9a-f]{64}', image):
         raise ValueError('Use an immutable released manifest digest')
     config = json.loads((ROOT / '.devcontainer/devcontainer.json').read_text())
-    del config['build']
+    config.pop('build', None)
     config['image'] = image
     Path(destination).write_text(json.dumps(config, indent=2) + '\n')
 

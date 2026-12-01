@@ -40,7 +40,9 @@ def test_compose_passes_proxy_vars_and_optional_ca():
 
 def test_devcontainer_passes_proxy_vars_and_optional_ca():
     config = json.loads((ROOT / '.devcontainer/devcontainer.json').read_text())
-    assert config['build']['args']['APT_MIRROR'] == '${localEnv:APT_MIRROR}'
+    assert 'build' not in config
+    assert config['image'].startswith('ghcr.io/living-proof-labs/livingproof:')
+    assert '@sha256:' in config['image']
     environment = config['containerEnv']
     for name in PROXY_VARS:
         assert environment[name] == '${localEnv:%s}' % name

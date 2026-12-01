@@ -9,9 +9,17 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_released_config_only_replaces_build(tmp_path):
+@pytest.mark.parametrize('selector', ['image', 'build'])
+def test_released_config_only_replaces_selector(tmp_path, monkeypatch, selector):
     config = runpy.run_path(str(ROOT / 'tools/development_image.py'))['configuration']
     original = json.loads((ROOT / '.devcontainer/devcontainer.json').read_text())
+    if selector == 'build':
+        original.pop('image', None)
+        original['build'] = {'dockerfile': '../Dockerfile', 'target': 'development'}
+    source = tmp_path / 'source'
+    (source / '.devcontainer').mkdir(parents=True)
+    (source / '.devcontainer/devcontainer.json').write_text(json.dumps(original))
+    monkeypatch.setitem(config.__globals__, 'ROOT', source)
     image = 'ghcr.io/living-proof-labs/livingproof@sha256:' + 'a' * 64
     target = tmp_path / 'devcontainer.json'
     config(image, target)
