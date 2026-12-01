@@ -22,6 +22,8 @@ def run(args, cwd, expected=0, env=None):
 
 
 def smoke():
+    from fetch_common import selection
+    common_wheel = selection()["wheel"]
     distribution = Path(os.environ.get("LIVINGPROOF_DIST", ROOT / "dist"))
     wheels = list(distribution.glob("livingproof-*.whl"))
     assert len(wheels) == 1, "Build exactly one candidate wheel first"
@@ -31,7 +33,7 @@ def smoke():
         bin_dir = work / "env" / ("Scripts" if os.name == "nt" else "bin")
         python = bin_dir / "python"
         command = bin_dir / "livingproof"
-        run([python, "-m", "pip", "install", distribution / "livingproof_common-1.0.51-py3-none-any.whl", wheels[0]], work)
+        run([python, "-m", "pip", "install", distribution / common_wheel, wheels[0]], work)
         version_env = {**os.environ, "PATH": str(bin_dir)}
         root_version = run([command, "--version"], work, env=version_env)
         assert root_version.startswith("livingproof, version ")
@@ -67,7 +69,7 @@ def smoke():
         venv.create(work / "source-env", with_pip=True)
         source_bin = work / "source-env" / ("Scripts" if os.name == "nt" else "bin")
         run([source_bin / "python", "-m", "pip", "install", "--find-links", distribution,
-             distribution / "livingproof_common-1.0.51-py3-none-any.whl", sources[0]], work)
+             distribution / common_wheel, sources[0]], work)
         assert "capability" in run([source_bin / "livingproof", "--help"], work)
         assert run([command, "--version"], work) == run(
             [source_bin / "livingproof", "--version"], work)

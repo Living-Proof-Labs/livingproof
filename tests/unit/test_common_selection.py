@@ -1,26 +1,70 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The independently checked packaging assets agree with the standard uv lock."""
-import runpy
-import tomllib
+"""One project source and generated lock own wheel and Debian release selection."""
+import hashlib
+import importlib.util
+import json
 from pathlib import Path
+import tomllib
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location('fetch_common', ROOT / 'tools/fetch_common.py')
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
 
 
-def test_staged_common_matches_locked_source_and_debian_contract():
+def test_current_selection_matches_unconstrained_project_and_lock():
+    chosen = module.selection()
     project = tomllib.loads((ROOT / 'pyproject.toml').read_text())
     assert 'livingproof-common' in project['project']['dependencies']
-    lock = tomllib.loads((ROOT / 'uv.lock').read_text())
-    common, = [p for p in lock['package'] if p['name'] == 'livingproof-common']
-    wheel, = common['wheels']
-    fetch = runpy.run_path(str(ROOT / 'tools/fetch_common.py'))
-    name = wheel['url'].rsplit('/', 1)[1]
-    assert fetch['BASE'] + name == project['tool']['uv']['sources']['livingproof-common']['url']
-    assert wheel['hash'] == 'sha256:' + fetch['FILES'][name]
-    version = common['version']
-    assert name == f'livingproof_common-{version}-py3-none-any.whl'
-    assert f'dist/{name}' in (ROOT / 'tools/distributions.py').read_text()
-    assert f'python3-livingproof-common (= {version})' in (ROOT / 'tools/debian.py').read_text()
-    assert f'python3-livingproof-common_{version}_all.deb' in fetch['FILES']
     assert 'livingproof-common' in project['build-system']['requires']
+    assert project['tool']['uv']['sources']['livingproof-common']['url'] == chosen['base'] + chosen['wheel']
     assert 'uv build --no-sources' not in (ROOT / 'Taskfile.yml').read_text()
+
+
+@pytest.fixture
+def upstream(tmp_path, monkeypatch):
+    wheel, deb = b'original wheel', b'original deb'
+    def checksum(content):
+        return hashlib.sha256(content).hexdigest()
+    version = '7.8.9'  # Different release proves no caller-specific version edits.
+    base = f'https://github.com/{module.REPOSITORY}/releases/download/v{version}/'
+    name = f'livingproof_common-{version}-py3-none-any.whl'
+    debname = f'python3-livingproof-common_{version}_all.deb'
+    url = base + name
+    (tmp_path / 'pyproject.toml').write_text('[tool.uv.sources]\nlivingproof-common = {url = "'+url+'"}\n')
+    (tmp_path / 'uv.lock').write_text('[[package]]\nname = "livingproof-common"\nversion = "'+version+'"\nsource = {url = "'+url+'"}\nwheels = [{url = "'+url+'", hash = "sha256:'+checksum(wheel)+'"}]\n')
+    sums = f'{checksum(wheel)}  {name}\n{checksum(deb)}  {debname}\n'.encode()
+    bodies = {name: wheel, debname: deb, 'SHA256SUMS': sums}
+    release = {'tag_name': 'v'+version, 'immutable': True, 'draft': False, 'prerelease': False,
+               'assets': [{'name': n, 'digest': 'sha256:'+checksum(b), 'browser_download_url': base+n}
+                          for n, b in bodies.items()]}
+    monkeypatch.setattr(module, 'read', lambda u: json.dumps(release).encode() if '/releases/tags/' in u else bodies[u.removeprefix(base)])
+    return tmp_path, bodies, release, name, debname
+
+
+def test_stages_exact_original_pair_from_lock(upstream):
+    root, bodies, _, wheel, deb = upstream
+    target = root / 'dist'
+    module.fetch(target, root)
+    assert {p.name: p.read_bytes() for p in target.iterdir()} == {n: bodies[n] for n in (wheel, deb)}
+
+
+@pytest.mark.parametrize('damage', ['mutable', 'wrong_tag', 'wheel', 'deb', 'checksums', 'missing_deb', 'source_drift'])
+def test_refuses_before_writing_any_assets(upstream, damage):
+    root, bodies, release, wheel, deb = upstream
+    if damage == 'mutable':
+        release['immutable'] = False
+    elif damage == 'wrong_tag':
+        release['tag_name'] = 'v9.9.9'
+    elif damage in ('wheel', 'deb', 'checksums'):
+        bodies[{'wheel': wheel, 'deb': deb, 'checksums': 'SHA256SUMS'}[damage]] = b'tampered'
+    elif damage == 'missing_deb':
+        release['assets'] = [a for a in release['assets'] if a['name'] != deb]
+    else:
+        p = root / 'pyproject.toml'
+        p.write_text(p.read_text().replace('7.8.9', '7.8.10'))
+    with pytest.raises(ValueError):
+        module.fetch(root / 'dist', root)
+    assert not (root / 'dist').exists()
