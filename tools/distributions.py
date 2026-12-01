@@ -50,13 +50,14 @@ def stage_locked_runtime_wheels(lock, wheels, fetch=_fetch_wheel):
 
 
 def build():
+    from fetch_common import selection
     wheel, = (ROOT / "dist").glob("livingproof-*.whl")
     version = wheel.name.split("-")[1]
     wheels = ROOT / "dist/wheels"
     shutil.rmtree(wheels, ignore_errors=True)
     wheels.mkdir(parents=True)
     shutil.copyfile(wheel, ROOT / "dist/wheels" / wheel.name)
-    common = ROOT / "dist/livingproof_common-1.0.51-py3-none-any.whl"
+    common = ROOT / "dist" / selection()["wheel"]
     shutil.copyfile(common, ROOT / "dist/wheels" / common.name)
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     stage_locked_runtime_wheels(lock, ROOT / "dist/wheels")

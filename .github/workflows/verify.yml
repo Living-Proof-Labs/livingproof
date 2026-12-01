@@ -387,7 +387,9 @@ jobs:
         run: |
           mkdir dist
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
-          for name in SHA256SUMS "livingproof_common-1.0.51-py3-none-any.whl" "python3-livingproof-common_1.0.51_all.deb" "livingproof-${VERSION}-py3-none-any.whl" "livingproof-${VERSION}.tar.gz" "livingproof_${VERSION}_all.deb" "registry-${{ matrix.architecture }}.json"; do
+          python tools/fetch_common.py --names > "$RUNNER_TEMP/common-assets.txt"
+          mapfile -t common_assets < "$RUNNER_TEMP/common-assets.txt"
+          for name in SHA256SUMS "${common_assets[@]}" "livingproof-${VERSION}-py3-none-any.whl" "livingproof-${VERSION}.tar.gz" "livingproof_${VERSION}_all.deb" "registry-${{ matrix.architecture }}.json"; do
             curl --retry 3 -fsSL "$base/$name" -o "dist/$name"
           done
           (cd dist && sha256sum --ignore-missing -c SHA256SUMS)
