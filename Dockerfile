@@ -65,7 +65,13 @@ ARG VERSION
 LABEL org.opencontainers.image.source="https://github.com/Living-Proof-Labs/livingproof"
 LABEL org.opencontainers.image.version="${VERSION}"
 COPY dist/wheels/ /tmp/wheels/
-RUN python -m venv /opt/livingproof && /opt/livingproof/bin/pip install --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" && rm -rf /tmp/wheels
+# Reuse the pinned build tool without adding it to the runtime package set.
+# Keep pip in the venv for the explicit plugin-management commands.
+RUN --mount=from=uv-tools,source=/uv,target=/usr/local/bin/uv \
+    python -m venv /opt/livingproof \
+    && uv pip install --offline --no-cache --python /opt/livingproof/bin/python \
+       --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" \
+    && rm -rf /tmp/wheels
 ENV PATH="/opt/livingproof/bin:${PATH}"
 WORKDIR /data
 ENTRYPOINT ["livingproof"]
