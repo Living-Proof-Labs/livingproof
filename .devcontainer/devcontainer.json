@@ -1,13 +1,6 @@
 {
   "name": "Living Proof Labs",
-  "build": {
-    "dockerfile": "../Dockerfile",
-    "context": "..",
-    "target": "development",
-    "args": {
-      "APT_MIRROR": "${localEnv:APT_MIRROR}"
-    }
-  },
+  "image": "ghcr.io/living-proof-labs/livingproof:2.1.0-development@sha256:538bab0f21967e84f5ff2378130bd1e00d78903c0f8cd1a6b4d73531ca71d5fa",
   "remoteUser": "vscode",
   "updateRemoteUserUID": true,
   "containerEnv": {

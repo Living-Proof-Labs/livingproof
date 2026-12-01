@@ -8,7 +8,13 @@ socket is needed to edit, test or run the CLI inside the development container.
 
 ## Start a development environment
 
-Open the repository in its devcontainer. The standard workspace mount is used,
+Open the repository in its devcontainer. The default pulls the immutable released
+development image pinned in `.devcontainer/devcontainer.json`; creation still
+installs the editable checkout using its committed lock. CI replaces that image
+selector with its verified candidate image before exercising the same lifecycle.
+For an explicit source build, use `task dev:build` and `task dev:verify` through
+Compose; that path continues to build the local Dockerfile development target.
+The standard workspace mount is used,
 matching Codespaces' `/workspaces` layout. `postCreateCommand` loads the optional
 proxy certificate, then runs `task setup` and `livingproof --help`. The
 development environment is on PATH, so the command works directly in an
@@ -90,7 +96,7 @@ interactive commands, opts into the reporter, produces a report, restarts the
 container and checks commands/completion again. It removes its own test container.
 This verifies the actual configuration lifecycle, not a live browser editor session.
 For a Debian mirror override, export `APT_MIRROR` (an origin such as
-`https://cloudfront.debian.net`) before `task dev:build` or `devcontainer up`.
+`https://cloudfront.debian.net`) before the explicit source build, `task dev:build`.
 `task dev:*` and the devcontainer pass `HTTP_PROXY`, `HTTPS_PROXY`,
 `NO_PROXY` and their lowercase forms into the development container when the
 host has set them. To trust a TLS-intercepting proxy, set `DEV_CA_BUNDLE` to a
