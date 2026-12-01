@@ -3,12 +3,12 @@ import hashlib
 from pathlib import Path
 from urllib.request import urlopen
 
-BASE = "https://github.com/Living-Proof-Labs/livingproof-common/releases/download/v1.0.0/"
+BASE = "https://github.com/Living-Proof-Labs/livingproof-common/releases/download/v1.0.51/"
 FILES = {
-    "livingproof_common-1.0.0-py3-none-any.whl":
-        "8b7795748b54eeb89610f3716245f45db48ac0474465a5abbf974e7075c1476c",
-    "python3-livingproof-common_1.0.0_all.deb":
-        "2c8902d5a2353917f47f851395dd2cfaf5f4314697ba052acdf8bc56d6fcf0c2",
+    "livingproof_common-1.0.51-py3-none-any.whl":
+        "7730a8993eaef465c3c301e2f32411e9ebadfc2c31d9f74cec03d9722b51aed1",
+    "python3-livingproof-common_1.0.51_all.deb":
+        "a7ca0210c4e209de4d93dcb2ed9448e6e0a289611e944a3bb13c7b97207f4ba8",
 }
 
 
