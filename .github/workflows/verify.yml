@@ -355,10 +355,11 @@ jobs:
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           notes-append-file: registry-notes.md
+          asset-policy: strict
           assets: |
-            release-assets/*.whl
-            release-assets/*.tar.gz
-            release-assets/*.deb
+            release-assets/livingproof-*-py3-none-any.whl
+            release-assets/livingproof-*.tar.gz
+            release-assets/livingproof_*_all.deb
             release-assets/compatibility-*.json
             release-assets/compatibility-*.md
             release-assets/registry-*.json
@@ -396,9 +397,7 @@ jobs:
         run: |
           mkdir dist
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
-          python tools/fetch_common.py --names > "$RUNNER_TEMP/common-assets.txt"
-          mapfile -t common_assets < "$RUNNER_TEMP/common-assets.txt"
-          for name in SHA256SUMS "${common_assets[@]}" "livingproof-${VERSION}-py3-none-any.whl" "livingproof-${VERSION}.tar.gz" "livingproof_${VERSION}_all.deb" "registry-${{ matrix.architecture }}.json"; do
+          for name in SHA256SUMS "livingproof-${VERSION}-py3-none-any.whl" "livingproof-${VERSION}.tar.gz" "livingproof_${VERSION}_all.deb" "registry-${{ matrix.architecture }}.json"; do
             curl --retry 3 -fsSL "$base/$name" -o "dist/$name"
           done
           (cd dist && sha256sum --ignore-missing -c SHA256SUMS)

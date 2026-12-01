@@ -47,7 +47,7 @@ def upstream(tmp_path, monkeypatch):
 def test_stages_exact_original_pair_from_lock(upstream):
     root, bodies, _, wheel, deb = upstream
     target = root / 'dist'
-    module.fetch(target, root)
+    module.fetch(target, root, artifacts=('wheel', 'deb'))
     assert {p.name: p.read_bytes() for p in target.iterdir()} == {n: bodies[n] for n in (wheel, deb)}
 
 
@@ -66,7 +66,7 @@ def test_refuses_before_writing_any_assets(upstream, damage):
         p = root / 'pyproject.toml'
         p.write_text(p.read_text().replace('7.8.9', '7.8.10'))
     with pytest.raises(ValueError):
-        module.fetch(root / 'dist', root)
+        module.fetch(root / 'dist', root, artifacts=('wheel', 'deb'))
     assert not (root / 'dist').exists()
 
 
@@ -125,3 +125,21 @@ def test_read_only_packaging_and_separate_failure_reporting():
     assert jobs['consume']['needs'] == ['build', 'package-report']
     assert all('docker' not in s.get('run', '') and 'task setup' not in s.get('run', '')
                for s in report['steps'])
+
+
+def test_normal_build_fetches_only_the_wheel(upstream, monkeypatch):
+    root, bodies, _, wheel, deb = upstream
+    original = module.read
+    requested = []
+    monkeypatch.setattr(module, 'read', lambda url: requested.append(url) or original(url))
+    module.fetch(root / 'dist', root)
+    assert {p.name for p in (root / 'dist').iterdir()} == {wheel}
+    assert not any(url.endswith(deb) for url in requested)
+    assert (root / 'dist' / wheel).read_bytes() == bodies[wheel]
+
+
+def test_debian_consumer_fetches_only_verified_upstream_deb(upstream):
+    root, bodies, _, wheel, deb = upstream
+    module.fetch(root / 'dist', root, artifacts=('deb',))
+    assert {p.name for p in (root / 'dist').iterdir()} == {deb}
+    assert (root / 'dist' / deb).read_bytes() == bodies[deb]

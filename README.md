@@ -42,12 +42,22 @@ the root command. Ordinary commands never download or install plugins automatica
 
 ### Debian and Ubuntu
 
-Download the root `.deb`, its matching Common `.deb` and checksums from the same
-root release into a fresh `root-release` directory. Then:
+Download the root `.deb` and `SHA256SUMS` from the selected Living Proof release
+into a fresh `root-release` directory. Common is published only by
+[Common](https://github.com/Living-Proof-Labs/livingproof-common/releases), not
+republished here. Read the exact required version from the verified root package,
+then download that upstream release's `.deb` and checksums separately:
 
 ```sh
 (cd root-release && sha256sum --ignore-missing -c SHA256SUMS)
-sudo apt install ./root-release/python3-livingproof-common_*_all.deb ./root-release/livingproof_*_all.deb
+common_version=$(dpkg-deb -f ./root-release/livingproof_*_all.deb Depends | sed -n 's/.*python3-livingproof-common (= \([^)]*\)).*/\1/p')
+test -n "$common_version"
+mkdir common-release
+base="https://github.com/Living-Proof-Labs/livingproof-common/releases/download/v${common_version}"
+curl -fsSL "$base/SHA256SUMS" -o common-release/SHA256SUMS
+curl -fsSL "$base/python3-livingproof-common_${common_version}_all.deb" -o "common-release/python3-livingproof-common_${common_version}_all.deb"
+(cd common-release && sha256sum --ignore-missing -c SHA256SUMS)
+sudo apt install ./common-release/python3-livingproof-common_*_all.deb ./root-release/livingproof_*_all.deb
 livingproof --help
 ```
 
@@ -63,19 +73,25 @@ than assuming a configured target passed. Unsupported distributions are unverifi
 
 ### Python environment
 
+Download Common's wheel and `SHA256SUMS` from its own release into
+`common-release`, using the Common version selected in `uv.lock` at the chosen
+Living Proof release tag (or the exact Debian dependency above). Verify that
+wheel separately before installing; keep the root assets in `root-release`.
+
 ```sh
+(cd common-release && sha256sum --ignore-missing -c SHA256SUMS)
 python3 -m venv .venv
-.venv/bin/pip install ./root-release/livingproof_common-*-py3-none-any.whl ./root-release/livingproof-*.whl
+.venv/bin/pip install ./common-release/livingproof_common-*-py3-none-any.whl ./root-release/livingproof-*.whl
 .venv/bin/livingproof --help
 ```
 
 To install the source distribution instead of the root wheel, use the same
-checksum-verified release directory. `--find-links` also makes its Common wheel
+checksum-verified release directories. `--find-links` also makes the Common wheel
 available to pip's isolated build environment; build isolation stays enabled:
 
 ```sh
 (cd root-release && sha256sum --ignore-missing -c SHA256SUMS)
-.venv/bin/python -m pip install --find-links ./root-release ./root-release/livingproof_common-*-py3-none-any.whl ./root-release/livingproof-*.tar.gz
+.venv/bin/python -m pip install --find-links ./common-release ./common-release/livingproof_common-*-py3-none-any.whl ./root-release/livingproof-*.tar.gz
 ```
 
 Use Python 3.11 or newer. Plugins are optional and must be installed explicitly
@@ -249,10 +265,14 @@ retain their own build snapshot without Git and ignore the caller's directory.
 
 Hatch-VCS still supplies PEP 440 package metadata; the shared library supplies
 source identity. The build requirement and committed uv lock select the Common release.
-Packaging includes the unchanged upstream common wheel and Debian library after checking their published
-SHA-256 digests. Offline container installs resolve it from the wheelhouse. Install
-the common `.deb` alongside root's `.deb`; no apt repository or PyPI availability
-is assumed. Runtime commands never download or install dependencies.
+Packaging stages only Common's verified wheel as an internal offline image/build
+input; neither Common artifact is attached to Living Proof releases. Root's Debian
+`Depends` version comes from the same lock without downloading Common's `.deb`.
+Installed-consumer tests fetch Common's wheel and `.deb` from the exact immutable
+upstream release and verify release asset digests, checksums and the wheel lock hash.
+Build staging still reads that release's metadata and checksum file to verify the
+wheel. Install the upstream Common `.deb` alongside root's `.deb`; no apt repository
+or PyPI availability is assumed. Runtime commands never download or install dependencies.
 
 ## Explicit plugin management
 
