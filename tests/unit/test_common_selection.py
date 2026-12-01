@@ -98,3 +98,30 @@ def test_packaging_token_is_step_local_and_forwarded_only_to_running_container()
     assert 'docker compose run' in step['run']
     assert '-e LIVINGPROOF_GITHUB_TOKEN development' in step['run']
     assert '--build-arg' not in step['run']
+
+
+def test_read_only_packaging_and_separate_failure_reporting():
+    import yaml
+    jobs = yaml.safe_load((ROOT / '.github/workflows/packages.yml').read_text())['jobs']
+    build, report = jobs['build'], jobs['package-report']
+    assert build['permissions'] == {'contents': 'read'}
+    assert not any(s.get('uses') == './.github/actions/test-results' for s in build['steps'])
+    gate, = [s for s in build['steps'] if '--publish-check false' in s.get('run', '')]
+    assert gate['if'] == '${{ !cancelled() }}'
+    upload, = [s for s in build['steps'] if s.get('with', {}).get('name', '').startswith('package-report-input-')]
+    assert upload['if'] == '${{ !cancelled() }}'
+    assert upload['with']['if-no-files-found'] == 'error'
+    assert report['permissions'] == {'contents': 'read', 'checks': 'write'}
+    assert report['needs'] == 'build'
+    assert report['if'] == '${{ !cancelled() }}'  # reports survive build failure
+    assert report['strategy']['matrix']['architecture'] == ['amd64', 'arm64']
+    download = report['steps'][1]
+    assert download['with']['name'] == upload['with']['name']
+    assert download['continue-on-error'] is True  # missing input reaches strict JUnit gate
+    publisher = report['steps'][2]
+    assert publisher['uses'] == './.github/actions/test-results'
+    assert publisher['if'] == '${{ !cancelled() }}'
+    assert publisher['with']['path'] == upload['with']['path']
+    assert jobs['consume']['needs'] == ['build', 'package-report']
+    assert all('docker' not in s.get('run', '') and 'task setup' not in s.get('run', '')
+               for s in report['steps'])
