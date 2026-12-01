@@ -39,7 +39,15 @@ def smoke():
         assert root_version.startswith("livingproof, version ")
         assert "identity source: recorded-build" in root_version
         assert "capability" in run([command], work)
-        assert "same Python environment" in run([command, "capability", "report"], work, 1)
+        missing = run([command, "capability", "report", "--help"], work, 1)
+        assert "same Python environment" in missing
+        assert "livingproof plugins install livingproof-capability-report" in missing
+        assert "No packages are installed automatically" in missing
+        assert "--version" in run([command, "plugins", "install", "--help"], work)
+        assert "livingproof-capability-report: not installed" in run(
+            [command, "plugins", "status"], work)
+        assert "not installed" in run(
+            [command, "plugins", "status", "livingproof-capability-report"], work, 1)
         completion_setup = 'eval "$(livingproof completion bash)"'
         user_env = {**os.environ, "XDG_DATA_HOME": str(work / "user-data"),
                     "BASH_COMPLETION_USER_DIR": ""}

@@ -4,6 +4,7 @@ import platform
 from pathlib import Path
 import shlex
 import subprocess
+import tomllib
 
 from pytest_bdd import given, parsers, scenarios, then, when
 
@@ -13,7 +14,7 @@ scenarios("installed.feature")
 
 @given(parsers.parse("the {variant} installed image"), target_fixture="consumer")
 def consumer(variant):
-    assert variant in ("root-only", "fixture")
+    assert variant in ("runtime", "fixture")
     wheel, = (ROOT / "dist").glob("livingproof-*.whl")
     version = wheel.name.split("-")[1]
     arch = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
@@ -51,3 +52,15 @@ def exit_status(consumer, expected):
 def output_contains(consumer, text):
     result = consumer["result"]
     assert text in result.stdout + result.stderr
+
+
+@then(parsers.parse("the {mode} reports the locked Reporter version"))
+def reporter_version(consumer, mode):
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    package, = [p for p in lock["package"] if p["name"] == "livingproof-capability-report"]
+    version = package["version"]
+    expected = {
+        "overview": f"livingproof-capability-report: installed ({version})",
+        "named status": f"livingproof-capability-report {version}",
+    }[mode]
+    assert consumer["result"].stdout.strip() == expected

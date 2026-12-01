@@ -4,22 +4,18 @@ Feature: Use the installed Living Proof Labs command home
   A neutral test plugin is installed only inside disposable test containers.
 
   Scenario: Root help teaches the available command families
-    Given the root-only installed image
+    Given the runtime installed image
     When I run "livingproof --help"
     Then the exit status is 0
     And the output contains "capability"
     And the output contains "plugins"
     And the output contains "livingproof completion status"
 
-  Scenario: Missing reporting plugin explains an explicit next step
-    Given the root-only installed image
+  Scenario: Installed reporting plugin exposes its normal command
+    Given the runtime installed image
     When I run "livingproof capability report --help"
-    Then the exit status is 1
-    And the output contains "livingproof plugins install livingproof-capability-report"
-    And the output contains "No packages are installed automatically"
-    When I run "livingproof plugins install --help"
     Then the exit status is 0
-    And the output contains "--version"
+    And the output contains "Usage:"
 
   Scenario: Installed root discovers a neutral packaged plugin
     Given the fixture installed image
@@ -34,11 +30,11 @@ Feature: Use the installed Living Proof Labs command home
     And the output contains "Invalid value"
     And the output contains "--help"
 
-  Scenario: Plugin status overview reports missing plugins offline
-    Given the root-only installed image
+  Scenario: Plugin status reports the locked reporting version offline
+    Given the runtime installed image
     When I run "livingproof plugins status"
     Then the exit status is 0
-    And the output contains "livingproof-capability-report: not installed"
+    And the overview reports the locked Reporter version
     When I run "livingproof plugins status livingproof-capability-report"
-    Then the exit status is 1
-    And the output contains "not installed"
+    Then the exit status is 0
+    And the named status reports the locked Reporter version
