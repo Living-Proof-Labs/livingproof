@@ -1,5 +1,6 @@
 services:
   development:
+    image: ${LIVINGPROOF_DEVELOPMENT_IMAGE:-livingproof-development:local}
     build:
       context: .
       target: development

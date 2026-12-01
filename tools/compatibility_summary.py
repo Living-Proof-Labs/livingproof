@@ -38,7 +38,7 @@ for record in records:
 text = "\n".join(lines) + "\n"
 (DIST / f"compatibility-{ARCH}.md").write_text(text)
 print(text)
-assets = [DIST / f"image-{ARCH}.tar",
+assets = [DIST / f"image-{ARCH}.tar", DIST / f"development-image-{ARCH}.tar",
           DIST / f"compatibility-{ARCH}.json", DIST / f"compatibility-{ARCH}.md"]
 if ARCH == "amd64":
     assets += [*DIST.glob("*.whl"), *DIST.glob("livingproof-*.tar.gz"), *DIST.glob("*.deb")]

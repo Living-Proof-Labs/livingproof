@@ -139,3 +139,27 @@ image. Release details are in [release operation](../.github/RELEASE.md).
 The [installed-user pilot and generated documentation](verification.md) adds
 executable feature scenarios and a browsable command/scenario reference alongside
 these existing regression suites. Its scope and untested areas are explicit.
+
+## Reproduce a release's packaging environment
+
+The protected release publishes the same native development image used for locked
+setup and wheel, source and Debian packaging as
+`ghcr.io/living-proof-labs/livingproof:VERSION-development`. Runtime assembly remains
+separate. The release's checksum-verified `registry-amd64.json` or
+`registry-arm64.json` contains its anonymously verified `development.image` manifest
+digest and matching CI image ID. Use that immutable reference, not a moving tag:
+
+```sh
+export LIVINGPROOF_DEVELOPMENT_IMAGE=ghcr.io/living-proof-labs/livingproof@sha256:RELEASE_MANIFEST_DIGEST
+docker pull "$LIVINGPROOF_DEVELOPMENT_IMAGE"
+python tools/development_image.py config "$LIVINGPROOF_DEVELOPMENT_IMAGE" .devcontainer/released.json
+devcontainer up --workspace-folder . --override-config .devcontainer/released.json
+docker compose run --pull never --rm --user "$(id -u):$(id -g)" development bash -c 'task setup && task package'
+```
+
+Use the corresponding source release checkout to reproduce its package provenance.
+The generated devcontainer configuration retains the normal non-root user, CA mount
+and post-create setup; it replaces only the build with the digest-pinned image.
+The workspace is writable for generated packages; no host Docker socket or registry
+credentials are mounted. PR and merge-group jobs use checksummed image archives and
+never publish to GHCR. Developers changing the Dockerfile can still use `task dev:build`.

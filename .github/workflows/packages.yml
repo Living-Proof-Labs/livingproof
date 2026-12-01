@@ -6,6 +6,9 @@ on:
       version:
         required: true
         type: string
+      development-artifact-version:
+        type: string
+        default: ''
       release-tag:
         type: string
         default: ''
@@ -26,6 +29,7 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     env:
+      LIVINGPROOF_DEVELOPMENT_IMAGE: ghcr.io/living-proof-labs/livingproof:${{ inputs.version }}-development-${{ matrix.architecture }}
       SETUPTOOLS_SCM_PRETEND_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -45,10 +49,21 @@ jobs:
         with:
           version: '3.54.0'
       - run: task setup DOCS=${{ matrix.architecture == 'amd64' && 'true' || 'false' }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.development-artifact-version != ''
+        with:
+          name: packages-${{ inputs.development-artifact-version }}-${{ matrix.architecture }}
+          path: development-input
+      - name: Reuse the already verified development image for release packaging
+        if: inputs.development-artifact-version != ''
+        run: python tools/development_image.py reuse "${{ matrix.architecture }}" development-input
       - run: task dev:build
+        if: inputs.development-artifact-version == ''
+      - name: Save the exact development image before packaging
+        run: python tools/development_image.py save "${{ matrix.architecture }}"
       - run: task dev:verify
       - name: Build wheel, source and Debian in the shared development image
-        run: docker compose run --rm --user "$(id -u):$(id -g)" -e SETUPTOOLS_SCM_PRETEND_VERSION development bash -c 'task setup && task package'
+        run: docker compose run --pull never --rm --user "$(id -u):$(id -g)" -e SETUPTOOLS_SCM_PRETEND_VERSION development bash -c 'task setup && task package'
       - run: task images
       - name: Smoke the candidate CLI offline
         env:
@@ -100,7 +115,7 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          assets=("image-${ARCH}.tar")
+          assets=("image-${ARCH}.tar" "development-image-${ARCH}.tar")
           if [ "$ARCH" = amd64 ]; then
             assets+=(*.whl livingproof-*.tar.gz *.deb)
           fi

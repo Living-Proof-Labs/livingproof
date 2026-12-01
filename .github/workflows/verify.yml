@@ -17,6 +17,7 @@ jobs:
     with:
       version: '0.0.0'
   development:
+    needs: verify
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -35,8 +36,15 @@ jobs:
           version: '3.54.0'
       - run: npm install --prefix "$RUNNER_TEMP/devcontainer" @devcontainers/cli@0.89.0
       - run: task setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: packages-0.0.0-amd64
+          path: dist
+      - name: Load the tested development image without rebuilding
+        run: python tools/development_image.py load amd64 .devcontainer/ci.json
       - run: task test:devcontainer
         env:
+          DEVCONTAINER_CONFIG: .devcontainer/ci.json
           DEVCONTAINER_CLI: ${{ runner.temp }}/devcontainer/node_modules/.bin/devcontainer
       - uses: ./.github/actions/test-results
         if: ${{ !cancelled() }}
@@ -302,6 +310,7 @@ jobs:
     uses: ./.github/workflows/packages.yml
     with:
       version: ${{ needs.release.outputs.version }}
+      development-artifact-version: '0.0.0'
       release-tag: ${{ needs.release.outputs.git-tag }}
   publish:
     needs: [release, assets, registry-consumption]
@@ -427,9 +436,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          (cd dist && sha256sum --ignore-missing -c SHA256SUMS-${{ matrix.architecture }})
           docker load -i "dist/image-${{ matrix.architecture }}.tar"
+          docker load -i "dist/development-image-${{ matrix.architecture }}.tar"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "ghcr.io/living-proof-labs/livingproof:$VERSION-${{ matrix.architecture }}"
+          docker push "ghcr.io/living-proof-labs/livingproof:$VERSION-development-${{ matrix.architecture }}"
           docker logout ghcr.io
   manifest:
     needs: [release, registry]
@@ -447,6 +459,8 @@ jobs:
           image=ghcr.io/living-proof-labs/livingproof
           docker manifest create "$image:$VERSION" "$image:$VERSION-amd64" "$image:$VERSION-arm64"
           docker manifest push "$image:$VERSION"
+          docker manifest create "$image:$VERSION-development" "$image:$VERSION-development-amd64" "$image:$VERSION-development-arm64"
+          docker manifest push "$image:$VERSION-development"
           docker logout ghcr.io
   registry-consumption:
     needs: [release, manifest]
