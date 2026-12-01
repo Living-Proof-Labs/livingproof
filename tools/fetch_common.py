@@ -32,6 +32,10 @@ def selection(root=ROOT):
 
 
 def read(url):
+    if url.startswith(f'https://api.github.com/repos/{REPOSITORY}/releases/tags/'):
+        # Existing helper scopes the optional token to API metadata and refuses redirects.
+        from livingproof.plugin_management import request
+        return request(url)
     with urlopen(url, timeout=60) as response:
         return response.read()
 

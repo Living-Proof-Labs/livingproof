@@ -68,3 +68,33 @@ def test_refuses_before_writing_any_assets(upstream, damage):
     with pytest.raises(ValueError):
         module.fetch(root / 'dist', root)
     assert not (root / 'dist').exists()
+
+
+def test_metadata_reuses_scoped_release_request_without_authenticating_assets(monkeypatch):
+    from io import BytesIO
+    from livingproof import plugin_management
+    api_calls, asset_calls = [], []
+    monkeypatch.setenv('LIVINGPROOF_GITHUB_TOKEN', 'test-only-token')
+    monkeypatch.setattr(plugin_management, 'request', lambda url: api_calls.append(url) or b'metadata')
+    monkeypatch.setattr(module, 'urlopen', lambda url, **kw: asset_calls.append(url) or BytesIO(b'asset'))
+    chosen = module.selection()
+    api = f"https://api.github.com/repos/{module.REPOSITORY}/releases/tags/v{chosen['version']}"
+    assert module.read(api) == b'metadata'
+    asset = chosen['base'] + chosen['wheel']
+    assert module.read(asset) == b'asset'
+    assert api_calls == [api]
+    assert asset_calls == [asset]  # plain URL, no Authorization-bearing Request
+
+
+def test_packaging_token_is_step_local_and_forwarded_only_to_running_container():
+    import yaml
+    workflow = yaml.safe_load((ROOT / '.github/workflows/packages.yml').read_text())
+    assert 'LIVINGPROOF_GITHUB_TOKEN' not in workflow.get('env', {})
+    job = workflow['jobs']['build']
+    assert 'LIVINGPROOF_GITHUB_TOKEN' not in job.get('env', {})
+    steps = [s for s in job['steps'] if 'LIVINGPROOF_GITHUB_TOKEN' in s.get('env', {})]
+    step, = steps
+    assert step['env']['LIVINGPROOF_GITHUB_TOKEN'] == '${{ github.token }}'
+    assert 'docker compose run' in step['run']
+    assert '-e LIVINGPROOF_GITHUB_TOKEN development' in step['run']
+    assert '--build-arg' not in step['run']

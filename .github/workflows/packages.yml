@@ -64,7 +64,9 @@ jobs:
         run: python tools/development_image.py save "${{ matrix.architecture }}"
       - run: task dev:verify
       - name: Build wheel, source and Debian in the shared development image
-        run: docker compose run --pull never --rm --user "$(id -u):$(id -g)" -e SETUPTOOLS_SCM_PRETEND_VERSION development bash -c 'task setup && task package'
+        env:
+          LIVINGPROOF_GITHUB_TOKEN: ${{ github.token }}
+        run: docker compose run --pull never --rm --user "$(id -u):$(id -g)" -e SETUPTOOLS_SCM_PRETEND_VERSION -e LIVINGPROOF_GITHUB_TOKEN development bash -c 'task setup && task package'
       - name: Require clean exact tagged wheel provenance
         if: inputs.release-tag != ''
         env:
