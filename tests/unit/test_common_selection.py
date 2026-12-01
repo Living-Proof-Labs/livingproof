@@ -22,4 +22,5 @@ def test_staged_common_matches_locked_source_and_debian_contract():
     assert f'dist/{name}' in (ROOT / 'tools/distributions.py').read_text()
     assert f'python3-livingproof-common (= {version})' in (ROOT / 'tools/debian.py').read_text()
     assert f'python3-livingproof-common_{version}_all.deb' in fetch['FILES']
-    assert fetch['BASE'] + name + '#sha256=' + fetch['FILES'][name] in project['build-system']['requires'][-1]
+    assert 'livingproof-common' in project['build-system']['requires']
+    assert 'uv build --no-sources' not in (ROOT / 'Taskfile.yml').read_text()
