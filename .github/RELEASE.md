@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Release operation
 
-Native amd64 and arm64 CI builds wheel/source, pure-Python `all.deb`, and root-only
-and explicit reporting container variants. The reporter stays independently
-versioned at `reporter-release.txt`; builds verify its published wheel, Debian
+Native amd64 and arm64 CI builds wheel/source, pure-Python `all.deb`, and a root-only
+container image. The combined reporting image is a local test fixture only.
+The reporter stays independently versioned at `reporter-release.txt`; builds verify its published wheel, Debian
 package and native wheelhouse checksums before use. No reporting implementation
 is copied into the umbrella.
 
@@ -12,8 +12,9 @@ published reporter `.deb` in Debian 12, Debian 13 and Ubuntu 24.04. Pytest cases
 are ingested into GitHub Checks; the actual devcontainer lifecycle is a separate
 gate. Verification must pass before the shared semantic-release workflow at
 v4.0.0 creates a draft. Release-version packages are rebuilt and tested. The same
-saved images are transferred through 14-day CI artifacts, pushed with the existing
-workflow token, and combined into version-specific root/reporting manifests.
+saved root images are transferred through 14-day CI artifacts, pushed with the
+existing workflow token, and combined into a version-specific root manifest.
+No new reporting variant is published.
 Fresh native amd64 and arm64 runners use empty Docker credential configurations
 to pull immutable registry digests and exercise installed packages and entrypoints.
 Publication depends on both registry-consumption jobs succeeding.

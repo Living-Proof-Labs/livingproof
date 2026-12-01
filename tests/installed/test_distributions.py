@@ -55,7 +55,8 @@ def docker():
                    "-e", f"COMPATIBILITY_EVIDENCE={EVIDENCE}"]
 
 
-@pytest.mark.parametrize("variant,mode", [("", "root"), ("-reporting", "combined")])
+@pytest.mark.parametrize("variant,mode", ([("", "root")] if os.environ.get("REGISTRY_IMAGES") == "true"
+                                         else [("", "root"), ("-reporting", "combined")]))
 def test_saved_container(variant, mode):
     filename = "reporting-image" if variant else "image"
     if os.environ.get("REGISTRY_IMAGES") == "true":

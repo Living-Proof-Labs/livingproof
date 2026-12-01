@@ -128,7 +128,6 @@ jobs:
         run: |
           (cd dist && sha256sum --ignore-missing -c SHA256SUMS-amd64)
           docker load -i dist/image-amd64.tar
-          docker load -i dist/reporting-image-amd64.tar
           mkdir -p artifacts
           cp downloaded/documentation/feature-tests.xml artifacts/feature-tests.xml
           task setup
