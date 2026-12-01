@@ -53,7 +53,8 @@ def test_pinned_runtime_dependencies_match_the_lock_and_image_wheels():
               for package in _distributions().registry_runtime_packages(lock)}
     registry_pins = {name: version for name, version in pins.items()
                      if name in registry_names(lock)}
-    assert staged == registry_pins
+    assert registry_pins.items() <= staged.items()
+    assert staged["livingproof-capability-report"] == resolved["livingproof-capability-report"]
 
 
 def test_image_wheelhouse_replaces_stale_copies_with_locked_wheels(tmp_path):
@@ -98,3 +99,13 @@ def test_image_wheelhouse_replaces_stale_copies_with_locked_wheels(tmp_path):
         "https://example.invalid/click-8.5.0-py3-none-any.whl",
         "https://example.invalid/packaging-25.0-py3-none-any.whl",
     }
+
+
+def test_image_group_does_not_change_standalone_requirements():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    assert "livingproof-capability-report" in project["dependency-groups"]["image"]
+    assert not any("livingproof-capability-report" in r for r in project["project"]["dependencies"])
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    names = {p["name"] for p in _distributions().registry_runtime_packages(lock)}
+    assert {"livingproof-capability-report", "jsonschema", "rpds-py", "defusedxml"} <= names
+    assert "pytest" not in names and "colorama" not in names

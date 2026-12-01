@@ -64,6 +64,7 @@ RUN --mount=from=uv-tools,source=/uv,target=/usr/local/bin/uv \
     python -m venv /opt/livingproof \
     && uv pip install --offline --no-cache --python /opt/livingproof/bin/python \
        --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" \
+       -r /tmp/wheels/image-requirements.txt \
     && rm -rf /tmp/wheels
 ENV PATH="/opt/livingproof/bin:${PATH}"
 WORKDIR /data

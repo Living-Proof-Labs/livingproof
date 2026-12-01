@@ -40,7 +40,11 @@ def probe(args):
     assert platform.machine() == os.environ["COMPATIBILITY_HOST_MACHINE"]
     root_identity = root_version()
     versions = {"livingproof-common": metadata.version("livingproof-common"), "livingproof": metadata.version("livingproof"), "click": metadata.version("click")}
-    if args.mode in ("root", "debian"):
+    if args.mode == "root":
+        versions["livingproof-capability-report"] = metadata.version("livingproof-capability-report")
+        assert versions["livingproof-capability-report"] == os.environ["EXPECTED_REPORTER_VERSION"]
+        assert "Usage:" in run(["livingproof", "capability", "report", "--help"])
+    if args.mode == "debian":
         root_only()
     if args.mode == "debian":
         assert __import__("livingproof").__file__.startswith("/usr/lib/python3/dist-packages/")

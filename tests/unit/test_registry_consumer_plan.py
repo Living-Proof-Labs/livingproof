@@ -23,7 +23,7 @@ def load(path, name):
 @pytest.mark.parametrize('arch,machine', [('amd64', 'x86_64'), ('arm64', 'aarch64')])
 def test_actual_root_record_consumed_without_combined_lookup(tmp_path, monkeypatch, arch, machine):
     # Execute the real registry-record producer, mocking only Docker transport.
-    for file in ('tests/registry/test_anonymous.py', 'tests/installed/test_distributions.py'):
+    for file in ('tests/registry/test_anonymous.py', 'tests/installed/test_distributions.py', 'uv.lock'):
         target = tmp_path / file
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes((ROOT / file).read_bytes())

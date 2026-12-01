@@ -8,20 +8,48 @@ import platform
 import shutil
 import subprocess
 from pathlib import Path
+from packaging.markers import Marker
+from packaging.tags import sys_tags
+from packaging.utils import parse_wheel_filename
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCH = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
 
 
 def registry_runtime_packages(lock):
-    """Registry wheels for the root package's runtime dependencies.
+    """Native dependency closure for the root and image-only group.
 
-    URL-sourced dependencies such as livingproof-common are fetched separately.
+    Common remains supplied by the existing verified release staging.
     """
-    root = next(package for package in lock["package"] if package["name"] == "livingproof")
-    names = {item["name"] for item in root["dependencies"]}
-    return [package for package in lock["package"]
-            if package["name"] in names and "registry" in package.get("source", {})]
+    packages = {package["name"]: package for package in lock["package"]}
+    root = packages["livingproof"]
+    pending = list(root["dependencies"]) + root.get("dev-dependencies", {}).get("image", [])
+    selected = {}
+    while pending:
+        dependency = pending.pop()
+        if dependency.get("marker") and not Marker(dependency["marker"]).evaluate():
+            continue
+        name = dependency["name"]
+        if name in selected:
+            continue
+        package = packages[name]
+        selected[name] = package
+        pending.extend(package.get("dependencies", []))
+    return [package for name, package in sorted(selected.items())
+            if name != "livingproof-common"]
+
+
+def native_wheel(package):
+    ranks = {tag: index for index, tag in enumerate(sys_tags())}
+    candidates = []
+    for wheel in package["wheels"]:
+        tags = parse_wheel_filename(wheel["url"].rsplit("/", 1)[1])[3]
+        matches = [ranks[tag] for tag in tags if tag in ranks]
+        if matches:
+            candidates.append((min(matches), wheel["url"], wheel))
+    if not candidates:
+        raise ValueError(f"No locked native wheel for {package['name']}")
+    return min(candidates, key=lambda item: item[:2])[2]
 
 
 def _fetch_wheel(url):
@@ -37,7 +65,7 @@ def stage_locked_runtime_wheels(lock, wheels, fetch=_fetch_wheel):
     """Write locked runtime wheels, replacing any other version already present."""
     wheels = Path(wheels)
     for package in registry_runtime_packages(lock):
-        asset, = package["wheels"]
+        asset = native_wheel(package)
         content = fetch(asset["url"])
         if "sha256:" + hashlib.sha256(content).hexdigest() != asset["hash"]:
             raise ValueError(f"Locked {package['name']} wheel checksum mismatch")
@@ -61,6 +89,12 @@ def build():
     shutil.copyfile(common, ROOT / "dist/wheels" / common.name)
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     stage_locked_runtime_wheels(lock, ROOT / "dist/wheels")
+    root = next(package for package in lock["package"] if package["name"] == "livingproof")
+    versions = {package["name"]: package["version"] for package in lock["package"]
+                if "version" in package}
+    (wheels / "image-requirements.txt").write_text("".join(
+        f"{item['name']}=={versions[item['name']]}\n"
+        for item in root.get("dev-dependencies", {}).get("image", [])))
     extra = []
     if os.environ.get("PACKAGE_NETWORK"):
         extra += ["--network", os.environ["PACKAGE_NETWORK"]]
