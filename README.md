@@ -42,31 +42,21 @@ the root command. Ordinary commands never download or install plugins automatica
 
 ### Debian and Ubuntu
 
-Download the root `.deb` and checksums into `root-release`. Download the reporter
-`.deb` and its checksums from
-[reporter v3.0.1](https://github.com/Living-Proof-Labs/livingproof-capability-report/releases/tag/v3.0.1)
-into `reporter-release`. Use a fresh `root-release` directory containing only the
-assets from the selected root release, including its matching Common packages. Then:
+Download the root `.deb`, its matching Common `.deb` and checksums from the same
+root release into a fresh `root-release` directory. Then:
 
 ```sh
 (cd root-release && sha256sum --ignore-missing -c SHA256SUMS)
-(cd reporter-release && sha256sum --ignore-missing -c SHA256SUMS)
 sudo apt install ./root-release/python3-livingproof-common_*_all.deb ./root-release/livingproof_*_all.deb
 livingproof --help
-livingproof capability report --help  # exits 1: explains that the plugin is not installed yet
-sudo apt install ./reporter-release/livingproof-capability-report_*_all.deb
-livingproof capability report --help
-livingproof-capability-report --help
 ```
 
 The root package is `Architecture: all`, contains pure Python and installed entry-point
-metadata, and uses distribution-owned Python and Click. The reporter is optional,
-not an apt dependency; install it explicitly. No pip installation into system Python
-or private Debian virtual environment is involved. Do not install only the reporter
-wheel into a separate virtual environment and expect `/usr/bin/livingproof` to discover it.
+metadata, and uses distribution-owned Python and Click. No pip installation into
+system Python or private Debian virtual environment is involved.
 Use `command -v livingproof` to check which executable your shell selected.
 
-Native CI tests **the same root Debian asset** with the published reporter `.deb`
+Native CI tests **the same root Debian asset** and a neutral plugin lifecycle fixture
 on Debian 12, Debian 13 and Ubuntu 24.04, on amd64 and arm64. Consult each release's
 `compatibility-amd64.json` / `compatibility-arm64.json` for actual outcomes rather
 than assuming a configured target passed. Unsupported distributions are unverified.
@@ -76,14 +66,17 @@ than assuming a configured target passed. Unsupported distributions are unverifi
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install ./root-release/livingproof_common-*-py3-none-any.whl ./root-release/livingproof-*.whl
-.venv/bin/pip install ./reporter-release/livingproof_capability_report-*.whl
-.venv/bin/livingproof capability report --help
+.venv/bin/livingproof --help
 ```
 
-Use Python 3.11 or newer. Separate pipx environments cannot discover each other's
-plugins. The independently installed reporter command and Python library remain
-available; see the
-[reporter guide](https://docs.livingprooflabs.com/livingproof-capability-report/).
+Use Python 3.11 or newer. Plugins are optional and must be installed explicitly
+into the same Python environment as the root CLI. Before installing one, check
+its own release requirements for compatibility with the selected root and Common
+packages; for Reporter, see the
+[Reporter installation guide](https://docs.livingprooflabs.com/livingproof-capability-report/).
+A plugin release is not guaranteed to support every root release. Separate pipx
+or virtual environments cannot discover each other's plugins. For Debian, use a
+compatible plugin `.deb` with `/usr/bin/livingproof`, not a wheel in another environment.
 
 ### Containers
 
