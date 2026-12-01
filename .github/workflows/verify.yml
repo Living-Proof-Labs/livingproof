@@ -130,9 +130,8 @@ jobs:
           docker load -i dist/image-amd64.tar
           mkdir -p artifacts
           cp downloaded/documentation/feature-tests.xml artifacts/feature-tests.xml
-          task setup
-          task docs
           task docs:test:setup
+          task docs
           uv run --locked --no-sync --group docs-test playwright install --with-deps chromium
           task test:docs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

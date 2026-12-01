@@ -18,7 +18,7 @@ This pilot does not exercise the interactive user's installation network journey
 On a prepared Linux Docker host with Task and uv:
 
 ```sh
-task setup
+task docs:test:setup
 task verify
 task package
 task images
@@ -41,7 +41,7 @@ versions are pinned in `uv.lock`. See the [renderer decision](decisions/zensical
 To exercise actual browser behavior as well as generated links and command sections:
 
 ```sh
-task docs:test:setup
+# Browser tools were installed by the initial docs:test:setup above.
 uv run --locked --no-sync --group docs-test playwright install --with-deps chromium
 task test:docs
 ```

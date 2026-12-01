@@ -6,7 +6,7 @@ tasks:
   setup:
     desc: Sync locked dependencies into the project environment
     cmds:
-      - uv sync --locked --inexact --no-python-downloads
+      - uv sync --locked --inexact --no-python-downloads{{if eq (.DOCS | default "false") "true"}} --group docs-test{{end}}
   check:
     desc: Check Python with locked Ruff
     cmds:
@@ -82,9 +82,11 @@ tasks:
     cmds:
       - uv run --locked --no-sync python tools/docs.py
   docs:test:setup:
-    desc: Install the separately locked browser test tools
+    desc: Initial locked setup including browser test tools
     cmds:
-      - uv sync --locked --inexact --no-python-downloads --group docs-test
+      - task: setup
+        vars:
+          DOCS: "true"
   test:docs:
     desc: Check manual links, command sections and real browser behavior
     cmds:
