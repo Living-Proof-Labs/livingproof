@@ -18,7 +18,6 @@ jobs:
   build:
     permissions:
       contents: read
-      checks: write
     strategy:
       fail-fast: false
       matrix:
@@ -64,7 +63,9 @@ jobs:
         run: python tools/development_image.py save "${{ matrix.architecture }}"
       - run: task dev:verify
       - name: Build wheel, source and Debian in the shared development image
-        run: docker compose run --pull never --rm --user "$(id -u):$(id -g)" -e SETUPTOOLS_SCM_PRETEND_VERSION development bash -c 'task setup && task package'
+        env:
+          LIVINGPROOF_GITHUB_TOKEN: ${{ github.token }}
+        run: docker compose run --pull never --rm --user "$(id -u):$(id -g)" -e SETUPTOOLS_SCM_PRETEND_VERSION -e LIVINGPROOF_GITHUB_TOKEN development bash -c 'task setup && task package'
       - name: Require clean exact tagged wheel provenance
         if: inputs.release-tag != ''
         env:
@@ -127,11 +128,16 @@ jobs:
             assets+=(*.whl livingproof-*.tar.gz *.deb)
           fi
           sha256sum "${assets[@]}" > "SHA256SUMS-${ARCH}"
-      - uses: ./.github/actions/test-results
+      - name: Gate package JUnit locally without write credentials
+        if: ${{ !cancelled() }}
+        run: python tools/test_results.py --name "package-tests-${{ inputs.version }}-${{ matrix.architecture }}" --path 'artifacts/*tests.xml' --publish-check false
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ !cancelled() }}
         with:
-          name: package-tests-${{ inputs.version }}-${{ matrix.architecture }}
+          name: package-report-input-${{ inputs.version }}-${{ matrix.architecture }}
           path: artifacts/*tests.xml
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ !cancelled() && hashFiles('dist/**') != '' }}
         with:
@@ -139,8 +145,34 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
-  consume:
+  package-report:
     needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: write
+    strategy:
+      fail-fast: false
+      matrix:
+        architecture: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ inputs.release-tag || github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        continue-on-error: true
+        with:
+          name: package-report-input-${{ inputs.version }}-${{ matrix.architecture }}
+          path: artifacts
+      - uses: ./.github/actions/test-results
+        if: ${{ !cancelled() }}
+        with:
+          name: package-tests-${{ inputs.version }}-${{ matrix.architecture }}
+          path: artifacts/*tests.xml
+  consume:
+    needs: [build, package-report]
     permissions:
       contents: read
       checks: write
