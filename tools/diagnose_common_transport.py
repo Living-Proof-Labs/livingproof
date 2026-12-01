@@ -6,12 +6,16 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import tomllib
 import urllib.error
 import urllib.request
 
-root = Path(__file__).resolve().parents[1]
+root = Path(sys.argv[1]).resolve() if len(sys.argv) == 2 else Path(__file__).resolve().parents[1]
+print(json.dumps({'checkout': subprocess.check_output(
+    ['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip(),
+    'lock_sha256': hashlib.sha256((root / 'uv.lock').read_bytes()).hexdigest()}), flush=True)
 project = tomllib.loads((root / 'pyproject.toml').read_text())
 url = project['tool']['uv']['sources']['livingproof-common']['url']
 lock = tomllib.loads((root / 'uv.lock').read_text())

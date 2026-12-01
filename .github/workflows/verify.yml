@@ -34,8 +34,13 @@ jobs:
         with:
           version: '3.54.0'
       - run: npm install --prefix "$RUNNER_TEMP/devcontainer" @devcontainers/cli@0.89.0
-      - name: Temporary Common transport comparison before ordinary setup
-        run: python tools/diagnose_common_transport.py
+      - name: Temporary Common 1.0.51 comparison from exact PR 93 source
+        run: |
+          candidate=ea2d27e03899513ee4c20e6000c88b16f39d4527
+          git fetch origin "$candidate"
+          git worktree add --detach "$RUNNER_TEMP/common-1051-candidate" "$candidate"
+          test "$(git -C "$RUNNER_TEMP/common-1051-candidate" rev-parse HEAD)" = "$candidate"
+          python tools/diagnose_common_transport.py "$RUNNER_TEMP/common-1051-candidate"
       - run: task setup
       - run: task test:devcontainer
         env:
