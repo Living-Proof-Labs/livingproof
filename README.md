@@ -69,6 +69,15 @@ python3 -m venv .venv
 .venv/bin/livingproof --help
 ```
 
+To install the source distribution instead of the root wheel, use the same
+checksum-verified release directory. `--find-links` also makes its Common wheel
+available to pip's isolated build environment; build isolation stays enabled:
+
+```sh
+(cd root-release && sha256sum --ignore-missing -c SHA256SUMS)
+.venv/bin/python -m pip install --find-links ./root-release ./root-release/livingproof_common-*-py3-none-any.whl ./root-release/livingproof-*.tar.gz
+```
+
 Use Python 3.11 or newer. Plugins are optional and must be installed explicitly
 into the same Python environment as the root CLI. Before installing one, check
 its own release requirements for compatibility with the selected root and Common

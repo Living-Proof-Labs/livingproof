@@ -66,7 +66,8 @@ def smoke():
         assert len(sources) == 1, "Build exactly one source archive first"
         venv.create(work / "source-env", with_pip=True)
         source_bin = work / "source-env" / ("Scripts" if os.name == "nt" else "bin")
-        run([source_bin / "python", "-m", "pip", "install", distribution / "livingproof_common-1.0.51-py3-none-any.whl", sources[0]], work)
+        run([source_bin / "python", "-m", "pip", "install", "--find-links", distribution,
+             distribution / "livingproof_common-1.0.51-py3-none-any.whl", sources[0]], work)
         assert "capability" in run([source_bin / "livingproof", "--help"], work)
         assert run([command, "--version"], work) == run(
             [source_bin / "livingproof", "--version"], work)
