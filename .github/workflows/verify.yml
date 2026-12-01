@@ -34,6 +34,8 @@ jobs:
         with:
           version: '3.54.0'
       - run: npm install --prefix "$RUNNER_TEMP/devcontainer" @devcontainers/cli@0.89.0
+      - name: Temporary Common transport comparison before ordinary setup
+        run: python tools/diagnose_common_transport.py
       - run: task setup
       - run: task test:devcontainer
         env:
