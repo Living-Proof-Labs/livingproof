@@ -42,30 +42,21 @@ the root command. Ordinary commands never download or install plugins automatica
 
 ### Debian and Ubuntu
 
-Download the root `.deb` and checksums into `root-release`. Download the reporter
-`.deb` and its checksums from
-[reporter v3.0.1](https://github.com/Living-Proof-Labs/livingproof-capability-report/releases/tag/v3.0.1)
-into `reporter-release`. Then:
+Download the root `.deb`, its matching Common `.deb` and checksums from the same
+root release into a fresh `root-release` directory. Then:
 
 ```sh
 (cd root-release && sha256sum --ignore-missing -c SHA256SUMS)
-(cd reporter-release && sha256sum --ignore-missing -c SHA256SUMS)
-sudo apt install ./root-release/python3-livingproof-common_1.0.0_all.deb ./root-release/livingproof_*_all.deb
+sudo apt install ./root-release/python3-livingproof-common_*_all.deb ./root-release/livingproof_*_all.deb
 livingproof --help
-livingproof capability report --help  # exits 1: explains that the plugin is not installed yet
-sudo apt install ./reporter-release/livingproof-capability-report_*_all.deb
-livingproof capability report --help
-livingproof-capability-report --help
 ```
 
 The root package is `Architecture: all`, contains pure Python and installed entry-point
-metadata, and uses distribution-owned Python and Click. The reporter is optional,
-not an apt dependency; install it explicitly. No pip installation into system Python
-or private Debian virtual environment is involved. Do not install only the reporter
-wheel into a separate virtual environment and expect `/usr/bin/livingproof` to discover it.
+metadata, and uses distribution-owned Python and Click. No pip installation into
+system Python or private Debian virtual environment is involved.
 Use `command -v livingproof` to check which executable your shell selected.
 
-Native CI tests **the same root Debian asset** with the published reporter `.deb`
+Native CI tests **the same root Debian asset** and a neutral plugin lifecycle fixture
 on Debian 12, Debian 13 and Ubuntu 24.04, on amd64 and arm64. Consult each release's
 `compatibility-amd64.json` / `compatibility-arm64.json` for actual outcomes rather
 than assuming a configured target passed. Unsupported distributions are unverified.
@@ -74,15 +65,27 @@ than assuming a configured target passed. Unsupported distributions are unverifi
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install ./root-release/livingproof_common-1.0.0-py3-none-any.whl ./root-release/livingproof-*.whl
-.venv/bin/pip install ./reporter-release/livingproof_capability_report-*.whl
-.venv/bin/livingproof capability report --help
+.venv/bin/pip install ./root-release/livingproof_common-*-py3-none-any.whl ./root-release/livingproof-*.whl
+.venv/bin/livingproof --help
 ```
 
-Use Python 3.11 or newer. Separate pipx environments cannot discover each other's
-plugins. The independently installed reporter command and Python library remain
-available; see the
-[reporter guide](https://docs.livingprooflabs.com/livingproof-capability-report/).
+To install the source distribution instead of the root wheel, use the same
+checksum-verified release directory. `--find-links` also makes its Common wheel
+available to pip's isolated build environment; build isolation stays enabled:
+
+```sh
+(cd root-release && sha256sum --ignore-missing -c SHA256SUMS)
+.venv/bin/python -m pip install --find-links ./root-release ./root-release/livingproof_common-*-py3-none-any.whl ./root-release/livingproof-*.tar.gz
+```
+
+Use Python 3.11 or newer. Plugins are optional and must be installed explicitly
+into the same Python environment as the root CLI. Before installing one, check
+its own release requirements for compatibility with the selected root and Common
+packages; for Reporter, see the
+[Reporter installation guide](https://docs.livingprooflabs.com/livingproof-capability-report/).
+A plugin release is not guaranteed to support every root release. Separate pipx
+or virtual environments cannot discover each other's plugins. For Debian, use a
+compatible plugin `.deb` with `/usr/bin/livingproof`, not a wheel in another environment.
 
 ### Containers
 
@@ -229,7 +232,7 @@ livingproof capability report --version
 livingproof-capability-report --version
 ```
 
-Root uses released [livingproof-common v1.0.0](https://github.com/Living-Proof-Labs/livingproof-common/releases/tag/v1.0.0)
+Root uses released [livingproof-common](https://github.com/Living-Proof-Labs/livingproof-common/releases)
 with its own package directory. Nested reporting retains the reporter's identity;
 common's library version is never substituted for either consumer. The reporter
 release pin remains explicit in `reporter-release.txt`: its first line is the
@@ -245,8 +248,8 @@ named labels; other local branches stay `local` or `detached`. Installed artifac
 retain their own build snapshot without Git and ignore the caller's directory.
 
 Hatch-VCS still supplies PEP 440 package metadata; the shared library supplies
-source identity. Both build and runtime pin common v1.0.0. Packaging includes the
-unchanged upstream common wheel and Debian library after checking their published
+source identity. The build requirement and committed uv lock select the Common release.
+Packaging includes the unchanged upstream common wheel and Debian library after checking their published
 SHA-256 digests. Offline container installs resolve it from the wheelhouse. Install
 the common `.deb` alongside root's `.deb`; no apt repository or PyPI availability
 is assumed. Runtime commands never download or install dependencies.
