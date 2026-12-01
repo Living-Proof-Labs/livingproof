@@ -32,14 +32,14 @@ and provider orchestration should follow demonstrated needs.
 
 `livingproof plugins install NAME --version VERSION` uses one shared release
 resolver, checksum verifier and package installer. A plugin registration in
-`PLUGIN_REGISTRATIONS` supplies its Python distribution name (the key), GitHub
-release repository, Debian package name and capability command. No installer
+`REGISTRY` supplies its Python distribution name (the key), GitHub
+release repository, Debian package name and capability command (or `None` for a dependency). No installer
 branch is needed for a new plugin. Releases must supply the compatible wheel or
 Debian package and SHA256SUMS required by the existing installer.
 
 In a Python virtual environment, an explicit version already installed with a uniquely owned, usable capability
 command is preserved without fetching or reinstalling. This trusts local installed
-metadata and command loading; it does not attest the installed bytes' source or
+metadata, active dependency requirements and command loading; it does not attest the installed bytes' source or
 hash. Omitting the version still resolves the latest published release. Matching
 installed Common is retained after the existing root compatibility check.
 

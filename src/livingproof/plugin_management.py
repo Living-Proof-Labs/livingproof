@@ -30,14 +30,17 @@ REPORTER = 'livingproof-capability-report'
 COMMON = 'livingproof-common'
 # One declarative registration per installable plugin: release repository,
 # Debian package name, and capability command. Python identity is the key.
-PLUGIN_REGISTRATIONS = {
+REGISTRY = {
     REPORTER: ('Living-Proof-Labs/livingproof-capability-report', REPORTER, 'report'),
+    COMMON: ('Living-Proof-Labs/livingproof-common', 'python3-livingproof-common', None),
 }
-REGISTRY = {name: entry[:2] for name, entry in PLUGIN_REGISTRATIONS.items()}
-REGISTRY[COMMON] = ('Living-Proof-Labs/livingproof-common', 'python3-livingproof-common')
-# Recognized CLI plugins and their expected entry-point name; excludes non-plugin
-# downloadable dependencies such as livingproof-common.
-RECOGNIZED_PLUGINS = {name: entry[2] for name, entry in PLUGIN_REGISTRATIONS.items()}
+
+
+def recognized_plugins():
+    """Derive installable commands from the single registry, excluding dependencies."""
+    return {name: entry[2] for name, entry in REGISTRY.items() if entry[2]}
+
+
 # Gateway responses and dropped connections only. Four attempts; delays double
 # from the base, each delay is capped, and the waits stay under the total cap.
 TRANSIENT_STATUS = frozenset({502, 503, 504})
@@ -279,7 +282,7 @@ def _distribution_version(dist):
 
 
 def inspect_plugin(name):
-    entry_name = RECOGNIZED_PLUGINS.get(name)
+    entry_name = recognized_plugins().get(name)
     if not entry_name:
         return PluginStatus(
             name=name,
@@ -328,6 +331,13 @@ def inspect_plugin(name):
             detail=f'{name} ({version_text}) exists but its {entry_name} entry point is missing or ambiguous.',
         )
     try:
+        for raw in getattr(dist, 'requires', None) or []:
+            requirement = Requirement(raw)
+            if requirement.marker and not requirement.marker.evaluate({'extra': ''}):
+                continue
+            dependency_version = metadata.version(requirement.name)
+            if Version(dependency_version) not in requirement.specifier:
+                raise ValueError(f'Unsatisfied dependency {requirement}; installed {dependency_version}')
         if not isinstance(entries[0].load(), click.Command):
             raise TypeError('entry point is not a Click command')
     except Exception as exc:
@@ -352,10 +362,10 @@ def format_status_row(status):
 
 
 def status_overview():
-    if not RECOGNIZED_PLUGINS:
+    if not recognized_plugins():
         click.echo('No recognized plugins are configured.')
         return
-    statuses = [inspect_plugin(name) for name in sorted(RECOGNIZED_PLUGINS)]
+    statuses = [inspect_plugin(name) for name in sorted(recognized_plugins())]
     for item in statuses:
         click.echo(format_status_row(item))
     problems = [item for item in statuses if item.state in ('unusable', 'error')]
@@ -444,7 +454,7 @@ def install(name, version, dry_run=False):
                       f'print(installed({name!r}))'])
         if result != selected:
             fail(f'Installed version {result} differs from requested {selected}. Check environment paths.')
-        click.echo(f'Installed {name} {result}. Try: livingproof capability {RECOGNIZED_PLUGINS[name]} --help')
+        click.echo(f'Installed {name} {result}. Try: livingproof capability {recognized_plugins()[name]} --help')
 
 
 @click.group()
@@ -470,13 +480,13 @@ def install_command(name, version, dry_run):
     An explicit matching usable installed version is preserved without fetching.
     No automatic sudo, passwords, system pip override, or interactive prompt.
     """
-    if name not in RECOGNIZED_PLUGINS:
+    if name not in recognized_plugins():
         raise click.BadParameter('Unknown registered plugin: ' + name, param_hint='name')
     install(name, version, dry_run)
 
 
 @plugins.command()
-@click.argument('name', required=False, type=click.Choice(tuple(RECOGNIZED_PLUGINS)))
+@click.argument('name', required=False, type=click.Choice(tuple(recognized_plugins())))
 def status(name):
     """Show local status for all recognized plugins, or one named plugin.
 
@@ -496,7 +506,7 @@ def status(name):
 
 
 @plugins.command()
-@click.argument('name', type=click.Choice(tuple(RECOGNIZED_PLUGINS)))
+@click.argument('name', type=click.Choice(tuple(recognized_plugins())))
 @click.option('--limit', default=20, show_default=True, type=click.IntRange(min=1),
               help='Maximum releases; automatically traverse API pages.')
 def versions(name, limit):
