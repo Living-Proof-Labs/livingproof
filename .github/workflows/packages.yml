@@ -50,9 +50,16 @@ jobs:
       - name: Build wheel, source and Debian in the shared development image
         run: docker compose run --rm --user "$(id -u):$(id -g)" -e SETUPTOOLS_SCM_PRETEND_VERSION development bash -c 'task setup && task package'
       - run: task images
-      - run: task test:installed
+      - name: Smoke the candidate CLI offline
         env:
-          LIVINGPROOF_GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          ARCH: ${{ matrix.architecture }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/living-proof-labs/livingproof:${VERSION}-${ARCH}"
+          docker load -i "dist/image-${ARCH}.tar"
+          docker run --rm --network none "$image" --help
+          docker run --rm --network none --entrypoint python -e EXPECTED_VERSION="$VERSION" "$image" -c 'import importlib.metadata as m, os; assert m.version("livingproof") == os.environ["EXPECTED_VERSION"]; print("livingproof", m.version("livingproof"))'
       - name: Installed-user acceptance scenarios
         if: ${{ !cancelled() && hashFiles('dist/image-*.tar') != '' }}
         run: task test:features
@@ -87,9 +94,17 @@ jobs:
         env:
           DOCS_URL: ${{ steps.documentation.outputs.artifact-url }}
         run: echo "[Generated documentation and scenario evidence]($DOCS_URL) — extract the whole tree and serve docs/html over loopback HTTP (14-day retention; see verification guide)." >> "$GITHUB_STEP_SUMMARY"
-      - name: Generate actual compatibility evidence
-        if: ${{ !cancelled() }}
-        run: uv run --locked --no-sync python tools/compatibility_summary.py >> "$GITHUB_STEP_SUMMARY"
+      - name: Checksum built package artifacts
+        env:
+          ARCH: ${{ matrix.architecture }}
+        run: |
+          set -euo pipefail
+          cd dist
+          assets=("image-${ARCH}.tar")
+          if [ "$ARCH" = amd64 ]; then
+            assets+=(*.whl livingproof-*.tar.gz *.deb)
+          fi
+          sha256sum "${assets[@]}" > "SHA256SUMS-${ARCH}"
       - uses: ./.github/actions/test-results
         if: ${{ !cancelled() }}
         with:
