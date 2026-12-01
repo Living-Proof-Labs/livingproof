@@ -90,3 +90,24 @@ def test_release_wheel_refuses_wrong_embedded_identity(tmp_path, monkeypatch, fi
     write()
     with pytest.raises(ValueError, match='exact clean checkout'):
         module.wheel_provenance(tmp_path, '1.2.3', 'v1.2.3', commit)
+
+
+def test_archive_tag_requires_exact_loaded_image_id(tmp_path, monkeypatch):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('development_image', ROOT / 'tools/development_image.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    tag = 'ghcr.io/living-proof-labs/livingproof:0.0.0-development-amd64'
+    expected = 'sha256:' + 'a' * 64
+    target = tmp_path / 'config.json'
+    with pytest.raises(ValueError):
+        module.configuration(tag, target)  # CLI config cannot authorize a mutable tag.
+    monkeypatch.setattr(module.subprocess, 'check_output', lambda *a, **k: expected + '\n')
+    module.configuration(tag, target, expected_id=expected)
+    result = json.loads(target.read_text())
+    assert result['image'] == tag and result['updateRemoteUserUID'] is True
+    target.unlink()
+    monkeypatch.setattr(module.subprocess, 'check_output', lambda *a, **k: 'sha256:' + 'b' * 64)
+    with pytest.raises(ValueError, match='does not resolve'):
+        module.configuration(tag, target, expected_id=expected)
+    assert not target.exists()

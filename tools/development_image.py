@@ -11,9 +11,17 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def configuration(image, destination):
-    if not re.fullmatch(r'(sha256:[0-9a-f]{64}|ghcr.io/living-proof-labs/livingproof@sha256:[0-9a-f]{64})', image):
-        raise ValueError('Use the verified image ID or immutable released manifest digest')
+def configuration(image, destination, expected_id=None):
+    if expected_id is not None:
+        if (not re.fullmatch(r'sha256:[0-9a-f]{64}', expected_id)
+                or not re.fullmatch(r'ghcr.io/living-proof-labs/livingproof:[0-9]+\.[0-9]+\.[0-9]+-development-(amd64|arm64)', image)):
+            raise ValueError('Expected a verified archive development tag and full image ID')
+        actual = subprocess.check_output(
+            ['docker', 'image', 'inspect', '--format', '{{.Id}}', image], text=True).strip()
+        if actual != expected_id:
+            raise ValueError('Development tag does not resolve to verified archive image ID')
+    elif not re.fullmatch(r'ghcr.io/living-proof-labs/livingproof@sha256:[0-9a-f]{64}', image):
+        raise ValueError('Use an immutable released manifest digest')
     config = json.loads((ROOT / '.devcontainer/devcontainer.json').read_text())
     del config['build']
     config['image'] = image
@@ -54,7 +62,9 @@ def main():
         if command == 'reuse':
             subprocess.run(['docker', 'tag', image, os.environ['LIVINGPROOF_DEVELOPMENT_IMAGE']], check=True)
         else:
-            configuration(image, rest[0])
+            tag, = [tag for tag in entry.get('RepoTags', [])
+                    if re.fullmatch(r'ghcr.io/living-proof-labs/livingproof:[0-9]+\.[0-9]+\.[0-9]+-development-' + value, tag)]
+            configuration(tag, rest[0], expected_id=image)
     else:
         raise ValueError('Unknown operation')
 
