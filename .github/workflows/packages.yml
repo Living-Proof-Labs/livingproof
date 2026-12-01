@@ -44,7 +44,7 @@ jobs:
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e
         with:
           version: '3.54.0'
-      - run: task setup
+      - run: task setup DOCS=${{ matrix.architecture == 'amd64' && 'true' || 'false' }}
       - run: task dev:build
       - run: task dev:verify
       - name: Build wheel, source and Debian in the shared development image
@@ -62,9 +62,6 @@ jobs:
       - name: Build browsable command and scenario documentation
         if: ${{ !cancelled() && hashFiles('dist/image-*.tar') != '' }}
         run: task docs
-      - name: Set up documentation browser checks
-        if: ${{ !cancelled() && matrix.architecture == 'amd64' && hashFiles('artifacts/docs/html/build.json') != '' }}
-        run: task docs:test:setup
       - name: Install the pinned Playwright Chromium browser
         if: ${{ !cancelled() && matrix.architecture == 'amd64' && hashFiles('artifacts/docs/html/build.json') != '' }}
         run: uv run --locked --no-sync --group docs-test playwright install --with-deps chromium
