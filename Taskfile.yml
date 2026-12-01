@@ -41,13 +41,13 @@ tasks:
     platforms: [linux]
     desc: Run setup and verification in the development image without nested Docker
     cmds:
-      - docker compose run --rm --user "$(id -u):$(id -g)" development bash -c 'task setup && task verify'
+      - docker compose run --pull never --rm --user "$(id -u):$(id -g)" development bash -c 'task setup && task verify'
   dev:shell:
     platforms: [linux]
     desc: Open the development image and set up its environment
     interactive: true
     cmds:
-      - docker compose run --rm --user "$(id -u):$(id -g)" development bash -c 'task setup && exec bash'
+      - docker compose run --pull never --rm --user "$(id -u):$(id -g)" development bash -c 'task setup && exec bash'
   integration:
     desc: Verify root and neutral plugin package lifecycle
     cmds:
