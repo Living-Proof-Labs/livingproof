@@ -56,7 +56,7 @@ def build():
     shutil.rmtree(wheels, ignore_errors=True)
     wheels.mkdir(parents=True)
     shutil.copyfile(wheel, ROOT / "dist/wheels" / wheel.name)
-    common = ROOT / "dist/livingproof_common-1.0.0-py3-none-any.whl"
+    common = ROOT / "dist/livingproof_common-1.0.51-py3-none-any.whl"
     shutil.copyfile(common, ROOT / "dist/wheels" / common.name)
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     stage_locked_runtime_wheels(lock, ROOT / "dist/wheels")
