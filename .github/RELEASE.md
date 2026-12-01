@@ -57,3 +57,15 @@ release assets. Expired artifacts, an unavailable release, a dirty source tree o
 mismatched tag/version/commit fail closed. Recover draft package/image failures using
 the existing procedure above; do not retag or republish to repair documentation.
 No tags are backfilled and no existing release assets are changed by this migration.
+
+## Upstream Common inputs
+
+Living Proof publishes only its own wheel, source archive and Debian package,
+plus compatibility/registry evidence and SHA256SUMS. Common's wheel remains an
+internal verified build input for offline images; neither Common package is
+republished. `task package` stages only that wheel. `task test:installed` fetches
+the exact locked wheel and Debian package from Common's immutable release and
+checks upstream asset digests/checksums before native apt and Python consumption.
+Root Debian Depends is derived from the same uv.lock selection. Release metadata
+and checksum lookups still occur when staging Common; removing its Debian build
+input does not remove all network requests.
