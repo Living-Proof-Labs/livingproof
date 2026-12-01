@@ -60,7 +60,7 @@ def build():
     with tarfile.open(ROOT / f"artifacts/reporter/wheelhouse-{ARCH}.tar.gz") as archive:
         archive.extractall(ROOT / "dist", filter="data")
     shutil.copyfile(wheel, ROOT / "dist/wheels" / wheel.name)
-    common = ROOT / "dist/livingproof_common-1.0.0-py3-none-any.whl"
+    common = ROOT / "dist/livingproof_common-1.0.51-py3-none-any.whl"
     shutil.copyfile(common, ROOT / "dist/wheels" / common.name)
     # Reporter wheelhouse copies of root runtime dependencies are replaced with
     # the locked wheels. livingproof-common was copied above from its reviewed release.
