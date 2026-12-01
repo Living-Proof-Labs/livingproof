@@ -64,6 +64,7 @@ tasks:
   test:installed:
     desc: Test real installed distributions and emit individual JUnit results
     cmds:
+      - uv run --locked --no-sync python tools/fetch_common.py --all
       - uv run --locked --no-sync python tools/build_test_plugin.py
       - uv run --locked --no-sync pytest tests/installed --junitxml=artifacts/installed-tests.xml
   test:devcontainer:

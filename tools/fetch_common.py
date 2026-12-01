@@ -40,7 +40,9 @@ def read(url):
         return response.read()
 
 
-def fetch(destination, root=ROOT):
+def fetch(destination, root=ROOT, artifacts=('wheel',)):
+    if not artifacts or any(kind not in ('wheel', 'deb') for kind in artifacts):
+        raise ValueError('Expected wheel or deb artifacts')
     chosen = selection(root)
     version, base = chosen['version'], chosen['base']
     release = json.loads(read(f'https://api.github.com/repos/{REPOSITORY}/releases/tags/v{version}'))
@@ -60,7 +62,7 @@ def fetch(destination, root=ROOT):
         raise ValueError('Common release checksum-file digest mismatch')
     destination = Path(destination)
     verified = {}
-    for name in (chosen['wheel'], chosen['deb']):
+    for name in (chosen[kind] for kind in artifacts):
         expected, = [line.split()[0] for line in sums.decode().splitlines()
                      if len(line.split()) == 2 and line.split()[1] == name]
         if expected != digest(name) or (name == chosen['wheel'] and expected != chosen['hash']):
@@ -80,7 +82,11 @@ if __name__ == '__main__':
         chosen = selection()
         print(chosen['wheel'])
         print(chosen['deb'])
+    elif sys.argv[1:] == ['--deb']:
+        fetch(ROOT / 'dist', artifacts=('deb',))
+    elif sys.argv[1:] == ['--all']:
+        fetch(ROOT / 'dist', artifacts=('wheel', 'deb'))
     elif sys.argv[1:]:
-        raise SystemExit('Expected --names or no arguments')
+        raise SystemExit('Expected --names, --deb, --all or no arguments')
     else:
         fetch(ROOT / 'dist')
