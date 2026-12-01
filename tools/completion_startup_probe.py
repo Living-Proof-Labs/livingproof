@@ -18,11 +18,9 @@ def expect(shell, line, expected):
 def nested(shell):
     for line, expected in (
         ("livingproof cap", "livingproof capability "),
-        ("livingproof capability rep", "livingproof capability report "),
-        ("livingproof capability report re", "livingproof capability report render "),
-        ("livingproof capability report render --out", "livingproof capability report render --output "),
-        ("livingproof capability report render --format ht", "livingproof capability report render --format html "),
-        ("livingproof capability report validate mani", "livingproof capability report validate manifest\\ sample.json "),
+        ("livingproof capability fi", "livingproof capability fixture "),
+        ("livingproof capability fixture --mo", "livingproof capability fixture --mode "),
+        ("livingproof capability fixture --mode al", "livingproof capability fixture --mode alpha "),
     ):
         expect(shell, line, expected)
 
@@ -52,8 +50,8 @@ def probe(released=False):
                 assert "cannot inspect or change that shell" in status
             shell.run(activate)
             expect(shell, "livingproof cap", "livingproof capability ")
-            # Discover the real independently released plugin after registration.
-            shell.run("apt-get install -y --no-install-recommends /reporter.deb")
+            # Discover the real local packaged plugin after registration.
+            shell.run("apt-get install -y --no-install-recommends /test-plugin/python3-livingproof-test-plugin_1.0.0_all.deb")
             nested(shell)
         # Install the framework while ANOTHER normal shell is already running.
         with BashSession(work) as shell:
@@ -70,7 +68,7 @@ def probe(released=False):
         # loads the framework and its lazy loader finds the package-owned file.
         with BashSession(work, login=True) as shell:
             nested(shell)
-            shell.run("apt-get remove -y livingproof-capability-report")
+            shell.run("apt-get remove -y python3-livingproof-test-plugin")
             expect(shell, "livingproof capability report re", "livingproof capability report re")
             shell.run("apt-get remove -y livingproof")
         with BashSession(work, login=True) as shell:

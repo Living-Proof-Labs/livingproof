@@ -392,7 +392,7 @@ jobs:
           done
           (cd dist && sha256sum --ignore-missing -c SHA256SUMS)
       - run: task setup
-      - run: uv run --locked --no-sync python tools/fetch_reporter.py --distributions
+      - run: uv run --locked --no-sync python tools/build_test_plugin.py
       - run: task test:installed
         env:
           REGISTRY_IMAGES: "true"
@@ -481,7 +481,7 @@ jobs:
           name: packages-${{ needs.release.outputs.version }}-${{ matrix.architecture }}
           path: dist
       - run: task setup
-      - run: uv run --locked --no-sync python tools/fetch_reporter.py
+      - run: uv run --locked --no-sync python tools/build_test_plugin.py
       - run: uv run --locked --no-sync pytest tests/registry --junitxml=artifacts/registry-tests.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

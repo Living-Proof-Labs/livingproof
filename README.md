@@ -91,8 +91,8 @@ root commands with no source checkout, Task, runtime network dependency or autom
 plugin installation. Previously published `-reporting` tags and digests remain
 unchanged; future releases do not publish that variant. For the standalone Reporter
 image, use [Reporter's own release documentation](https://github.com/Living-Proof-Labs/livingproof-capability-report).
-The combined image remains a local CI fixture for existing plugin/manual checks;
-it is not a public release deliverable.
+No combined image is built in CI. Local neutral plugin packages exercise installation,
+discovery, completion, upgrade/downgrade and removal without installing Reporter.
 
 Routine releases distribute native amd64/arm64 containers through the public
 registry after anonymous digest-pinned checks pass on both architectures. Release

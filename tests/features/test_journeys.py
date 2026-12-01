@@ -13,22 +13,27 @@ scenarios("installed.feature")
 
 @given(parsers.parse("the {variant} installed image"), target_fixture="consumer")
 def consumer(variant):
-    assert variant in ("root-only", "reporting")
+    assert variant in ("root-only", "fixture")
     wheel, = (ROOT / "dist").glob("livingproof-*.whl")
     version = wheel.name.split("-")[1]
     arch = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
-    suffix = "-reporting" if variant == "reporting" else ""
-    return {"image": f"ghcr.io/living-proof-labs/livingproof:{version}{suffix}-{arch}"}
+    suffix = ""
+    return {"image": f"ghcr.io/living-proof-labs/livingproof:{version}{suffix}-{arch}", "fixture": variant == "fixture"}
 
 
 @when(parsers.parse('I run "{command}"'))
 def invoke(consumer, command):
     args = shlex.split(command)
     assert args.pop(0) == "livingproof"
-    fixture = ROOT / "artifacts/reporter/source/examples/bundle"
-    assert fixture.is_dir(), "Run task images to fetch the pinned release fixtures"
-    invocation = ["docker", "run", "--rm", "--network=none", "--read-only",
-                  "--tmpfs", "/tmp", "-v", f"{fixture}:/input:ro", consumer["image"], *args]
+    fixture = ROOT / "artifacts/test-plugin"
+    assert fixture.is_dir(), "Build the local test plugin first"
+    invocation = ["docker", "run", "--rm", "--network=none",
+                  "--tmpfs", "/tmp", "-v", f"{fixture}:/test-plugin:ro"]
+    if consumer["fixture"]:
+        invocation += ["--entrypoint", "sh", consumer["image"], "-c",
+                       "python -m pip install --no-index /test-plugin/livingproof_test_plugin-1.0.0-py3-none-any.whl >/dev/null && exec livingproof " + shlex.join(args)]
+    else:
+        invocation += ["--read-only", consumer["image"], *args]
     result = subprocess.run(invocation, capture_output=True, text=True, timeout=60)
     consumer["result"] = result
     print(f"$ {command}\nimage: {consumer['image']}\nexit: {result.returncode}\n"

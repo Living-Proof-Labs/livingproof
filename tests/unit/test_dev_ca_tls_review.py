@@ -176,7 +176,7 @@ def _stage(name):
 
 
 def test_published_stages_carry_no_ca_proxy_or_secret_handling():
-    for name in ("runtime", "reporting"):
+    for name in ("runtime",):
         stage = _stage(name)
         for token in (
             "--mount=type=secret",

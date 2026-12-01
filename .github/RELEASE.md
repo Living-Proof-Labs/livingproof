@@ -2,13 +2,11 @@
 # Release operation
 
 Native amd64 and arm64 CI builds wheel/source, pure-Python `all.deb`, and a root-only
-container image. The combined reporting image is a local test fixture only.
-The reporter stays independently versioned at `reporter-release.txt`; builds verify its published wheel, Debian
-package and native wheelhouse checksums before use. No reporting implementation
-is copied into the umbrella.
+container image. Root wheelhouse dependencies retain locked checksums; neutral plugin packages
+are test-only and never published.
 
 The same candidate Debian asset built on amd64 is consumed on both CPUs with the
-published reporter `.deb` in Debian 12, Debian 13 and Ubuntu 24.04. Pytest cases
+local neutral plugin `.deb` in Debian 12, Debian 13 and Ubuntu 24.04. Pytest cases
 are ingested into GitHub Checks; the actual devcontainer lifecycle is a separate
 gate. Verification must pass before the shared semantic-release workflow at
 v4.0.0 creates a draft. Release-version packages are rebuilt and tested. The same

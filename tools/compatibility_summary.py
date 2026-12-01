@@ -14,7 +14,6 @@ xml = ROOT / "artifacts/installed-tests.xml"
 failures = [t.attrib.get("name", "") for t in ET.parse(xml).iter("testcase")
             if t.find("failure") is not None or t.find("error") is not None] if xml.exists() else []
 for name, test in [("root-image", "test_saved_container[-root]"),
-                   ("combined-image", "test_saved_container[-reporting-combined]"),
                    ("debian-12-slim", "test_debian_plugins[debian:12-slim]"),
                    ("debian-13-slim", "test_debian_plugins[debian:13-slim]"),
                    ("ubuntu-24.04", "test_debian_plugins[ubuntu:24.04]"),
@@ -39,7 +38,7 @@ for record in records:
 text = "\n".join(lines) + "\n"
 (DIST / f"compatibility-{ARCH}.md").write_text(text)
 print(text)
-assets = [DIST / f"image-{ARCH}.tar", DIST / f"reporting-image-{ARCH}.tar",
+assets = [DIST / f"image-{ARCH}.tar",
           DIST / f"compatibility-{ARCH}.json", DIST / f"compatibility-{ARCH}.md"]
 if ARCH == "amd64":
     assets += [*DIST.glob("*.whl"), *DIST.glob("livingproof-*.tar.gz"), *DIST.glob("*.deb")]

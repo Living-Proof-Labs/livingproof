@@ -48,17 +48,15 @@ def docker():
                  "-e", "SSL_CERT_FILE=/run/ca", "-e", "PIP_CERT=/run/ca"]
     return args + ["-v", f"{ROOT}/tools/consumer_probe.py:/probe.py:ro",
                    "-v", f"{records}:/results", "-v", f"{ROOT}/dist:/packages:ro",
-                   "-v", f"{ROOT}/artifacts/reporter/livingproof-capability-report_"
-                   f"{(ROOT / 'reporter-release.txt').read_text().split()[0][1:]}_all.deb:/reporter.deb:ro",
-                   "-v", f"{ROOT}/artifacts/reporter/source/examples/bundle:/input:ro",
+                   "-v", f"{ROOT}/artifacts/test-plugin:/test-plugin:ro",
+                   "-v", f"{ROOT}/tools/test_plugin_lifecycle.py:/lifecycle.py:ro",
                    "-e", f"COMPATIBILITY_HOST_MACHINE={platform.machine()}",
                    "-e", f"COMPATIBILITY_EVIDENCE={EVIDENCE}"]
 
 
-@pytest.mark.parametrize("variant,mode", ([("", "root")] if os.environ.get("REGISTRY_IMAGES") == "true"
-                                         else [("", "root"), ("-reporting", "combined")]))
+@pytest.mark.parametrize("variant,mode", [("", "root")])
 def test_saved_container(variant, mode):
-    filename = "reporting-image" if variant else "image"
+    filename = "image"
     if os.environ.get("REGISTRY_IMAGES") == "true":
         image = json.loads((ROOT / f"dist/registry-{ARCH}.json").read_text())[mode]["image"]
         run(["docker", "pull", image])
@@ -66,8 +64,6 @@ def test_saved_container(variant, mode):
         run(["docker", "load", "-i", str(ROOT / f"dist/{filename}-{ARCH}.tar")])
         image = f"ghcr.io/living-proof-labs/livingproof:{VERSION}{variant}-{ARCH}"
     assert "capability" in run([*docker(), image, "--help"])
-    if variant:
-        run([*docker(), image, "capability", "report", "validate", "/input/manifest.json"])
     run([*docker(), "--user", f"{os.getuid()}:{os.getgid()}",
          "--entrypoint", "python", image, "/probe.py", mode,
          f"/results/{mode}-image.json"])
@@ -78,8 +74,7 @@ def test_debian_plugins(distribution):
     # Only package assets, fixture data and this probe are mounted, never app source.
     command = ("set -eu; apt-get update -qq; apt-get install -y /packages/livingproof_*_all.deb /packages/python3-livingproof-common_*_all.deb; "
                "cd /tmp; /usr/bin/python3 /probe.py debian /results/"
-               + distribution.replace(":", "-") + ".json --reporter-deb "
-               "/reporter.deb")
+               + distribution.replace(":", "-") + ".json")
     run([*docker(), distribution, "sh", "-c", command])
 
 
@@ -108,9 +103,9 @@ def test_bash_completion_lifecycle(distribution):
         "apt-get install -y bash-completion /packages/livingproof_*_all.deb /packages/python3-livingproof-common_*_all.deb; "
         "dpkg-query -S /usr/share/bash-completion/completions/livingproof; "
         "python3 /completion_probe.py absent; "
-        "apt-get install -y /reporter.deb; "
+        "apt-get install -y /test-plugin/python3-livingproof-test-plugin_1.0.0_all.deb; "
         "python3 /completion_probe.py installed; "
-        "apt-get remove -y livingproof-capability-report; "
+        "apt-get remove -y python3-livingproof-test-plugin; "
         "python3 /completion_probe.py absent; "
         "apt-get remove -y livingproof; "
         "test ! -e /usr/share/bash-completion/completions/livingproof; "
@@ -130,6 +125,7 @@ def test_default_bash_startup_and_cli_recovery(distribution):
 
 
 @pytest.mark.parametrize("distribution", ["debian:12-slim", "debian:13-slim", "ubuntu:24.04"])
+@pytest.mark.skipif(os.environ.get("REPORTER_INTEROP") != "true", reason="Optional released Reporter interoperability; outside root distribution gate")
 @pytest.mark.parametrize("mode", ["deb", "wheel"])
 def test_explicit_plugin_management(distribution, mode):
     if mode == "deb":

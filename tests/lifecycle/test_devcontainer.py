@@ -30,12 +30,13 @@ def test_devcontainer_lifecycle():
         run([executable, "exec", *options, "bash", "-lc",
              "command -v livingproof && livingproof --help && task verify"])
         run([executable, "exec", *options, "bash", "-lc",
-             "task plugin:install && task setup && "
-             "livingproof capability report validate artifacts/reporter/source/examples/bundle/manifest.json && "
-             "livingproof capability report render --help"])
+             "uv run --locked --no-sync python tools/build_test_plugin.py && "
+             "uv pip install --python /opt/livingproof-dev/venv/bin/python --no-index "
+             "artifacts/test-plugin/livingproof_test_plugin-1.0.0-py3-none-any.whl && "
+             "livingproof capability fixture --mode beta"])
         run(["docker", "restart", container])
         run([executable, "exec", *options, "bash", "-lc",
-             "livingproof capability report --help && "
+             "livingproof capability fixture --help && "
              "_LIVINGPROOF_COMPLETE=bash_source livingproof > /tmp/livingproof-completion.bash && "
              ". /tmp/livingproof-completion.bash"])
     finally:

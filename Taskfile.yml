@@ -30,6 +30,7 @@ tasks:
   smoke:
     desc: Check clean installed wheel consumption
     cmds:
+      - uv run --locked --no-sync python tools/build_test_plugin.py
       - uv run --locked --no-sync python tools/smoke.py
   dev:build:
     platforms: [linux]
@@ -48,9 +49,9 @@ tasks:
     cmds:
       - docker compose run --rm --user "$(id -u):$(id -g)" development bash -c 'task setup && exec bash'
   integration:
-    desc: Verify real installed reporting from the pinned published release
+    desc: Verify root and neutral plugin package lifecycle
     cmds:
-      - uv run --locked --no-sync python tools/fetch_reporter.py
+      - uv run --locked --no-sync python tools/build_test_plugin.py
       - task: smoke
   plugin:install:
     desc: Explicitly install the pinned reporter into the development Python environment
@@ -58,12 +59,13 @@ tasks:
       - uv run --locked --no-sync python tools/fetch_reporter.py
       - uv run --locked --no-sync python tools/install_plugin.py
   images:
-    desc: Build native root and reporting images from verified wheels
+    desc: Build the native root image from verified wheels
     cmds:
       - uv run --locked --no-sync python tools/distributions.py
   test:installed:
     desc: Test real installed distributions and emit individual JUnit results
     cmds:
+      - uv run --locked --no-sync python tools/build_test_plugin.py
       - uv run --locked --no-sync pytest tests/installed --junitxml=artifacts/installed-tests.xml
   test:devcontainer:
     desc: Exercise the actual devcontainer lifecycle and emit JUnit results
@@ -72,6 +74,7 @@ tasks:
   test:features:
     desc: Run executable installed-user scenarios in fresh offline containers
     cmds:
+      - uv run --locked --no-sync python tools/build_test_plugin.py
       - uv run --locked --no-sync pytest tests/features --junitxml=artifacts/feature-tests.xml
   features:results:
     desc: Map scenario coverage to actual JUnit outcomes (missing results fail)

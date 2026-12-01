@@ -30,7 +30,6 @@ def test_actual_root_record_consumed_without_combined_lookup(tmp_path, monkeypat
     dist = tmp_path / 'dist'
     dist.mkdir()
     (dist / 'livingproof-1.0.0-py3-none-any.whl').touch()
-    (tmp_path / 'reporter-release.txt').write_text('v3.0.1\n')
     config = b'{"architecture":"' + arch.encode() + b'"}'
     image_id = 'sha256:' + hashlib.sha256(config).hexdigest()
     with tarfile.open(dist / f'image-{arch}.tar', 'w') as archive:
@@ -71,7 +70,7 @@ def test_actual_root_record_consumed_without_combined_lookup(tmp_path, monkeypat
     assert all('-reporting' not in ' '.join(args) for args in commands)
     monkeypatch.delenv('REGISTRY_IMAGES')
     local = load(tmp_path / 'tests/installed/test_distributions.py', 'local_consumer')
-    assert local.test_saved_container.pytestmark[0].args[1] == [('', 'root'), ('-reporting', 'combined')]
+    assert local.test_saved_container.pytestmark[0].args[1] == [('', 'root')]
 
 
 def test_stable_manual_keeps_release_gates_without_combined_image():

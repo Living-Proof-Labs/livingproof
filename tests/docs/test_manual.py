@@ -174,7 +174,7 @@ def test_navigation_and_internal_guide_links(browser, server, output, width):
 
 @pytest.mark.parametrize('width', [1280, 390], ids=['desktop', 'mobile'])
 @pytest.mark.parametrize('term,expected_path', [('plugins', 'commands.html'),
-                                               ('manifest', 'scenarios.html')])
+                                               ('beta', 'scenarios.html')])
 def test_interactive_search_and_result_navigation(browser, server, term, expected_path, width):
     context = browser.new_context(viewport={"width": width, "height": 844})
     context.set_default_timeout(5000)
@@ -306,11 +306,11 @@ def test_legacy_help_url_redirects(browser, server):
 
 def test_legacy_search_url_is_usable(browser, server):
     page = browser.new_page()
-    response = page.goto(f'{server}/search.html?q=manifest')
+    response = page.goto(f'{server}/search.html?q=beta')
     assert response.status == 200
     expect(article(page)).to_contain_text('not applied automatically')
     page.get_by_role('button', name='Search', exact=False).first.click()
-    page.get_by_placeholder('Search', exact=True).fill('manifest')
+    page.get_by_placeholder('Search', exact=True).fill('beta')
     result = page.locator('dialog a[href*="scenarios.html"]').first
     expect(result).to_be_visible(timeout=15000)
     result.click()

@@ -4,14 +4,16 @@
 [Project home](../README.md) · [Executable scenarios](../tests/features/installed.feature) ·
 [Latest CI runs and documentation artifacts](https://github.com/Living-Proof-Labs/livingproof/actions/workflows/verify.yml)
 
-Five examples document observable behavior: root help, missing-plugin recovery,
-installed reporter discovery, validating the pinned reporter's example bundle,
-and useful failure for a missing manifest. `pytest-bdd` executes the Gherkin
-scenarios through `tests/features/test_journeys.py`. Each command starts a fresh
-container from the existing root-only or reporting image, installed from packaged
-wheels. Networking is disabled; only fixture data is mounted, never application
-source. The reporting image installs the explicit release in `reporter-release.txt`.
-This pilot does not exercise the interactive user's installation network journey.
+Examples document root help, missing-plugin recovery, neutral packaged plugin
+discovery and invalid-option refusal. `pytest-bdd` executes the Gherkin scenarios
+through `tests/features/test_journeys.py` in disposable root-image containers with
+networking disabled. The neutral plugin is installed only in the test container;
+no combined Reporter image or Reporter artifact is needed. Installed wheel and
+Debian tests also cover upgrade, downgrade, completion and removal.
+
+Explicit released Reporter interoperability remains optional: set
+`REPORTER_INTEROP=true` for the existing installed plugin-management tests. It is
+not part of the standard root gate and makes network requests to Reporter releases.
 
 ## Run and browse
 

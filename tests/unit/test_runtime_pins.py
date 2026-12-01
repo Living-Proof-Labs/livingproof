@@ -2,7 +2,7 @@
 """Pinned runtime dependencies must match the lock and the offline image wheels.
 
 The runtime image installs with ``pip --no-index`` from ``dist/wheels``. That
-directory starts as the reporter wheelhouse; ``tools/distributions.py`` then
+directory may contain stale copies; ``tools/distributions.py`` then
 stages locked root wheels on top. A ``pyproject.toml`` pin that ``uv.lock``
 resolved differently, or that this staging leaves out, fails here.
 """
@@ -56,7 +56,7 @@ def test_pinned_runtime_dependencies_match_the_lock_and_image_wheels():
     assert staged == registry_pins
 
 
-def test_image_wheelhouse_replaces_reporter_copies_with_locked_wheels(tmp_path):
+def test_image_wheelhouse_replaces_stale_copies_with_locked_wheels(tmp_path):
     click = b"locked-click"
     packaging = b"locked-packaging"
     lock = {"package": [
@@ -77,8 +77,8 @@ def test_image_wheelhouse_replaces_reporter_copies_with_locked_wheels(tmp_path):
     ]}
     wheels = tmp_path / "wheels"
     wheels.mkdir()
-    (wheels / "click-8.3.0-py3-none-any.whl").write_bytes(b"reporter-click")
-    (wheels / "jsonschema-4.25.1-py3-none-any.whl").write_bytes(b"reporter-jsonschema")
+    (wheels / "click-8.3.0-py3-none-any.whl").write_bytes(b"stale-click")
+    (wheels / "jsonschema-4.25.1-py3-none-any.whl").write_bytes(b"unrelated-jsonschema")
     fetched = {}
 
     def fetch(url):
@@ -93,7 +93,7 @@ def test_image_wheelhouse_replaces_reporter_copies_with_locked_wheels(tmp_path):
         "packaging-25.0-py3-none-any.whl",
     ]
     assert (wheels / "click-8.5.0-py3-none-any.whl").read_bytes() == click
-    assert (wheels / "jsonschema-4.25.1-py3-none-any.whl").read_bytes() == b"reporter-jsonschema"
+    assert (wheels / "jsonschema-4.25.1-py3-none-any.whl").read_bytes() == b"unrelated-jsonschema"
     assert set(fetched) == {
         "https://example.invalid/click-8.5.0-py3-none-any.whl",
         "https://example.invalid/packaging-25.0-py3-none-any.whl",
