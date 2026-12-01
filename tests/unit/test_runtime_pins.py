@@ -98,3 +98,29 @@ def test_image_wheelhouse_replaces_reporter_copies_with_locked_wheels(tmp_path):
         "https://example.invalid/click-8.5.0-py3-none-any.whl",
         "https://example.invalid/packaging-25.0-py3-none-any.whl",
     }
+
+
+def test_image_staging_removes_reporters_old_common(tmp_path, monkeypatch):
+    import io
+    import tarfile
+
+    module = _distributions()
+    monkeypatch.setattr(module, 'ROOT', tmp_path)
+    monkeypatch.setattr(module.subprocess, 'run', lambda *a, **k: None)
+    monkeypatch.setattr(module, 'stage_locked_runtime_wheels', lambda *a: None)
+    (tmp_path / 'dist').mkdir()
+    (tmp_path / 'artifacts/reporter').mkdir(parents=True)
+    (tmp_path / 'dist/livingproof-1.2.3-py3-none-any.whl').write_bytes(b'candidate')
+    selected = 'livingproof_common-1.0.1-py3-none-any.whl'
+    (tmp_path / 'dist' / selected).write_bytes(b'selected')
+    (tmp_path / 'reporter-release.txt').write_text('v3.0.1\n')
+    (tmp_path / 'uv.lock').write_text('package = []\n')
+    with tarfile.open(tmp_path / f'artifacts/reporter/wheelhouse-{module.ARCH}.tar.gz', 'w:gz') as archive:
+        data = b'old common'
+        info = tarfile.TarInfo('wheels/livingproof_common-1.0.0-py3-none-any.whl')
+        info.size = len(data)
+        archive.addfile(info, io.BytesIO(data))
+    module.build()
+    wheels = list((tmp_path / 'dist/wheels').glob('livingproof_common-*.whl'))
+    assert [p.name for p in wheels] == [selected]
+    assert wheels[0].read_bytes() == b'selected'

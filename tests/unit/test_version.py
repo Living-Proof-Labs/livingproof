@@ -78,6 +78,12 @@ def test_built_wheel_and_source_archive_retain_provenance(tmp_path):
     wheel = next((root / "dist").glob("*.whl"))
     installed = tmp_path / "installed"
     with zipfile.ZipFile(wheel) as archive:
+        from email.parser import BytesParser
+        metadata = BytesParser().parsebytes(archive.read(next(
+            name for name in archive.namelist() if name.endswith('/METADATA'))))
+        common = [r for r in metadata.get_all('Requires-Dist', [])
+                  if r.startswith('livingproof-common')]
+        assert common == ['livingproof-common']
         archive.extractall(installed)
     saved = read_provenance(installed / "livingproof" / PROVENANCE)
     assert saved["identity"]["state"] == "clean"

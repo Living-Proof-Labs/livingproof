@@ -50,7 +50,7 @@ into `reporter-release`. Then:
 ```sh
 (cd root-release && sha256sum --ignore-missing -c SHA256SUMS)
 (cd reporter-release && sha256sum --ignore-missing -c SHA256SUMS)
-sudo apt install ./root-release/python3-livingproof-common_1.0.0_all.deb ./root-release/livingproof_*_all.deb
+sudo apt install ./root-release/python3-livingproof-common_1.0.1_all.deb ./root-release/livingproof_*_all.deb
 livingproof --help
 livingproof capability report --help  # exits 1: explains that the plugin is not installed yet
 sudo apt install ./reporter-release/livingproof-capability-report_*_all.deb
@@ -74,7 +74,7 @@ than assuming a configured target passed. Unsupported distributions are unverifi
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install ./root-release/livingproof_common-1.0.0-py3-none-any.whl ./root-release/livingproof-*.whl
+.venv/bin/pip install ./root-release/livingproof_common-1.0.1-py3-none-any.whl ./root-release/livingproof-*.whl
 .venv/bin/pip install ./reporter-release/livingproof_capability_report-*.whl
 .venv/bin/livingproof capability report --help
 ```
@@ -241,7 +241,7 @@ livingproof capability report --version
 livingproof-capability-report --version
 ```
 
-Root uses released [livingproof-common v1.0.0](https://github.com/Living-Proof-Labs/livingproof-common/releases/tag/v1.0.0)
+Root uses released [livingproof-common v1.0.1](https://github.com/Living-Proof-Labs/livingproof-common/releases/tag/v1.0.1)
 with its own package directory. Nested reporting retains the reporter's identity;
 common's library version is never substituted for either consumer. The reporter
 release pin remains explicit in `reporter-release.txt`: its first line is the
@@ -257,7 +257,9 @@ named labels; other local branches stay `local` or `detached`. Installed artifac
 retain their own build snapshot without Git and ignore the caller's directory.
 
 Hatch-VCS still supplies PEP 440 package metadata; the shared library supplies
-source identity. Both build and runtime pin common v1.0.0. Packaging includes the
+source identity. The published wheel requires Common by name without a version constraint.
+The image selects Common 1.0.1 through the uv source and committed lock; the
+isolated build requirement remains explicitly pinned. Packaging includes the
 unchanged upstream common wheel and Debian library after checking their published
 SHA-256 digests. Offline container installs resolve it from the wheelhouse. Install
 the common `.deb` alongside root's `.deb`; no apt repository or PyPI availability
