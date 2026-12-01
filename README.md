@@ -38,7 +38,7 @@ the root command. Ordinary commands never download or install plugins automatica
 | --- | --- | --- |
 | Debian/Ubuntu | Root `all.deb`, installed with apt | Reporter `all.deb`, installed with apt; both use `/usr/bin/python3` |
 | Python virtual environment | Root wheel or source distribution | Reporter wheel installed into that same virtual environment |
-| Container | Versioned root image | Explicit `-reporting` image variant includes reporter v3.0.1 |
+| Container | Versioned root image | Root only; install plugins explicitly in wheel/Debian environments |
 
 ### Debian and Ubuntu
 
@@ -86,23 +86,23 @@ available; see the
 
 ### Containers
 
-Two explicit variants are built from installed packages, with no source checkout,
-Task, runtime network dependency or automatic plugin installation:
-
-- `ghcr.io/living-proof-labs/livingproof:VERSION` contains the root command only.
-- `ghcr.io/living-proof-labs/livingproof:VERSION-reporting` contains root plus the
-  pinned reporter v3.0.1. Its standalone command and library remain installed.
+New releases publish only `ghcr.io/living-proof-labs/livingproof:VERSION`, containing
+root commands with no source checkout, Task, runtime network dependency or automatic
+plugin installation. Previously published `-reporting` tags and digests remain
+unchanged; future releases do not publish that variant. For the standalone Reporter
+image, use [Reporter's own release documentation](https://github.com/Living-Proof-Labs/livingproof-capability-report).
+The combined image remains a local CI fixture for existing plugin/manual checks;
+it is not a public release deliverable.
 
 Routine releases distribute native amd64/arm64 containers through the public
 registry after anonymous digest-pinned checks pass on both architectures. Release
 notes list the immutable registry manifest digests and tested platforms; these are
-not local Docker image IDs. Copy the reporting digest from those notes:
+not local Docker image IDs. Copy the root image digest from those notes:
 
 ```sh
 IMAGE=ghcr.io/living-proof-labs/livingproof@sha256:REPLACE_WITH_RELEASE_MANIFEST_DIGEST
 docker pull "$IMAGE"
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/bundle:/data:ro" \
-  "$IMAGE" capability report validate manifest.json
+docker run --rm "$IMAGE" --help
 ```
 
 For an explicit offline export, pull the selected digest on the target architecture
@@ -112,8 +112,7 @@ attach image archives; existing release assets remain available unchanged.
 
 The normal entrypoint is `livingproof`. A job container can override it with
 `--entrypoint /bin/sh`; CI checks normal and shell/interpreter entrypoint use
-separately. Root-only images give missing-plugin guidance. A reporting image's
-plugin lives in the same `/opt/livingproof` Python environment as the root.
+separately. Root-only images give missing-plugin guidance for absent plugins.
 
 ### Produce a report
 

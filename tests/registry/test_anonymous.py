@@ -27,7 +27,7 @@ def anonymous_docker_config():
             os.environ["DOCKER_CONFIG"] = original
 
 
-@pytest.mark.parametrize("suffix,mode", [("", "root"), ("-reporting", "combined")])
+@pytest.mark.parametrize("suffix,mode", [("", "root")])
 def test_anonymous_native_registry(suffix, mode):
     image = f"ghcr.io/living-proof-labs/livingproof:{os.environ['VERSION']}{suffix}"
     pulled = subprocess.check_output(["docker", "pull", image], text=True)
@@ -41,7 +41,7 @@ def test_anonymous_native_registry(suffix, mode):
     arch = subprocess.check_output(["docker", "image", "inspect", image,
                                     "--format", "{{.Architecture}}"], text=True).strip()
     assert arch == {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
-    filename = "reporting-image" if suffix else "image"
+    filename = "image"
     with tarfile.open(ROOT / f"dist/{filename}-{arch}.tar") as archive:
         manifest = json.load(archive.extractfile("manifest.json"))
         entry, = manifest

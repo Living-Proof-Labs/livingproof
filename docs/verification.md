@@ -121,7 +121,8 @@ until the separately arranged review is complete.
 
 For a bounded repeat of these checks, download the package artifact from the same
 CI run, restore it under `dist/`, load `image-ARCHITECTURE.tar` and
-`reporting-image-ARCHITECTURE.tar` with `docker load -i`, and fetch the pinned example
+`reporting-image-ARCHITECTURE.tar` (a CI-only plugin fixture, not published to the
+registry) with `docker load -i`, and fetch the pinned example
 fixtures with `uv run --locked --no-sync python tools/fetch_reporter.py`. Then run
 `task test:features`, `task features:results` and `task docs`. Keep the root wheel,
 images and `dist/wheels/` from the same run. Each JUnit transcript records the image

@@ -431,10 +431,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           docker load -i "dist/image-${{ matrix.architecture }}.tar"
-          docker load -i "dist/reporting-image-${{ matrix.architecture }}.tar"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "ghcr.io/living-proof-labs/livingproof:$VERSION-${{ matrix.architecture }}"
-          docker push "ghcr.io/living-proof-labs/livingproof:$VERSION-reporting-${{ matrix.architecture }}"
           docker logout ghcr.io
   manifest:
     needs: [release, registry]
@@ -450,10 +448,8 @@ jobs:
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           image=ghcr.io/living-proof-labs/livingproof
-          for suffix in '' '-reporting'; do
-            docker manifest create "$image:$VERSION$suffix" "$image:$VERSION$suffix-amd64" "$image:$VERSION$suffix-arm64"
-            docker manifest push "$image:$VERSION$suffix"
-          done
+          docker manifest create "$image:$VERSION" "$image:$VERSION-amd64" "$image:$VERSION-arm64"
+          docker manifest push "$image:$VERSION"
           docker logout ghcr.io
   registry-consumption:
     needs: [release, manifest]
