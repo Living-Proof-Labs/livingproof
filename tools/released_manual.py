@@ -6,6 +6,8 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
+import zipfile
 
 
 def git(*args):
@@ -23,6 +25,20 @@ def source(version, tag, commit):
         raise ValueError('Release tag/version/commit mismatch')
     if git('rev-parse', 'HEAD') != commit or git('rev-parse', f'refs/tags/{tag}^{{commit}}') != commit:
         raise ValueError('Release tag must identify the exact verified checkout')
+
+
+def wheel_provenance(directory, version, tag, commit):
+    source(version, tag, commit)
+    if not tag or git('status', '--porcelain'):
+        raise ValueError('Release wheel requires a clean tagged checkout')
+    wheel, = Path(directory).glob('livingproof-*-py3-none-any.whl')
+    with zipfile.ZipFile(wheel) as archive:
+        record = json.loads(archive.read('livingproof/_build_provenance.json'))
+    identity = record.get('identity', {})
+    if (record.get('distribution') != 'livingproof'
+            or record.get('package_version') != version
+            or identity.get('commit') != commit or identity.get('state') != 'clean'):
+        raise ValueError('Release wheel provenance must match exact clean checkout and version')
 
 
 def published(record, version, tag, commit):
@@ -76,5 +92,7 @@ if __name__ == '__main__':
     source(version, tag, commit)
     if sys.argv[1] == 'published':
         published(release_record(tag), version, tag, commit)
+    elif sys.argv[1] == 'wheel':
+        wheel_provenance('dist', version, tag, commit)
     elif sys.argv[1] != 'source':
-        raise ValueError('Expected source or published')
+        raise ValueError('Expected source, wheel or published')

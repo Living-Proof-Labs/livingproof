@@ -58,3 +58,35 @@ def test_corrupt_candidate_archive_refuses_before_docker(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match='checksum mismatch'):
         module.main()
     assert not (tmp_path / 'config.json').exists()
+
+
+def test_release_download_is_ignored_and_wheel_guard_precedes_images():
+    workflow = (ROOT / '.github/workflows/packages.yml').read_text()
+    assert 'path: downloaded/development-input' in workflow
+    assert '" downloaded/development-input' in workflow
+    assert 'downloaded/' in (ROOT / '.gitignore').read_text().splitlines()
+    assert workflow.index('task package') < workflow.index('released_manual.py wheel')
+    assert workflow.index('released_manual.py wheel') < workflow.index('task images')
+
+
+@pytest.mark.parametrize('field,value', [('commit', 'b' * 40), ('state', 'dirty')])
+def test_release_wheel_refuses_wrong_embedded_identity(tmp_path, monkeypatch, field, value):
+    import importlib.util
+    import zipfile
+    spec = importlib.util.spec_from_file_location('released_manual', ROOT / 'tools/released_manual.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    commit = 'a' * 40
+    monkeypatch.setattr(module, 'git', lambda *args: '' if args[0] == 'status' else commit)
+    record = {'distribution': 'livingproof', 'package_version': '1.2.3',
+              'identity': {'commit': commit, 'state': 'clean'}}
+    wheel = tmp_path / 'livingproof-1.2.3-py3-none-any.whl'
+    def write():
+        with zipfile.ZipFile(wheel, 'w') as archive:
+            archive.writestr('livingproof/_build_provenance.json', json.dumps(record))
+    write()
+    module.wheel_provenance(tmp_path, '1.2.3', 'v1.2.3', commit)
+    record['identity'][field] = value
+    write()
+    with pytest.raises(ValueError, match='exact clean checkout'):
+        module.wheel_provenance(tmp_path, '1.2.3', 'v1.2.3', commit)

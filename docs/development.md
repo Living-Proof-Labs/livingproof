@@ -142,6 +142,12 @@ these existing regression suites. Its scope and untested areas are explicit.
 
 ## Reproduce a release's packaging environment
 
+This is the publication bootstrap: the default Codespaces/devcontainer configuration
+still builds from source. Switching that default to a verified released multiarch
+index digest is a separate follow-up after the first image has passed publication
+and anonymous readback. Compose remains the explicit local build path.
+
+
 The protected release publishes the same native development image used for locked
 setup and wheel, source and Debian packaging as
 `ghcr.io/living-proof-labs/livingproof:VERSION-development`. Runtime assembly remains
