@@ -5,16 +5,18 @@ FROM ${PYTHON_IMAGE} AS python-base
 
 FROM ghcr.io/astral-sh/uv:0.12.23 AS uv-tools
 
+FROM ghcr.io/living-proof-labs/collaboration-guidelines/tooling:v9.12.0@sha256:3d84839093c1732b34248c7ac3fbc06d0bd5d78e28cc422c833d809698fdcadc AS task-tools
+
 FROM python-base AS development
 COPY --from=uv-tools /uv /uvx /usr/local/bin/
-ARG TASK_VERSION=3.54.0
+COPY --from=task-tools /usr/local/bin/task /usr/local/bin/task
 # Debian sources use HTTPS by default (empty APT_MIRROR = https://deb.debian.org);
 # the python base image already ships
 # ca-certificates. APT_MIRROR replaces the deb.debian.org origin for both the
 # main and security suites (e.g. https://cloudfront.debian.net behind a proxy
 # that breaks deb.debian.org). Failed index downloads stop the build.
-# Behind a TLS-intercepting proxy, the optional BuildKit secret `ca` (the same one
-# the Task download uses) is appended to the system bundle for apt only, in a
+# Behind a TLS-intercepting proxy, the optional BuildKit secret `ca`
+# is appended to the system bundle for apt only, in a
 # temporary file that is removed before the layer is written. Readable by _apt,
 # which runs the HTTPS downloads. Without the secret apt runs unchanged.
 ARG APT_MIRROR=
@@ -36,20 +38,11 @@ RUN --mount=type=secret,id=ca,required=false set -eu; \
 # Runtime certificate for uv, git and Python builds. Exported only when the
 # mounted PEM contains a certificate. The mount is outside the system
 # certificate directory. This is separate from the BuildKit secret `ca`, which
-# applies only to the image build (apt above and the Task download below).
+# applies only to the image build (apt above).
 COPY docker/dev-ca-env.sh docker/dev-entrypoint.sh /usr/local/bin/
 COPY docker/livingproof-ca.sh /etc/profile.d/livingproof-ca.sh
 RUN chmod 755 /usr/local/bin/dev-ca-env.sh /usr/local/bin/dev-entrypoint.sh \
  && chmod 644 /etc/profile.d/livingproof-ca.sh
-RUN --mount=type=secret,id=ca,required=false set -eu; \
-    if [ -f /run/secrets/ca ]; then export CURL_CA_BUNDLE=/run/secrets/ca; fi; \
-    arch="$(dpkg --print-architecture)"; \
-    mkdir /tmp/task; cd /tmp/task; \
-    curl -fsSLO "https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_linux_${arch}.tar.gz"; \
-    curl -fsSLO "https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_checksums.txt"; \
-    sha256sum --ignore-missing -c task_checksums.txt; \
-    tar -xzf "task_linux_${arch}.tar.gz" task; \
-    install task /usr/local/bin/task; rm -rf /tmp/task
 RUN useradd --create-home --uid 1000 --shell /bin/bash vscode
 RUN mkdir -p /opt/livingproof-dev /run/livingproof \
  && chmod 1777 /opt/livingproof-dev && chmod 755 /run/livingproof
