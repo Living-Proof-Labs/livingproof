@@ -122,11 +122,17 @@ def api(name, suffix):
         fail('GitHub returned invalid release metadata. Retry later.')
 
 
+def release_version(version):
+    """Existing release-input validation, shared by resolution and local preflight."""
+    version = version.removeprefix('v')
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:[a-zA-Z0-9.+-]*)', version):
+        fail('Version must be a release version such as 3.0.1, not a URL or repository name.')
+    return version
+
+
 def release(name, version):
     if version:
-        version = version.removeprefix('v')
-        if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:[a-zA-Z0-9.+-]*)', version):
-            fail('Version must be a release version such as 3.0.1, not a URL or repository name.')
+        version = release_version(version)
         result = api(name, '/tags/' + quote('v' + version, safe=''))
     else:
         result = api(name, '/latest')
@@ -386,9 +392,7 @@ def install(name, version, dry_run=False):
     mode = context()
     # Local installed metadata is trusted as environment state, not source/hash proof.
     if version and mode == 'wheel':
-        requested = version.removeprefix('v')
-        if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:[a-zA-Z0-9.+-]*)', requested):
-            fail('Version must be a release version, not a URL or repository name.')
+        requested = release_version(version)
         status = inspect_plugin(name)
         if status.state == 'installed' and status.version == requested:
             click.echo(f'{name} {requested} already installed and usable; no fetch or installation.')

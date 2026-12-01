@@ -87,3 +87,13 @@ def test_registered_cli_uses_shared_installer(monkeypatch, tmp_path, name, state
         else:
             assert 'Dry run: verified plan' in result.output
             assert not any('/livingproof-common/' in url for url in calls)
+
+
+@pytest.mark.parametrize('version', ['https://example.invalid/pkg', '../1.0.0', 'main'])
+def test_invalid_pin_refused_before_local_shortcut(monkeypatch, version):
+    monkeypatch.setattr(pm, 'context', lambda: 'wheel')
+    monkeypatch.setattr(pm, 'inspect_plugin', lambda _: pytest.fail('invalid pin inspected'))
+    monkeypatch.setattr(pm, 'request', lambda _: pytest.fail('invalid pin fetched'))
+    result = CliRunner().invoke(main, ['plugins', 'install', pm.REPORTER, '--version', version])
+    assert result.exit_code == 1
+    assert 'Version must be a release version' in result.output
