@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Native installed-consumer tests with individual visible CI results."""
 import json
+import tomllib
 import os
 from pathlib import Path
 import platform
@@ -65,7 +66,11 @@ def test_saved_container(variant, mode):
         run(["docker", "load", "-i", str(ROOT / f"dist/{filename}-{ARCH}.tar")])
         image = f"ghcr.io/living-proof-labs/livingproof:{VERSION}{variant}-{ARCH}"
     assert "capability" in run([*docker(), image, "--help"])
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    reporter = next(p["version"] for p in lock["package"]
+                    if p["name"] == "livingproof-capability-report")
     run([*docker(), "--user", f"{os.getuid()}:{os.getgid()}",
+         "-e", f"EXPECTED_REPORTER_VERSION={reporter}",
          "--entrypoint", "python", image, "/probe.py", mode,
          f"/results/{mode}-image.json"])
 
