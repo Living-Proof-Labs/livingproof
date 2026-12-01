@@ -31,7 +31,7 @@ def smoke():
         bin_dir = work / "env" / ("Scripts" if os.name == "nt" else "bin")
         python = bin_dir / "python"
         command = bin_dir / "livingproof"
-        run([python, "-m", "pip", "install", distribution / "livingproof_common-1.0.0-py3-none-any.whl", wheels[0]], work)
+        run([python, "-m", "pip", "install", distribution / "livingproof_common-1.0.1-py3-none-any.whl", wheels[0]], work)
         version_env = {**os.environ, "PATH": str(bin_dir)}
         root_version = run([command, "--version"], work, env=version_env)
         assert root_version.startswith("livingproof, version ")
@@ -117,7 +117,7 @@ def smoke():
         assert len(sources) == 1, "Build exactly one source archive first"
         venv.create(work / "source-env", with_pip=True)
         source_bin = work / "source-env" / ("Scripts" if os.name == "nt" else "bin")
-        run([source_bin / "python", "-m", "pip", "install", distribution / "livingproof_common-1.0.0-py3-none-any.whl", sources[0]], work)
+        run([source_bin / "python", "-m", "pip", "install", distribution / "livingproof_common-1.0.1-py3-none-any.whl", sources[0]], work)
         assert "capability" in run([source_bin / "livingproof", "--help"], work)
         assert run([command, "--version"], work) == run(
             [source_bin / "livingproof", "--version"], work)

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling==1.27.0", "hatch-vcs==0.5.0", "livingproof-common @ https://github.com/Living-Proof-Labs/livingproof-common/releases/download/v1.0.0/livingproof_common-1.0.0-py3-none-any.whl#sha256=8b7795748b54eeb89610f3716245f45db48ac0474465a5abbf974e7075c1476c"]
+requires = ["hatchling==1.27.0", "hatch-vcs==0.5.0", "livingproof-common @ https://github.com/Living-Proof-Labs/livingproof-common/releases/download/v1.0.1/livingproof_common-1.0.1-py3-none-any.whl#sha256=949271786ddfd7d71682855cb6c236c441e2795aece080db80148d357e42c2df"]
 build-backend = "hatchling.build"
 
 [project]
@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = ["livingproof-common==1.0.0", "click==8.5.1", "packaging==25.0"]
+dependencies = ["livingproof-common", "click==8.5.1", "packaging==25.0"]
 
 [project.scripts]
 livingproof = "livingproof.cli:main"
@@ -49,4 +49,4 @@ junit_logging = "all"
 line-length = 100
 
 [tool.uv.sources]
-livingproof-common = { url = "https://github.com/Living-Proof-Labs/livingproof-common/releases/download/v1.0.0/livingproof_common-1.0.0-py3-none-any.whl" }
+livingproof-common = { url = "https://github.com/Living-Proof-Labs/livingproof-common/releases/download/v1.0.1/livingproof_common-1.0.1-py3-none-any.whl" }
