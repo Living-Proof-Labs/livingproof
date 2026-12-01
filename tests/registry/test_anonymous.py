@@ -6,6 +6,7 @@ from pathlib import Path
 import platform
 import re
 import subprocess
+import sys
 import tempfile
 import tarfile
 import hashlib
@@ -29,6 +30,8 @@ def anonymous_docker_config():
 
 @pytest.mark.parametrize("suffix,mode", [("", "root"), ("-development", "development")])
 def test_anonymous_native_registry(suffix, mode):
+    sys.path.insert(0, str(ROOT / "tools"))
+    from probe_arguments import root_probe_arguments
     image = f"ghcr.io/living-proof-labs/livingproof:{os.environ['VERSION']}{suffix}"
     pulled = subprocess.check_output(["docker", "pull", image], text=True)
     print(pulled)
@@ -63,6 +66,7 @@ def test_anonymous_native_registry(suffix, mode):
         subprocess.run(["docker", "run", "--rm", image, "--help"], check=True)
         subprocess.run(["docker", "run", "--rm", "--user", "65532:65532", "--entrypoint", "python",
                         "-e", f"COMPATIBILITY_HOST_MACHINE={platform.machine()}",
+                        *root_probe_arguments(ROOT),
                         "-v", f"{ROOT}/tools/consumer_probe.py:/probe.py:ro",
                         image, "/probe.py", mode, "/tmp/registry-result.json"], check=True)
 
