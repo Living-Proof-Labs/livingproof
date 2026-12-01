@@ -8,6 +8,7 @@ import re
 import subprocess
 import tempfile
 import tarfile
+import tomllib
 import hashlib
 
 import pytest
@@ -61,8 +62,12 @@ def test_anonymous_native_registry(suffix, mode):
              "import importlib.metadata; print(importlib.metadata.version('livingproof'))"], text=True)
         assert installed.strip() == os.environ["VERSION"]
         subprocess.run(["docker", "run", "--rm", image, "--help"], check=True)
+        lock = tomllib.loads((ROOT / "uv.lock").read_text())
+        reporter = next(p["version"] for p in lock["package"]
+                        if p["name"] == "livingproof-capability-report")
         subprocess.run(["docker", "run", "--rm", "--user", "65532:65532", "--entrypoint", "python",
                         "-e", f"COMPATIBILITY_HOST_MACHINE={platform.machine()}",
+                        "-e", f"EXPECTED_REPORTER_VERSION={reporter}",
                         "-v", f"{ROOT}/tools/consumer_probe.py:/probe.py:ro",
                         image, "/probe.py", mode, "/tmp/registry-result.json"], check=True)
 

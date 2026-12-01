@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 import tarfile
+import tomllib
 
 import pytest
 import yaml
@@ -54,8 +55,15 @@ def test_actual_root_record_consumed_without_combined_lookup(tmp_path, monkeypat
             return '1.0.0\n'
         pytest.fail(f'Unexpected Docker command: {args}')
     monkeypatch.setattr(producer.subprocess, 'check_output', docker_output)
-    monkeypatch.setattr(producer.subprocess, 'run', lambda *a, **kw: None)
+    registry_commands = []
+    monkeypatch.setattr(producer.subprocess, 'run', lambda args, **kw: registry_commands.append(args))
     producer.test_anonymous_native_registry('', 'root')
+    reporter = next(p['version'] for p in tomllib.loads((tmp_path / 'uv.lock').read_text())['package']
+                    if p['name'] == 'livingproof-capability-report')
+    expected = f'EXPECTED_REPORTER_VERSION={reporter}'
+    probe, = [args for args in registry_commands if '/probe.py' in args]
+    assert probe[probe.index(expected) - 1] == '-e'
+    assert 'ghcr.io/living-proof-labs/livingproof@sha256:' + 'a' * 64 in probe
     record = (tmp_path / f'artifacts/registry-{arch}.json').read_bytes()
     assert set(json.loads(record)) == {'root'}
     (dist / f'registry-{arch}.json').write_bytes(record)
@@ -68,6 +76,8 @@ def test_actual_root_record_consumed_without_combined_lookup(tmp_path, monkeypat
         consumer.test_saved_container(variant, mode)
     assert commands[0] == ['docker', 'pull', json.loads(record)['root']['image']]
     assert all('-reporting' not in ' '.join(args) for args in commands)
+    probe, = [args for args in commands if '/probe.py' in args]
+    assert probe[probe.index(expected) - 1] == '-e'
     monkeypatch.delenv('REGISTRY_IMAGES')
     local = load(tmp_path / 'tests/installed/test_distributions.py', 'local_consumer')
     assert local.test_saved_container.pytestmark[0].args[1] == [('', 'root')]
