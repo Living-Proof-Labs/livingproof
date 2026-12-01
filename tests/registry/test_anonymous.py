@@ -6,9 +6,9 @@ from pathlib import Path
 import platform
 import re
 import subprocess
+import sys
 import tempfile
 import tarfile
-import tomllib
 import hashlib
 
 import pytest
@@ -30,6 +30,8 @@ def anonymous_docker_config():
 
 @pytest.mark.parametrize("suffix,mode", [("", "root"), ("-development", "development")])
 def test_anonymous_native_registry(suffix, mode):
+    sys.path.insert(0, str(ROOT / "tools"))
+    from probe_arguments import root_probe_arguments
     image = f"ghcr.io/living-proof-labs/livingproof:{os.environ['VERSION']}{suffix}"
     pulled = subprocess.check_output(["docker", "pull", image], text=True)
     print(pulled)
@@ -62,12 +64,9 @@ def test_anonymous_native_registry(suffix, mode):
              "import importlib.metadata; print(importlib.metadata.version('livingproof'))"], text=True)
         assert installed.strip() == os.environ["VERSION"]
         subprocess.run(["docker", "run", "--rm", image, "--help"], check=True)
-        lock = tomllib.loads((ROOT / "uv.lock").read_text())
-        reporter = next(p["version"] for p in lock["package"]
-                        if p["name"] == "livingproof-capability-report")
         subprocess.run(["docker", "run", "--rm", "--user", "65532:65532", "--entrypoint", "python",
                         "-e", f"COMPATIBILITY_HOST_MACHINE={platform.machine()}",
-                        "-e", f"EXPECTED_REPORTER_VERSION={reporter}",
+                        *root_probe_arguments(ROOT),
                         "-v", f"{ROOT}/tools/consumer_probe.py:/probe.py:ro",
                         image, "/probe.py", mode, "/tmp/registry-result.json"], check=True)
 
