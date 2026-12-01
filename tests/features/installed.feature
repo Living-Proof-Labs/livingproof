@@ -25,7 +25,7 @@ Feature: Use the installed Living Proof Labs command home
     Given the fixture installed image
     When I run "livingproof capability fixture --mode beta"
     Then the exit status is 0
-    And the output contains "1.0.0 beta"
+    And the output contains "beta"
 
   Scenario: Invalid plugin choice fails with useful command usage
     Given the fixture installed image

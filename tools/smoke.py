@@ -8,6 +8,7 @@ import tempfile
 import venv
 
 from completion_probe import probe as completion_probe
+from plugin_fixture import artifacts
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -57,9 +58,9 @@ def smoke():
              ROOT / 'artifacts/test-plugin'], work,
             env={**os.environ, 'PATH': str(bin_dir) + os.pathsep + previous_path})
         run([python, "-m", "pip", "install", "--no-index",
-             ROOT / "artifacts/test-plugin/livingproof_test_plugin-1.0.0-py3-none-any.whl"], work)
+             artifacts(ROOT / "artifacts/test-plugin", "wheel")[0][1]], work)
         completion_probe("installed", completion_setup)
-        run([python, "-m", "pip", "uninstall", "-y", "livingproof-test-plugin"], work)
+        run([python, "-m", "pip", "uninstall", "-y", artifacts(ROOT / "artifacts/test-plugin", "wheel")[0][0][0]], work)
         completion_probe("absent", completion_setup)
         sources = list(distribution.glob("livingproof-*.tar.gz"))
         assert len(sources) == 1, "Build exactly one source archive first"

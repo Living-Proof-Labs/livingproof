@@ -51,7 +51,6 @@ tasks:
   integration:
     desc: Verify root and neutral plugin package lifecycle
     cmds:
-      - uv run --locked --no-sync python tools/build_test_plugin.py
       - task: smoke
   plugin:install:
     desc: Explicitly install the pinned reporter into the development Python environment

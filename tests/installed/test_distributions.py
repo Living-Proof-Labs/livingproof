@@ -50,6 +50,7 @@ def docker():
                    "-v", f"{records}:/results", "-v", f"{ROOT}/dist:/packages:ro",
                    "-v", f"{ROOT}/artifacts/test-plugin:/test-plugin:ro",
                    "-v", f"{ROOT}/tools/test_plugin_lifecycle.py:/lifecycle.py:ro",
+                   "-v", f"{ROOT}/tools/plugin_fixture.py:/plugin_fixture.py:ro",
                    "-e", f"COMPATIBILITY_HOST_MACHINE={platform.machine()}",
                    "-e", f"COMPATIBILITY_EVIDENCE={EVIDENCE}"]
 
@@ -103,9 +104,9 @@ def test_bash_completion_lifecycle(distribution):
         "apt-get install -y bash-completion /packages/livingproof_*_all.deb /packages/python3-livingproof-common_*_all.deb; "
         "dpkg-query -S /usr/share/bash-completion/completions/livingproof; "
         "python3 /completion_probe.py absent; "
-        "apt-get install -y /test-plugin/python3-livingproof-test-plugin_1.0.0_all.deb; "
+        "apt-get install -y $(python3 /plugin_fixture.py deb /test-plugin); "
         "python3 /completion_probe.py installed; "
-        "apt-get remove -y python3-livingproof-test-plugin; "
+        "apt-get remove -y $(dpkg-deb --field $(python3 /plugin_fixture.py deb /test-plugin) Package); "
         "python3 /completion_probe.py absent; "
         "apt-get remove -y livingproof; "
         "test ! -e /usr/share/bash-completion/completions/livingproof; "

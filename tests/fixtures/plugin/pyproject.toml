@@ -10,3 +10,6 @@ dependencies = ["click>=8.1,<9"]
 
 [project.entry-points."livingproof.capability.commands"]
 fixture = "livingproof_test_plugin:command"
+
+[tool.fixture]
+next-version = "2.0.0"

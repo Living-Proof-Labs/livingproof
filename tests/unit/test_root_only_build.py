@@ -20,7 +20,7 @@ def test_standard_workflows_use_neutral_fixture_and_keep_publication_gates():
     for name in ('packages.yml', 'verify.yml'):
         workflow = (ROOT / '.github/workflows' / name).read_text()
         assert 'tools/fetch_reporter.py' not in workflow
-        assert 'tools/build_test_plugin.py' in workflow
+        assert 'tools/build_test_plugin.py' not in workflow
     stage = (ROOT / 'tools/distributions.py').read_text()
     assert 'fetch_reporter' not in stage and 'artifacts/reporter' not in stage
     assert 'shutil.rmtree(wheels' in stage  # No stale optional wheelhouse contents.

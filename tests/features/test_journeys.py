@@ -28,10 +28,11 @@ def invoke(consumer, command):
     fixture = ROOT / "artifacts/test-plugin"
     assert fixture.is_dir(), "Build the local test plugin first"
     invocation = ["docker", "run", "--rm", "--network=none",
-                  "--tmpfs", "/tmp", "-v", f"{fixture}:/test-plugin:ro"]
+                  "--tmpfs", "/tmp", "-v", f"{fixture}:/test-plugin:ro",
+                  "-v", f"{ROOT}/tools/plugin_fixture.py:/plugin_fixture.py:ro"]
     if consumer["fixture"]:
         invocation += ["--entrypoint", "sh", consumer["image"], "-c",
-                       "python -m pip install --no-index /test-plugin/livingproof_test_plugin-1.0.0-py3-none-any.whl >/dev/null && exec livingproof " + shlex.join(args)]
+                       "python -m pip install --no-index $(python /plugin_fixture.py wheel /test-plugin) >/dev/null && exec livingproof " + shlex.join(args)]
     else:
         invocation += ["--read-only", consumer["image"], *args]
     result = subprocess.run(invocation, capture_output=True, text=True, timeout=60)

@@ -58,7 +58,6 @@ def test_anonymous_native_registry(suffix, mode):
     subprocess.run(["docker", "run", "--rm", "--user", "65532:65532", "--entrypoint", "python",
                     "-e", f"COMPATIBILITY_HOST_MACHINE={platform.machine()}",
                     "-v", f"{ROOT}/tools/consumer_probe.py:/probe.py:ro",
-                    "-v", f"{ROOT}/artifacts/reporter/source/examples/bundle:/input:ro",
                     image, "/probe.py", mode, "/tmp/registry-result.json"], check=True)
 
     output = ROOT / "artifacts"

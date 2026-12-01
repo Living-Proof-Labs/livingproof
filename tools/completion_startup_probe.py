@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 
 from bash_session import BashSession
+from plugin_fixture import artifacts
 
 ACTIVATE = 'eval "$(livingproof completion bash)"'
 
@@ -51,7 +52,7 @@ def probe(released=False):
             shell.run(activate)
             expect(shell, "livingproof cap", "livingproof capability ")
             # Discover the real local packaged plugin after registration.
-            shell.run("apt-get install -y --no-install-recommends /test-plugin/python3-livingproof-test-plugin_1.0.0_all.deb")
+            shell.run("apt-get install -y --no-install-recommends " + str(artifacts("/test-plugin", "deb")[0][1]))
             nested(shell)
         # Install the framework while ANOTHER normal shell is already running.
         with BashSession(work) as shell:
@@ -68,7 +69,7 @@ def probe(released=False):
         # loads the framework and its lazy loader finds the package-owned file.
         with BashSession(work, login=True) as shell:
             nested(shell)
-            shell.run("apt-get remove -y python3-livingproof-test-plugin")
+            shell.run("apt-get remove -y " + artifacts("/test-plugin", "deb")[0][0][0])
             expect(shell, "livingproof capability report re", "livingproof capability report re")
             shell.run("apt-get remove -y livingproof")
         with BashSession(work, login=True) as shell:

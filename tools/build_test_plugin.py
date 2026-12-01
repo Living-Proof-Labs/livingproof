@@ -4,6 +4,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import tomllib
+
+from plugin_fixture import metadata, artifacts
 
 from installer import install
 from installer.destinations import SchemeDictionaryDestination
@@ -14,16 +17,22 @@ OUTPUT = ROOT / 'artifacts/test-plugin'
 
 
 def build():
-    OUTPUT.mkdir(parents=True, exist_ok=True)
-    for version in ('1.0.0', '2.0.0'):
+    shutil.rmtree(OUTPUT, ignore_errors=True)
+    OUTPUT.mkdir(parents=True)
+    definition = tomllib.loads((ROOT / 'tests/fixtures/plugin/pyproject.toml').read_text())
+    initial = definition['project']['version']
+    for version in (initial, definition['tool']['fixture']['next-version']):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source = root / 'source'
             shutil.copytree(ROOT / 'tests/fixtures/plugin', source)
             project = source / 'pyproject.toml'
-            project.write_text(project.read_text().replace('version = "1.0.0"', f'version = "{version}"'))
+            project.write_text(project.read_text().replace(f'version = "{initial}"', f'version = "{version}"'))
             subprocess.run(['uv', 'build', '--wheel', '--out-dir', str(OUTPUT), str(source)], check=True)
-            wheel = OUTPUT / f'livingproof_test_plugin-{version}-py3-none-any.whl'
+            wheel, = [p for p in OUTPUT.glob('*.whl') if metadata(p, 'wheel')[1] == version]
+            name, emitted_version = metadata(wheel, 'wheel')
+            assert (name, emitted_version) == (definition['project']['name'], version)
+            deb_name = 'python3-' + name
             stage = root / 'deb'
             destination = SchemeDictionaryDestination(
                 scheme_dict={'purelib': '/usr/lib/python3/dist-packages',
@@ -36,14 +45,18 @@ def build():
             control = stage / 'DEBIAN'
             control.mkdir()
             (control / 'control').write_text(
-                f'Package: python3-livingproof-test-plugin\nVersion: {version}\n'
+                f'Package: {deb_name}\nVersion: {emitted_version}\n'
                 'Architecture: all\nDepends: python3 (>= 3.11), python3-click (>= 8.1)\n'
                 'Maintainer: Living Proof Labs\nDescription: Local test-only CLI plugin\n')
             stage.chmod(0o755)
             for path in stage.rglob('*'):
                 path.chmod(0o755 if path.is_dir() else 0o644)
             subprocess.run(['dpkg-deb', '--root-owner-group', '--build', str(stage),
-                            str(OUTPUT / f'python3-livingproof-test-plugin_{version}_all.deb')], check=True)
+                            str(OUTPUT / f'{deb_name}_{emitted_version}_all.deb')], check=True)
+
+    wheels = artifacts(OUTPUT, 'wheel')
+    debs = artifacts(OUTPUT, 'deb')
+    assert [(n, v) for (n, v), p in debs] == [('python3-' + n, v) for (n, v), p in wheels]
 
 
 if __name__ == '__main__':
