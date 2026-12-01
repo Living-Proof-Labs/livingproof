@@ -43,10 +43,23 @@ RUN chmod 755 /usr/local/bin/dev-ca-env.sh /usr/local/bin/dev-entrypoint.sh \
  && chmod 644 /etc/profile.d/livingproof-ca.sh
 RUN --mount=type=secret,id=ca,required=false set -eu; \
     if [ -f /run/secrets/ca ]; then export CURL_CA_BUNDLE=/run/secrets/ca; fi; \
+    fetch_task() { \
+      asset="$1"; url="$2"; attempt=1; \
+      while :; do \
+        rc=0; \
+        status="$(curl -fsSL --connect-timeout 20 --max-time 120 -o "$asset.part" -w '%{http_code}' "$url" 2>/dev/null)" || rc=$?; \
+        printf 'Task asset %s: attempt %s/3, HTTP %s, curl %s\n' "$asset" "$attempt" "$status" "$rc" >&2; \
+        if [ "$rc" -eq 0 ]; then mv "$asset.part" "$asset"; return 0; fi; \
+        rm -f "$asset.part"; \
+        case "$rc:$status" in 22:618|22:429|22:500|22:502|22:503|22:504) ;; *) return "$rc" ;; esac; \
+        if [ "$attempt" -ge 3 ]; then return "$rc"; fi; \
+        sleep "$attempt"; attempt=$((attempt + 1)); \
+      done; \
+    }; \
     arch="$(dpkg --print-architecture)"; \
     mkdir /tmp/task; cd /tmp/task; \
-    curl -fsSLO "https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_linux_${arch}.tar.gz"; \
-    curl -fsSLO "https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_checksums.txt"; \
+    fetch_task "task_linux_${arch}.tar.gz" "https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_linux_${arch}.tar.gz"; \
+    fetch_task task_checksums.txt "https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_checksums.txt"; \
     sha256sum --ignore-missing -c task_checksums.txt; \
     tar -xzf "task_linux_${arch}.tar.gz" task; \
     install task /usr/local/bin/task; rm -rf /tmp/task
