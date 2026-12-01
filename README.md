@@ -116,22 +116,11 @@ separately. Root-only images give missing-plugin guidance for absent plugins.
 
 ### Produce a report
 
-Use an existing portable evidence bundle 1.1.0, as written with its stored decisions
-by capability-verifier v1.9.0 or later. For a fixture demonstration, use the reporter
-v3.0.1 source archive already checksum-verified in `reporter-release`, and extract
-only its example bundle (no source checkout or source execution is required):
-
-```sh
-tar -xzf reporter-release/livingproof_capability_report-3.0.1.tar.gz \
-  --strip-components=2 livingproof_capability_report-3.0.1/examples/bundle
-livingproof capability report validate bundle/manifest.json
-livingproof capability report render bundle/manifest.json --format json -o report.json
-livingproof capability report render report.json --format html -o report.html
-```
-
-The reporter only renders stored decisions; reporter 3.0.0 removed its `grade`
-command. Output files must be new. Reporting errors and exit codes are preserved.
-A stored FAIL is an evidence outcome, not a test-run failure.
+See the [Reporter manual](https://docs.livingprooflabs.com/livingproof-capability-report/)
+for its released container, supported inputs and reporting commands. Reporter owns
+rendering and stored-result semantics. Living Proof discovers explicitly installed
+plugins and preserves their command behavior; its own manual does not install or
+embed Reporter.
 
 ### Shell completion
 

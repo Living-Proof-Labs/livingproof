@@ -62,7 +62,7 @@ def test_recorded_outcomes_and_provenance(output):
     assert hashlib.sha256(wheel.read_bytes()).hexdigest() == build['root_wheel_sha256']
     assert build['scenario_source_sha256'] == hashlib.sha256(
         (ROOT / 'tests/features/installed.feature').read_bytes()).hexdigest()
-    assert build['reporter_release'] == (ROOT / 'reporter-release.txt').read_text().split()[0]
+    assert 'reporter_release' not in build
 
 
 def test_internal_pages_assets_and_fragments(output):
@@ -104,6 +104,9 @@ def test_installed_command_contract_rendered(output):
         anchors[name] = heading[2]
     contract = json.loads((output / 'installed-commands.json').read_text())
     assert set(sections) == {row['command'] for row in contract}
+    assert not any(row['command'].startswith('livingproof capability report ') for row in contract)
+    assert not list((output / 'packages').glob('livingproof_capability_report*'))
+    assert 'Install explicitly with:' in sections['livingproof capability report']
     assert len(set(anchors.values())) == len(anchors)
     for command in contract:
         text = sections[command['command']]
@@ -151,8 +154,9 @@ def test_navigation_and_internal_guide_links(browser, server, output, width):
     if width == 390:
         page.locator('label.md-header__button[for="__drawer"]:visible').first.click()
     page.get_by_role('link', name='Commands', exact=True).first.click()
-    expect(article(page)).to_contain_text('livingproof capability report')
-    expect(article(page)).to_contain_text('validate')
+    expect(article(page)).to_contain_text('livingproof plugins install')
+    expect(article(page).get_by_role('link', name='Reporter manual', exact=True)).to_have_attribute(
+        'href', 'https://docs.livingprooflabs.com/livingproof-capability-report/')
     page.goto(f'{server}/guides/development.html')
     article(page).get_by_role('link', name='installed-user pilot and generated documentation').click()
     expect(page).to_have_url(re.compile('/guides/verification.html$'))
@@ -253,8 +257,7 @@ def test_command_fragments_and_assets_in_browser(browser, server):
             ('install', 'install', 'livingproof completion install'),
             ('install_1', 'install', 'livingproof plugins install'),
             ('status', 'status', 'livingproof completion status'),
-            ('status_1', 'status', 'livingproof plugins status'),
-            ('validate', 'validate', 'livingproof capability report validate')]:
+            ('status_1', 'status', 'livingproof plugins status')]:
         page.goto(f'{server}/commands.html#{anchor}')
         expect(page.locator(f'#{anchor}')).to_contain_text(heading)
         expect(article(page)).to_contain_text(usage)
@@ -297,7 +300,7 @@ def test_legacy_help_url_redirects(browser, server):
     assert response.status == 200
     expect(page).to_have_url(f'{server}/terminal-help.html')
     expect(article(page)).to_contain_text('Installed terminal help')
-    expect(article(page)).to_contain_text('$ livingproof capability report validate --help')
+    expect(article(page)).to_contain_text('$ livingproof plugins --help')
     page.close()
 
 
