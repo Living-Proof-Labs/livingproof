@@ -28,11 +28,16 @@ from packaging.version import Version, InvalidVersion
 
 REPORTER = 'livingproof-capability-report'
 COMMON = 'livingproof-common'
-REGISTRY = {REPORTER: ('Living-Proof-Labs/livingproof-capability-report', REPORTER),
-            COMMON: ('Living-Proof-Labs/livingproof-common', 'python3-livingproof-common')}
+# One declarative registration per installable plugin: release repository,
+# Debian package name, and capability command. Python identity is the key.
+PLUGIN_REGISTRATIONS = {
+    REPORTER: ('Living-Proof-Labs/livingproof-capability-report', REPORTER, 'report'),
+}
+REGISTRY = {name: entry[:2] for name, entry in PLUGIN_REGISTRATIONS.items()}
+REGISTRY[COMMON] = ('Living-Proof-Labs/livingproof-common', 'python3-livingproof-common')
 # Recognized CLI plugins and their expected entry-point name; excludes non-plugin
 # downloadable dependencies such as livingproof-common.
-RECOGNIZED_PLUGINS = {REPORTER: 'report'}
+RECOGNIZED_PLUGINS = {name: entry[2] for name, entry in PLUGIN_REGISTRATIONS.items()}
 # Gateway responses and dropped connections only. Four attempts; delays double
 # from the base, each delay is capped, and the waits stay under the total cap.
 TRANSIENT_STATUS = frozenset({502, 503, 504})
@@ -369,6 +374,15 @@ def installed(name):
 
 def install(name, version, dry_run=False):
     mode = context()
+    # Local installed metadata is trusted as environment state, not source/hash proof.
+    if version and mode == 'wheel':
+        requested = version.removeprefix('v')
+        if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:[a-zA-Z0-9.+-]*)', requested):
+            fail('Version must be a release version, not a URL or repository name.')
+        status = inspect_plugin(name)
+        if status.state == 'installed' and status.version == requested:
+            click.echo(f'{name} {requested} already installed and usable; no fetch or installation.')
+            return
     with tempfile.TemporaryDirectory(prefix='livingproof-plugin-') as temporary:
         directory = Path(temporary)
         rel = release(name, version)
@@ -382,11 +396,16 @@ def install(name, version, dry_run=False):
                 if req.name == COMMON and Version(pin) not in req.specifier:
                     fail(f'Plugin needs common {pin}, incompatible with root requirement {req}. '
                          'Choose a compatible plugin or upgrade livingproof first.')
-            common_release = release(COMMON, pin)
-            common = verified_asset(COMMON, common_release,
-                                    select(COMMON, common_release, mode), directory)
-            inspect(common, COMMON, common_release, mode)
-            paths.append(common)
+            try:
+                common_matches = mode == 'wheel' and metadata.version(COMMON) == pin
+            except metadata.PackageNotFoundError:
+                common_matches = False
+            if not common_matches:
+                common_release = release(COMMON, pin)
+                common = verified_asset(COMMON, common_release,
+                                        select(COMMON, common_release, mode), directory)
+                inspect(common, COMMON, common_release, mode)
+                paths.append(common)
         paths.append(plugin)
         if mode == 'deb':
             command = ['apt-get', 'install', '--yes', '--allow-downgrades',
@@ -425,140 +444,7 @@ def install(name, version, dry_run=False):
                       f'print(installed({name!r}))'])
         if result != selected:
             fail(f'Installed version {result} differs from requested {selected}. Check environment paths.')
-        click.echo(f'Installed {name} {result}. Try: livingproof capability report --help')
-
-
-def install_candidate(name, manifest, digest, version, source_commit, dry_run):
-    """Install a caller-approved local Verifier build; never resolve or fetch dependencies."""
-    from packaging.specifiers import SpecifierSet
-    if name != 'capability-verifier' or context() != 'wheel':
-        fail('Local candidates require capability-verifier in a virtual environment.')
-    if not re.fullmatch(r'[0-9a-f]{64}', digest or ''):
-        fail('Candidate requires an exact manifest SHA-256.')
-    if not re.fullmatch(r'[0-9a-f]{40}', source_commit or '') or not version:
-        fail('Candidate requires an exact source commit and version.')
-    manifest = Path(manifest)
-    if manifest.is_symlink() or not manifest.is_file():
-        fail('Candidate manifest must be a regular file, not a symlink.')
-    raw = manifest.read_bytes()
-    if hashlib.sha256(raw).hexdigest() != digest:
-        fail('Candidate manifest checksum mismatch.')
-    try:
-        plan = json.loads(raw)
-        if (plan['format'] != 'livingproof-verifier-candidate-1'
-                or plan['source_commit'] != source_commit
-                or plan['version'] != version):
-            fail('Candidate source/version binding mismatch.')
-        entries = plan['packages']
-        if not isinstance(entries, list) or not entries:
-            fail('Candidate requires a locked dependency closure.')
-        locked = {}
-        for item in entries:
-            key = canonicalize_name(item['name'])
-            if key in locked or key != item['name']:
-                fail('Duplicate or noncanonical candidate package name.')
-            Version(item['version'])
-            locked[key] = item
-        if locked[name]['version'] != version:
-            fail('Candidate package version mismatch.')
-    except (ValueError, TypeError, KeyError) as exc:
-        fail(f'Invalid candidate manifest: {exc}')
-
-    # Snapshot approved bytes before pip can use them; no unchecked find-links directory.
-    with tempfile.TemporaryDirectory(prefix='livingproof-candidate-') as temporary:
-        staged, infos = {}, {}
-        for key, item in locked.items():
-            try:
-                existing = metadata.distribution(key)
-            except metadata.PackageNotFoundError:
-                existing = None
-            if existing and existing.version == item['version']:
-                if key == name:
-                    try:
-                        origin = json.loads(existing.read_text('direct_url.json') or '{}')
-                        same_wheel = origin['archive_info']['hashes']['sha256'] == item['sha256']
-                    except (ValueError, TypeError, KeyError):
-                        same_wheel = False
-                    if not same_wheel:
-                        fail('Installed candidate lacks the exact approved wheel hash; use a clean environment.')
-                infos[key] = existing.metadata
-                continue
-            if existing:
-                fail(f'{key}: installed version differs or candidate already exists; use a clean environment.')
-            filename = item.get('wheel', '')
-            if not filename or Path(filename).name != filename or '\\' in filename:
-                fail(f'{key}: missing or unsafe wheel path.')
-            path = manifest.parent / filename
-            if path.is_symlink() or not path.is_file():
-                fail(f'{key}: missing wheel or symlink refused.')
-            data = path.read_bytes()
-            if hashlib.sha256(data).hexdigest() != item.get('sha256'):
-                fail(f'{key}: wheel checksum mismatch.')
-            try:
-                dist, wheel_version, _, tags = parse_wheel_filename(filename)
-                if (dist != key or str(wheel_version) != item['version']
-                        or not tags.intersection(sys_tags())):
-                    fail(f'{key}: incompatible wheel identity/platform.')
-                from io import BytesIO
-                with zipfile.ZipFile(BytesIO(data)) as archive:
-                    records = [p for p in archive.namelist() if p.endswith('.dist-info/METADATA')]
-                    if len(records) != 1:
-                        fail(f'{key}: expected one metadata record.')
-                    info = email.message_from_bytes(archive.read(records[0]))
-                if canonicalize_name(info['Name']) != key or info['Version'] != item['version']:
-                    fail(f'{key}: wheel metadata identity mismatch.')
-                if (info['Requires-Python'] and Version('.'.join(map(str, sys.version_info[:3])))
-                        not in SpecifierSet(info['Requires-Python'])):
-                    fail(f'{key}: incompatible Python.')
-            except (ValueError, TypeError, KeyError, zipfile.BadZipFile) as exc:
-                fail(f'{key}: invalid wheel: {exc}')
-            target = Path(temporary) / filename
-            target.write_bytes(data)
-            staged[key], infos[key] = target, info
-
-        def check_requirements(owner, info, closure):
-            for raw_requirement in info.get_all('Requires-Dist', []):
-                requirement = Requirement(raw_requirement)
-                if requirement.marker and not requirement.marker.evaluate({'extra': ''}):
-                    continue
-                dependency = canonicalize_name(requirement.name)
-                if requirement.extras:
-                    fail(f'{owner}: extras are not supported in candidate closure.')
-                entry = locked.get(dependency)
-                if entry is None:
-                    if closure:
-                        fail(f'{owner}: missing locked dependency {dependency}.')
-                    continue
-                if Version(entry['version']) not in requirement.specifier:
-                    fail(f'{owner}: incompatible locked dependency {dependency}.')
-                if requirement.url and entry.get('source') != requirement.url:
-                    fail(f'{owner}: dependency source mismatch for {dependency}.')
-        try:
-            for key, info in infos.items():
-                check_requirements(key, info, True)
-            # New dependencies must not break any already-installed distribution.
-            for installed_distribution in metadata.distributions():
-                check_requirements(installed_distribution.metadata['Name'],
-                                   installed_distribution.metadata, False)
-        except (ValueError, TypeError) as exc:
-            fail(f'Invalid dependency metadata: {exc}')
-        click.echo(f'Verified candidate {name} {version}, caller-bound source {source_commit}.')
-        click.echo('Preserve installed: ' + ', '.join(sorted(set(locked) - set(staged))))
-        if not staged:
-            click.echo('All exact packages already installed; no installation performed.')
-            return
-        if dry_run:
-            click.echo('Dry run: offline verified plan; no packages installed.')
-            return
-        command = [sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check',
-                   '--no-input', '--no-index', '--no-deps', *map(str, staged.values())]
-        try:
-            subprocess.run(command, check=True, stdin=subprocess.DEVNULL,
-                           env={**{k: v for k, v in os.environ.items() if not k.startswith('PIP_')},
-                                'PIP_CONFIG_FILE': os.devnull})
-        except (OSError, subprocess.CalledProcessError) as exc:
-            fail(f'Candidate installation failed; environment may be partially changed: {exc}')
-        click.echo(f'Installed {name} {version}; no release identity inferred.')
+        click.echo(f'Installed {name} {result}. Try: livingproof capability {RECOGNIZED_PLUGINS[name]} --help')
 
 
 @click.group()
@@ -571,28 +457,22 @@ def plugins():
 
 
 @plugins.command('install')
-@click.argument('name', type=click.Choice((*RECOGNIZED_PLUGINS, 'capability-verifier')))
-@click.option('--candidate', type=click.Path(path_type=Path), help='Local Verifier candidate manifest; offline virtual environments only.')
-@click.option('--manifest-sha256', help='Independently approved candidate manifest digest.')
-@click.option('--source-commit', help='Expected exact candidate source commit.')
+@click.argument('name')
 @click.option('--version', help='Exact published version (optional v prefix); default: latest stable.')
 @click.option('--dry-run', is_flag=True, help='Download and verify the full plan without installing.')
-def install_command(name, version, dry_run, candidate, manifest_sha256, source_commit):
+def install_command(name, version, dry_run):
     """Install verified official release artifacts and their exact common dependency.
 
     Debian-owned root uses apt; virtual-environment root uses that Python's pip.
     Requires network access. HTTP 502, 503 and 504 and connection resets are
     retried with bounded backoff; other request errors fail immediately.
     An explicit version may upgrade or downgrade a plugin.
-    Repeating an installed version lets the package manager reconcile dependencies.
+    An explicit matching usable installed version is preserved without fetching.
     No automatic sudo, passwords, system pip override, or interactive prompt.
     """
-    if candidate:
-        install_candidate(name, candidate, manifest_sha256, version, source_commit, dry_run)
-    elif manifest_sha256 or source_commit or name == 'capability-verifier':
-        fail('Verifier requires an explicit local candidate manifest, digest, source and version.')
-    else:
-        install(name, version, dry_run)
+    if name not in RECOGNIZED_PLUGINS:
+        raise click.BadParameter('Unknown registered plugin: ' + name, param_hint='name')
+    install(name, version, dry_run)
 
 
 @plugins.command()

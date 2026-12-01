@@ -28,39 +28,21 @@ loading. Dependencies and upgrades remain the user's package-manager decision.
 This first contract provides capability commands only; broader command namespaces
 and provider orchestration should follow demonstrated needs.
 
-## Offline Verifier build candidate (development only)
+## Installing registered plugins
 
-`livingproof plugins install capability-verifier --candidate candidate.json
---manifest-sha256 <approved-manifest-sha256> --source-commit <40-character-commit>
---version <exact-wheel-version>` installs a local build in the current virtual
- environment. Add `--dry-run` to verify the complete plan without installing.
-This does not register Verifier as an installable published release or change
-Reporter/Debian installation. No network or dependency resolution occurs.
+`livingproof plugins install NAME --version VERSION` uses one shared release
+resolver, checksum verifier and package installer. A plugin registration in
+`PLUGIN_REGISTRATIONS` supplies its Python distribution name (the key), GitHub
+release repository, Debian package name and capability command. No installer
+branch is needed for a new plugin. Releases must supply the compatible wheel or
+Debian package and SHA256SUMS required by the existing installer.
 
-The build owner supplies and independently checks the manifest digest and source
-commit. The manifest binds that source claim to exact wheel bytes; the installer
-does not prove that an arbitrary wheel was built from that source. Do not compute
-a new manifest hash at consumption time and treat it as independent provenance.
+In a Python virtual environment, an explicit version already installed with a uniquely owned, usable capability
+command is preserved without fetching or reinstalling. This trusts local installed
+metadata and command loading; it does not attest the installed bytes' source or
+hash. Omitting the version still resolves the latest published release. Matching
+installed Common is retained after the existing root compatibility check.
 
-The manifest format is `livingproof-verifier-candidate-1`, with `source_commit`,
-`version`, and a `packages` array. Each package has canonical `name` and exact
-`version`. A package not already installed needs `wheel` (a filename adjacent to
-the manifest) and `sha256`. If a dependency uses a direct URL, its locked entry
-also needs the exact `source` URL from the requiring wheel's metadata. All active
-transitive requirements must be represented and compatible; extras are refused.
-The candidate's name is `capability-verifier`, and its version must equal `version`.
-Symlink wheels, path traversal, mismatched hashes/identities, missing dependencies,
-and incompatible installed versions are refused before pip is invoked. Matching
-inherited packages, including Common, need no local wheel and are not fetched or
-reinstalled. A repeated candidate is skipped only when installed direct-URL
-metadata also proves its exact wheel hash. Approved bytes are staged privately;
-pip receives only those files with `--no-index --no-deps` and no user pip config.
-
-This prerequisite does not supply Verifier's production runtime wheelhouse.
-Current Verifier additionally needs its pinned simulator and full Python 3.12
-platform-specific dependency closure. Simulator v3.2.5's published wheelhouse is
-built for Python 3.11/AMD64 and cannot be adopted as a Python 3.12/multiarchitecture
-bundle. Its portable wheel still declares Common by URL and scenario parameters
-by a Git reference. The producer must provide verified compatible wheels and a
-source-bound manifest before the executor can adopt this command; do not substitute
-a development version for a published release or bypass dependency checks.
+Local unpublished build candidates are not supported. Verifier adoption still
+requires a published, correctly versioned wheel and compatible runtime dependency
+artifacts; the current image-only release is not an installable wheel registration.

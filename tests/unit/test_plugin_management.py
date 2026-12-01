@@ -362,6 +362,9 @@ def test_common_conflict_fails_before_install(monkeypatch, tmp_path):
 
 
 def test_common_unavailable_fails_before_install(monkeypatch, tmp_path):
+    def absent(name):
+        raise pm.metadata.PackageNotFoundError(name)
+    monkeypatch.setattr(pm.metadata, 'version', absent)
     monkeypatch.setattr(pm, 'context', lambda: 'wheel')
     def release(name, version):
         if name == pm.COMMON:
