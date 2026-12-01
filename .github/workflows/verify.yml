@@ -355,6 +355,7 @@ jobs:
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           notes-append-file: registry-notes.md
+          asset-policy: strict
           assets: |
             release-assets/livingproof-*-py3-none-any.whl
             release-assets/livingproof-*.tar.gz

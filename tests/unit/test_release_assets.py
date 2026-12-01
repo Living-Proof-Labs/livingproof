@@ -44,6 +44,7 @@ def test_registry_verification_gates_publication_without_permission_expansion():
             'Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@'
         )
     ]
+    assert publish_step['with']['asset-policy'] == 'strict'
     upload = publish_step['with']['assets']
     assert 'release-assets/*.tar' not in upload.split()
     for asset in ('livingproof-*-py3-none-any.whl', 'livingproof-*.tar.gz', 'livingproof_*_all.deb', 'compatibility-*.json',
