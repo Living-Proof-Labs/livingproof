@@ -9,7 +9,7 @@ and `task verify`, then installed-package smoke checks. Keep this package thin:
 no report implementation, provider credentials, automatic installation or downloads during ordinary commands. Explicit `plugins install`
 and read-only `plugins versions` are authorized network operations (issue #3);
 installation must remain user-initiated and checksum-verified.
-Use Rivet's authenticated GitHub identity. Never substitute another account.
+Use an authorized GitHub identity for repository writes.
 
 Documentation adoption uses v6.0.0 resolved to
 52a2f274576dab20e96ee1152b6c8d187cfbf377. Current rendered manuals,
