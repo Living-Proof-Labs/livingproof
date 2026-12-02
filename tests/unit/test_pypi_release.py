@@ -132,6 +132,22 @@ def test_the_automatic_draft_binds_exact_handoff_and_publisher():
     assert prepare['permissions'] == {'actions': 'read', 'contents': 'read'}
     assert "github.ref == 'refs/heads/main' && github.ref_protected" in prepare['if']
     assert "github.actor == 'github-actions[bot]'" in prepare['if']
+
+    download_source, metadata, install, checksum = prepare['steps'][2:6]
+    assert 'tools.pypi_handoff authenticate' in download_source['run']
+    assert metadata['uses'].endswith(
+        '/check-pypi-metadata@75fd9fa12193002657426e4dcd61611e1efa41f5'
+    )
+    assert metadata['with'] == {'packages-dir': '${{ runner.temp }}/release-distributions'}
+    assert not ({'if', 'continue-on-error'} & metadata.keys())
+    assert 'twine' not in install['run']
+    assert 'uv --no-config --no-cache pip install' in install['run']
+    assert 'livingproof-$RELEASE_VERSION-py3-none-any.whl' in install['run']
+    assert 'livingproof-$RELEASE_VERSION.tar.gz' in install['run']
+    assert 'livingproof-capability-report: not installed' in install['run']
+    assert 'No packages are installed automatically' in install['run']
+    assert 'cmp "$RUNNER_TEMP/pypi-checksums" "$RUNNER_TEMP/pypi-tested"' in checksum['run']
+
     publish = workflow['jobs']['publish']
     assert publish['needs'] == 'prepare'
     assert publish['permissions'] == {'id-token': 'write'}
