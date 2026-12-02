@@ -60,14 +60,15 @@ jobs:
           cd "$RUNNER_TEMP/release-source"
           python "$GITHUB_WORKSPACE/tools/pypi_release.py" \
             "$RUNNER_TEMP/release-distributions" --download > "$RUNNER_TEMP/pypi-checksums"
-      - name: Check metadata and clean-install both exact distributions
+      - name: Check exact staged distribution metadata
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@75fd9fa12193002657426e4dcd61611e1efa41f5 # v9.15.0
+        with:
+          packages-dir: ${{ runner.temp }}/release-distributions
+      - name: Clean-install both exact distributions
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          uvx --from twine==6.2.0 twine check --strict \
-            "release-distributions/livingproof-$RELEASE_VERSION-py3-none-any.whl" \
-            "release-distributions/livingproof-$RELEASE_VERSION.tar.gz"
           for archive in "livingproof-$RELEASE_VERSION-py3-none-any.whl" \
               "livingproof-$RELEASE_VERSION.tar.gz"; do
             env_dir="$(mktemp -d)"
