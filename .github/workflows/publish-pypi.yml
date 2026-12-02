@@ -1,0 +1,140 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Publish tested Living Proof distributions to PyPI
+run-name: PyPI ${{ inputs.release_tag }} @ ${{ inputs.source_sha }}
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing immutable GitHub release tag (vX.Y.Z)
+        required: true
+        type: string
+      source_sha:
+        description: Exact source commit of the verified release
+        required: true
+        type: string
+      release_run_id:
+        description: Trusted same-repository dispatch workflow run
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: livingproof-pypi-${{ inputs.source_sha }}
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'Living-Proof-Labs/livingproof' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.retain.outputs.artifact-id }}
+      checksums: ${{ steps.checksums.outputs.checksums }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: '0.13.10'
+      - name: Bind and download immutable GitHub distributions
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          RELEASE_RUN_ID: ${{ inputs.release_run_id }}
+        run: |
+          set -euo pipefail
+          python3 -m tools.pypi_handoff authenticate
+          export RELEASE_VERSION="${TAG#v}"
+          printf 'RELEASE_VERSION=%s\n' "$RELEASE_VERSION" >> "$GITHUB_ENV"
+          commit="$SOURCE_SHA"
+          git worktree add --detach "$RUNNER_TEMP/release-source" "$commit"
+          mkdir "$RUNNER_TEMP/release-distributions"
+          cd "$RUNNER_TEMP/release-source"
+          python "$GITHUB_WORKSPACE/tools/pypi_release.py" \
+            "$RUNNER_TEMP/release-distributions" --download > "$RUNNER_TEMP/pypi-checksums"
+      - name: Check metadata and clean-install both exact distributions
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          uvx --from twine==6.2.0 twine check --strict \
+            "release-distributions/livingproof-$RELEASE_VERSION-py3-none-any.whl" \
+            "release-distributions/livingproof-$RELEASE_VERSION.tar.gz"
+          for archive in "livingproof-$RELEASE_VERSION-py3-none-any.whl" \
+              "livingproof-$RELEASE_VERSION.tar.gz"; do
+            env_dir="$(mktemp -d)"
+            uv --no-config venv --python 3.12 --no-python-downloads "$env_dir"
+            uv --no-config --no-cache pip install --python "$env_dir/bin/python" \
+              --index-url https://pypi.org/simple/ "release-distributions/$archive"
+            uv pip check --python "$env_dir/bin/python"
+            "$env_dir/bin/python" -c 'import importlib.metadata, os
+          assert importlib.metadata.version("livingproof") == os.environ["RELEASE_VERSION"]'
+            "$env_dir/bin/livingproof" --help
+            "$env_dir/bin/livingproof" plugins status |
+              grep -F 'livingproof-capability-report: not installed'
+            if "$env_dir/bin/livingproof" capability report --help > "$env_dir/missing-report" 2>&1; then
+              echo 'Capability Report was unexpectedly available in a standalone install'
+              exit 1
+            fi
+            grep -F 'No packages are installed automatically' "$env_dir/missing-report"
+          done
+      - name: Bind tested bytes to the publication job
+        id: checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/release-source"
+          python "$GITHUB_WORKSPACE/tools/pypi_release.py" \
+            "$RUNNER_TEMP/release-distributions" > "$RUNNER_TEMP/pypi-tested"
+          cmp "$RUNNER_TEMP/pypi-checksums" "$RUNNER_TEMP/pypi-tested"
+          {
+            echo 'checksums<<CHECKED_SHA256SUMS'
+            cat "$RUNNER_TEMP/pypi-tested"
+            echo 'CHECKED_SHA256SUMS'
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        id: retain
+        with:
+          name: livingproof-pypi-distributions-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/release-distributions/*.whl
+            ${{ runner.temp }}/release-distributions/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    needs: prepare
+    if: >-
+      github.repository == 'Living-Proof-Labs/livingproof' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/livingproof/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact-id }}
+          path: pypi-dist/
+          merge-multiple: true
+      - name: Recheck transferred bytes before publication
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/verify-pypi@03e25e8967c9c9ba482cc2742040348988081bca # v9.14.1
+        with:
+          checksums: ${{ needs.prepare.outputs.checksums }}
+      - name: Publish through the existing Trusted Publisher
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: pypi-dist/
