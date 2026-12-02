@@ -72,7 +72,15 @@ jobs:
           RELEASE_TAG: ${{ inputs.release-tag }}
           RELEASE_VERSION: ${{ inputs.version }}
         run: python tools/released_manual.py wheel
-      - run: task images
+      - name: Build and require the exact native runtime image archive
+        id: runtime-image
+        env:
+          NATIVE_ARCH: ${{ matrix.architecture }}
+        run: |
+          set -euo pipefail
+          task images
+          test -s "dist/image-${NATIVE_ARCH}.tar"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Smoke the candidate CLI offline
         env:
           VERSION: ${{ inputs.version }}
@@ -84,13 +92,13 @@ jobs:
           docker run --rm --network none "$image" --help
           docker run --rm --network none --entrypoint python -e EXPECTED_VERSION="$VERSION" "$image" -c 'import importlib.metadata as m, os; assert m.version("livingproof") == os.environ["EXPECTED_VERSION"]; print("livingproof", m.version("livingproof"))'
       - name: Installed-user acceptance scenarios
-        if: ${{ !cancelled() && hashFiles('dist/image-*.tar') != '' }}
+        if: ${{ !cancelled() && steps.runtime-image.outputs.ready == 'true' }}
         run: task test:features
       - name: Scenario coverage and actual outcomes
         if: ${{ !cancelled() }}
         run: task features:results >> "$GITHUB_STEP_SUMMARY"
       - name: Build browsable command and scenario documentation
-        if: ${{ !cancelled() && hashFiles('dist/image-*.tar') != '' }}
+        if: ${{ !cancelled() && steps.runtime-image.outputs.ready == 'true' }}
         run: task docs
       - name: Install the pinned Playwright Chromium browser
         if: ${{ !cancelled() && matrix.architecture == 'amd64' && hashFiles('artifacts/docs/html/build.json') != '' }}

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling==1.27.0", "hatch-vcs==0.5.0", "livingproof-common"]
+requires = ["hatchling==1.27.0", "hatch-vcs==0.5.0", "livingproof-common>=1.0.51"]
 build-backend = "hatchling.build"
 
 [project]
@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = ["livingproof-common", "click==8.5.1", "packaging==25.0"]
+dependencies = ["livingproof-common>=1.0.51", "click==8.5.1", "packaging==25.0"]
 
 [project.scripts]
 livingproof = "livingproof.cli:main"
@@ -50,5 +50,4 @@ junit_logging = "all"
 line-length = 100
 
 [tool.uv.sources]
-livingproof-common = { url = "https://github.com/Living-Proof-Labs/livingproof-common/releases/download/v1.0.51/livingproof_common-1.0.51-py3-none-any.whl" }
 livingproof-capability-report = { url = "https://github.com/Living-Proof-Labs/livingproof-capability-report/releases/download/v4.0.19/livingproof_capability_report-4.0.19-py3-none-any.whl" }
