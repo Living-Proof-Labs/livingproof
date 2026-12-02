@@ -5,7 +5,9 @@ must have published and checked the original immutable release and passed
 anonymous public consumption on both native architectures. The PyPI relay
 automatically queues the existing `publish-pypi.yml` workflow with the exact
 tag, source and GitHub run attempt. It never publishes earlier GitHub releases
-through 2.2.7, PR builds, or fabricated versions.
+through 2.2.7, PR builds, or fabricated versions. The tagged source must
+already contain the dispatch workflow, so a pre-enrollment run finishing
+after activation cannot queue a backfill.
 
 The read-only preparation job checks the release, GitHub's asset digests,
 `SHA256SUMS`, the embedded wheel provenance, and the clean standalone wheel

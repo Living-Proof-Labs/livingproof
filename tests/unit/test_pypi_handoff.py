@@ -58,6 +58,7 @@ class TestHandoff(unittest.TestCase):
         self.later_verify = {**self.verify, "run_attempt": 2}
         self.later_jobs = {**self.jobs, "jobs": [self.jobs["jobs"][0].copy()]}
         self.tags = TAG
+        self.relay_on_source = handoff.RELAY
         self.calls = []
 
     def api(self, path):
@@ -73,6 +74,8 @@ class TestHandoff(unittest.TestCase):
     def git(self, *args):
         if args == ("merge-base", "--is-ancestor", SHA, "HEAD"):
             return ""
+        if args == ("ls-tree", "--name-only", SHA, "--", handoff.RELAY):
+            return self.relay_on_source
         if args == ("tag", "--points-at", SHA):
             return self.tags
         self.assertEqual(args, ("rev-parse", "--verify", f"refs/tags/{self.tags}^{{commit}}"))
@@ -159,6 +162,12 @@ class TestHandoff(unittest.TestCase):
                 self.assertEqual(self.discover(), "")
                 with self.assertRaisesRegex(ValueError, "Invalid published release"):
                     self.verify_receiver(tag)
+
+    def test_main_verification_started_before_enrollment_cannot_backfill(self):
+        self.relay_on_source = ""
+        self.assertEqual(self.discover(), "")
+        with self.assertRaisesRegex(ValueError, "predates"):
+            self.verify_receiver()
 
     def test_asset_proof_has_to_belong_to_that_job_and_attempt(self):
         job = self.jobs["jobs"][0]
