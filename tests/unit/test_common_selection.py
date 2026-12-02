@@ -26,7 +26,7 @@ def test_current_selection_matches_project_and_lock():
     assert specifier.operator == '>='
     assert build == runtime
     assert chosen['version'] in runtime.specifier
-    assert 'livingproof-common' not in project['tool']['uv']['sources']
+    assert 'livingproof-common' not in project.get('tool', {}).get('uv', {}).get('sources', {})
     assert chosen['wheel_url'].startswith('https://files.pythonhosted.org/')
     task = (ROOT / 'Taskfile.yml').read_text()
     assert 'tools/fetch_common.py --build' in task

@@ -36,9 +36,9 @@ the root command. Ordinary commands never download or install plugins automatica
 
 | Route | Root command | Reporter plugin |
 | --- | --- | --- |
-| Debian/Ubuntu | Root `all.deb`, installed with apt | Reporter `all.deb`, installed with apt; both use `/usr/bin/python3` |
+| Debian/Ubuntu | Root `all.deb`, installed with apt | Optional compatible Reporter `.deb`, when offered by its release |
 | Python virtual environment | Root wheel or source distribution | Reporter wheel installed into that same virtual environment |
-| Container | Versioned root image | Root only; install plugins explicitly in wheel/Debian environments |
+| Container | Versioned root image | Included from the image-only PyPI lock |
 
 ### Debian and Ubuntu
 
@@ -105,13 +105,13 @@ compatible plugin `.deb` with `/usr/bin/livingproof`, not a wheel in another env
 
 ### Containers
 
-New releases publish only `ghcr.io/living-proof-labs/livingproof:VERSION`, containing
-root commands with no source checkout, Task, runtime network dependency or automatic
-plugin installation. Previously published `-reporting` tags and digests remain
-unchanged; future releases do not publish that variant. For the standalone Reporter
-image, use [Reporter's own release documentation](https://github.com/Living-Proof-Labs/livingproof-capability-report).
-No combined image is built in CI. Local neutral plugin packages exercise installation,
-discovery, completion, upgrade/downgrade and removal without installing Reporter.
+The versioned runtime image `ghcr.io/living-proof-labs/livingproof:VERSION` includes
+the root CLI and the exact Reporter wheel locked from PyPI. CI stages and verifies
+the wheels before installing them offline into the image. The runtime needs no
+source checkout, Task, network access or automatic plugin installation. There is no
+new `-reporting` variant. Standalone root wheel, source and Debian packages do not
+include Reporter. Reporter Debian packages, where offered, remain independently
+installed from compatible releases.
 
 Routine releases distribute native amd64/arm64 containers through the public
 registry after anonymous digest-pinned checks pass on both architectures. Release
@@ -122,6 +122,7 @@ not local Docker image IDs. Copy the root image digest from those notes:
 IMAGE=ghcr.io/living-proof-labs/livingproof@sha256:REPLACE_WITH_RELEASE_MANIFEST_DIGEST
 docker pull "$IMAGE"
 docker run --rm "$IMAGE" --help
+docker run --rm "$IMAGE" capability report --help
 ```
 
 For an explicit offline export, pull the selected digest on the target architecture
