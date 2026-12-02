@@ -23,8 +23,8 @@ tasks:
   package:
     desc: Build wheel, source and portable Debian package
     cmds:
-      - uv run --locked --no-sync python tools/fetch_common.py
-      - uv build
+      - uv run --locked --no-sync python tools/fetch_common.py --build
+      - uv build --build-constraints dist/common-build-constraints.txt
       - uv run --locked --no-sync python tools/debian.py
       - uv run --locked --no-sync python tools/checksums.py
   smoke:

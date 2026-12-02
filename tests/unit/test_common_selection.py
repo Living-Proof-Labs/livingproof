@@ -7,6 +7,7 @@ from pathlib import Path
 import tomllib
 
 import pytest
+from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('fetch_common', ROOT / 'tools/fetch_common.py')
@@ -14,14 +15,26 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 
-def test_current_selection_matches_unconstrained_project_and_lock():
+def test_current_selection_matches_project_and_lock():
     chosen = module.selection()
     project = tomllib.loads((ROOT / 'pyproject.toml').read_text())
-    assert 'livingproof-common' in project['project']['dependencies']
-    assert 'livingproof-common' in project['build-system']['requires']
-    assert project['tool']['uv']['sources']['livingproof-common']['url'] == chosen['base'] + chosen['wheel']
-    assert 'uv build --no-sources' not in (ROOT / 'Taskfile.yml').read_text()
-
+    runtime, = [r for value in project['project']['dependencies']
+                if (r := Requirement(value)).name == 'livingproof-common']
+    build, = [r for value in project['build-system']['requires']
+              if (r := Requirement(value)).name == 'livingproof-common']
+    specifier, = runtime.specifier
+    assert specifier.operator == '>='
+    assert build == runtime
+    assert chosen['version'] in runtime.specifier
+    assert 'livingproof-common' not in project['tool']['uv']['sources']
+    assert chosen['wheel_url'].startswith('https://files.pythonhosted.org/')
+    task = (ROOT / 'Taskfile.yml').read_text()
+    assert 'tools/fetch_common.py --build' in task
+    assert 'uv build --build-constraints dist/common-build-constraints.txt' in task
+    rules = json.loads((ROOT / 'renovate.json').read_text())['packageRules']
+    assert any(rule['matchManagers'] == ['pep621']
+               and rule['matchPackageNames'] == ['livingproof-common']
+               and rule['rangeStrategy'] == 'bump' for rule in rules)
 
 @pytest.fixture
 def upstream(tmp_path, monkeypatch):
@@ -32,15 +45,27 @@ def upstream(tmp_path, monkeypatch):
     base = f'https://github.com/{module.REPOSITORY}/releases/download/v{version}/'
     name = f'livingproof_common-{version}-py3-none-any.whl'
     debname = f'python3-livingproof-common_{version}_all.deb'
-    url = base + name
-    (tmp_path / 'pyproject.toml').write_text('[tool.uv.sources]\nlivingproof-common = {url = "'+url+'"}\n')
-    (tmp_path / 'uv.lock').write_text('[[package]]\nname = "livingproof-common"\nversion = "'+version+'"\nsource = {url = "'+url+'"}\nwheels = [{url = "'+url+'", hash = "sha256:'+checksum(wheel)+'"}]\n')
+    url = f"https://files.pythonhosted.org/packages/example/{name}"
+    (tmp_path / 'pyproject.toml').write_text('[tool.uv.sources]\n')
+    (tmp_path / 'uv.lock').write_text(
+        f'[[package]]\nname = "livingproof-common"\nversion = "{version}"\n'
+        'source = {registry = "https://pypi.org/simple"}\n'
+        f'wheels = [{{url = "{url}", hash = "sha256:{checksum(wheel)}"}}]\n'
+    )
     sums = f'{checksum(wheel)}  {name}\n{checksum(deb)}  {debname}\n'.encode()
     bodies = {name: wheel, debname: deb, 'SHA256SUMS': sums}
     release = {'tag_name': 'v'+version, 'immutable': True, 'draft': False, 'prerelease': False,
                'assets': [{'name': n, 'digest': 'sha256:'+checksum(b), 'browser_download_url': base+n}
                           for n, b in bodies.items()]}
-    monkeypatch.setattr(module, 'read', lambda u: json.dumps(release).encode() if '/releases/tags/' in u else bodies[u.removeprefix(base)])
+    def read(u):
+        if '/releases/tags/' in u:
+            return json.dumps(release).encode()
+        if u == url:
+            return bodies[name]
+        assert u != base + name, 'Python wheel must not be fetched from GitHub'
+        return bodies[u.removeprefix(base)]
+
+    monkeypatch.setattr(module, 'read', read)
     return tmp_path, bodies, release, name, debname
 
 
@@ -64,7 +89,7 @@ def test_refuses_before_writing_any_assets(upstream, damage):
         release['assets'] = [a for a in release['assets'] if a['name'] != deb]
     else:
         p = root / 'pyproject.toml'
-        p.write_text(p.read_text().replace('7.8.9', '7.8.10'))
+        p.write_text(p.read_text() + 'livingproof-common = {url = "https://example.com/wheel"}\n')
     with pytest.raises(ValueError):
         module.fetch(root / 'dist', root, artifacts=('wheel', 'deb'))
     assert not (root / 'dist').exists()
@@ -80,7 +105,7 @@ def test_metadata_reuses_scoped_release_request_without_authenticating_assets(mo
     chosen = module.selection()
     api = f"https://api.github.com/repos/{module.REPOSITORY}/releases/tags/v{chosen['version']}"
     assert module.read(api) == b'metadata'
-    asset = chosen['base'] + chosen['wheel']
+    asset = chosen['wheel_url']
     assert module.read(asset) == b'asset'
     assert api_calls == [api]
     assert asset_calls == [asset]  # plain URL, no Authorization-bearing Request
@@ -128,18 +153,53 @@ def test_read_only_packaging_and_separate_failure_reporting():
 
 
 def test_normal_build_fetches_only_the_wheel(upstream, monkeypatch):
-    root, bodies, _, wheel, deb = upstream
+    root, bodies, _, wheel, _ = upstream
     original = module.read
     requested = []
     monkeypatch.setattr(module, 'read', lambda url: requested.append(url) or original(url))
     module.fetch(root / 'dist', root)
     assert {p.name for p in (root / 'dist').iterdir()} == {wheel}
-    assert not any(url.endswith(deb) for url in requested)
+    assert requested == [module.selection(root)['wheel_url']]
     assert (root / 'dist' / wheel).read_bytes() == bodies[wheel]
 
 
-def test_debian_consumer_fetches_only_verified_upstream_deb(upstream):
-    root, bodies, _, wheel, deb = upstream
+def test_debian_consumer_fetches_only_verified_upstream_deb(upstream, monkeypatch):
+    root, bodies, _, _, deb = upstream
+    original = module.read
+    requested = []
+    monkeypatch.setattr(module, 'read', lambda url: requested.append(url) or original(url))
     module.fetch(root / 'dist', root, artifacts=('deb',))
+    chosen = module.selection(root)
+    assert requested == [
+        f"https://api.github.com/repos/{module.REPOSITORY}/releases/tags/v{chosen['version']}",
+        chosen['base'] + 'SHA256SUMS',
+        chosen['base'] + deb,
+    ]
     assert {p.name for p in (root / 'dist').iterdir()} == {deb}
     assert (root / 'dist' / deb).read_bytes() == bodies[deb]
+
+
+
+def test_build_uses_the_exact_staged_common_wheel(upstream):
+    root, bodies, _, wheel, _ = upstream
+    target = root / 'dist'
+    module.stage_build(target, root)
+    assert (target / wheel).read_bytes() == bodies[wheel]
+    assert (target / 'common-build-constraints.txt').read_text() == (
+        f'livingproof-common @ {(target / wheel).as_uri()}\n'
+    )
+
+
+@pytest.mark.parametrize('replacement', [
+    ('https://pypi.org/simple', 'https://example.com/simple'),
+    ('files.pythonhosted.org', 'example.com'),
+    ('https://files.pythonhosted.org', 'http://files.pythonhosted.org'),
+    ('livingproof_common-7.8.9', 'livingproof_common-7.8.10'),
+    ('sha256:', 'sha512:'),
+])
+def test_registry_lock_identity_mismatch_fails_closed(upstream, replacement):
+    root, *_ = upstream
+    lock = root / 'uv.lock'
+    lock.write_text(lock.read_text().replace(*replacement))
+    with pytest.raises(ValueError, match='wheel locked from public PyPI'):
+        module.selection(root)

@@ -19,7 +19,7 @@ ARCH = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
 def registry_runtime_packages(lock):
     """Native dependency closure for the root and image-only group.
 
-    Common remains supplied by the existing verified release staging.
+    Common is already supplied by its verified locked-wheel staging.
     """
     packages = {package["name"]: package for package in lock["package"]}
     root = packages["livingproof"]
