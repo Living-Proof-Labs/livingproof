@@ -94,3 +94,14 @@ tasks:
     desc: Check manual links, command sections and real browser behavior
     cmds:
       - uv run --locked --no-sync --group docs-test pytest tests/docs --junitxml=artifacts/docs-tests.xml
+  test:shared-runtime:
+    desc: Check installed Reporter and Verifier in an explicit local candidate image offline
+    cmds:
+      - |
+        : "${IMAGE:?set IMAGE to a local candidate image}"
+        : "${EXPECTED_REPORTER_VERSION:?set the reviewed Reporter version}"
+        : "${EXPECTED_VERIFIER_VERSION:?set the reviewed Verifier version}"
+        candidate_id=$(docker image inspect --format '{{"{{.Id}}"}}' -- "$IMAGE")
+        docker run --rm -i --pull never --network none --user 65534:65534 \
+          -e EXPECTED_REPORTER_VERSION -e EXPECTED_VERIFIER_VERSION \
+          --entrypoint python "$candidate_id" -I - < tools/shared_runtime_probe.py

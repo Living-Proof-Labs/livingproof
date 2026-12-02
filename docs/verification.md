@@ -156,15 +156,12 @@ inputs exist and resolve together with Reporter.
    The existing builder stages the native locked wheels and Docker installs the
    group offline. Keep the standalone root wheel and Debian dependency sets as
    they are. Run `task smoke` and the existing clean installed consumer checks.
-2. On each host set `IMAGE` to the local image ID produced by that build. Run
-   the installed commands without a checkout mount or registry pull:
-
-   ```sh
-   docker run --rm --pull never --network none --user 65534:65534 "$IMAGE" capability verify --help
-   docker run --rm --pull never --network none --user 65534:65534 "$IMAGE" capability report --help
-   docker run --rm --pull never --network none --user 65534:65534 --entrypoint python "$IMAGE" -m pip check
-   ```
-
+2. On each host export `IMAGE` for the locally built candidate and export
+   `EXPECTED_VERIFIER_VERSION` and `EXPECTED_REPORTER_VERSION` from the reviewed
+   candidate lock. Run `task test:shared-runtime`. It resolves the local image
+   ID, verifies the owner and installed version of each command, runs both
+   commands' help and checks dependencies as an unprivileged user with
+   networking disabled. It streams the probe over stdin without a source mount.
 3. Use the [Verifier's declared-evaluator evidence procedure](https://github.com/Living-Proof-Labs/capability-verifier/blob/1cffd05b79b7ab1d0561aebf74109bcea626ea16/README.md#evaluate-current-evidence).
    Run the installed module in the candidate image against the same retained
    G1 manifest, evaluator declaration and immutable inputs as the reference
