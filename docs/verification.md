@@ -138,3 +138,45 @@ pilot neither replaces those suites nor claims exhaustive errors, Windows/macOS,
 manual review, or historical feature trends. A local Linux amd64 pass does not
 establish arm64 or the hosted publisher's rendering. Verify both passing and
 failing rendered results in CI before claiming publication adoption complete.
+
+## Rehearse a shared Verifier runtime
+
+Use this local checklist before proposing a change to an Action caller. The
+current image group contains Reporter. A Verifier candidate needs a published
+`capability-verifier` wheel with a registry-resolvable MuJoCo dependency and
+compatible native wheels for the entire closure on both architectures. The
+[Verifier package definition](https://github.com/Living-Proof-Labs/capability-verifier/blob/1cffd05b79b7ab1d0561aebf74109bcea626ea16/pyproject.toml)
+still selects the simulator from Git. Leave the candidate unbuilt until those
+inputs exist and resolve together with Reporter.
+
+1. On a disposable checkout, add the genuine Verifier release to the existing
+   `image` dependency group and run `uv lock`. Review the registry sources,
+   versions and wheel hashes. On native Linux AMD64 and ARM64 run
+   `task setup && task verify && task package && task images`.
+   The existing builder stages the native locked wheels and Docker installs the
+   group offline. Keep the standalone root wheel and Debian dependency sets as
+   they are. Run `task smoke` and the existing clean installed consumer checks.
+2. On each host set `IMAGE` to the local image ID produced by that build. Run
+   the installed commands without a checkout mount or registry pull:
+
+   ```sh
+   docker run --rm --pull never --network none --user 65534:65534 "$IMAGE" capability verify --help
+   docker run --rm --pull never --network none --user 65534:65534 "$IMAGE" capability report --help
+   docker run --rm --pull never --network none --user 65534:65534 --entrypoint python "$IMAGE" -m pip check
+   ```
+
+3. Use the [Verifier's declared-evaluator evidence procedure](https://github.com/Living-Proof-Labs/capability-verifier/blob/1cffd05b79b7ab1d0561aebf74109bcea626ea16/README.md#evaluate-current-evidence).
+   Run the installed module in the candidate image against the same retained
+   G1 manifest, evaluator declaration and immutable inputs as the reference
+   Verifier. Capture both image IDs, input hashes, trial identities and
+   `judgments.json`. Compare declared evaluator identity, execution SHA,
+   per-trial citations, verdicts and grades. Exercise the missing-evaluator
+   failure with a fresh destination and confirm no completed output. The
+   command help checks above establish plugin discovery only.
+4. Before switching callers, use an isolated Action candidate run for the
+   real headless G1/MuJoCo path on each architecture. Record the source SHA,
+   native image digest, run ID and attempt. Verify playable video, readable
+   MCAP and the corresponding trial evidence. Download the report artifact
+   from that same run and attempt, check its manifest against the bytes, and
+   compare its report, grade and evidence links with the reference run.
+   Keep both native results and exact artifact links with the migration review.
