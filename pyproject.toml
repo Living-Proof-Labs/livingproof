@@ -28,7 +28,7 @@ local_scheme = "no-local-version"
 path = "hatch_build.py"
 
 [dependency-groups]
-image = ["livingproof-capability-report"]
+image = ["livingproof-capability-report==5.0.5"]
 dev = [
     "pytest==8.4.2",
     "ruff==0.14.2",
@@ -48,6 +48,3 @@ testpaths = ["tests/unit"]
 junit_logging = "all"
 [tool.ruff]
 line-length = 100
-
-[tool.uv.sources]
-livingproof-capability-report = { url = "https://github.com/Living-Proof-Labs/livingproof-capability-report/releases/download/v4.0.19/livingproof_capability_report-4.0.19-py3-none-any.whl" }

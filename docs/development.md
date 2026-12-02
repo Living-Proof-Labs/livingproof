@@ -64,8 +64,9 @@ directly. Unit tests collect only `tests/unit`, never tests in downloaded plugin
 `task package` builds wheel/source and an `Architecture: all` Debian package using
 PyPA installer and native `dpkg-deb`; no custom wheel installer or vendored virtual
 environment is shipped. `task images` is a host/CI command requiring Docker: it
-reuses the reporter's checksum-verified, versioned native wheelhouse to build
-root-only and reporting variants without network access during image installation.
+stages native wheels from the lock, including the image-only Reporter PyPI wheel,
+checks their hashes and installs them offline into the single runtime image.
+This does not select a Reporter Debian package or change standalone dependencies.
 Version selection comes from Git tags or `SETUPTOOLS_SCM_PRETEND_VERSION` in release CI.
 
 ```sh
