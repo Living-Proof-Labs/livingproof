@@ -211,3 +211,13 @@ No production pins, default test commands, image definitions or caller defaults
 change. This does not exercise the composite action's package-install step,
 browser behavior, hosted artifact fidelity or a production cutover. A receipt
 proves only its recorded native architecture; AMD64 success does not prove ARM64.
+
+The separate `Opt-in Action site runtime proof` workflow runs this command on
+`ubuntu-24.04-arm`. Its temporary pull-request route is limited to same-repository
+PR #140; after integration it runs only by explicit manual invocation. It does not
+modify or gate the normal Verify/release workflow. Public source checkout and
+immutable image pull happen on the runner before the offline container starts.
+The uploaded 14-day artifact contains the execution log and `arm64.json`, with
+native platform, installed package versions, outcome, two runs and unchanged-input
+assertion. A prepared workflow or queued job is not an ARM64 pass; inspect the
+completed job and its exact-head artifact before claiming native proof.

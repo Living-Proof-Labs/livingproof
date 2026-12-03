@@ -216,8 +216,8 @@ def main():
             "/bin/sh",
             "-ec",
             "command -v livingproof-capability-report; "
-            "/opt/livingproof/bin/python -c 'import importlib.metadata as m; "
-            'print({p:m.version(p) for p in ["livingproof","livingproof-capability-report"]})\'; '
+            "/opt/livingproof/bin/python -c 'import importlib.metadata as m,json; "
+            'print(json.dumps({p:m.version(p) for p in ["livingproof","livingproof-capability-report"]}))\' > /work/installed-versions.json; '
             "exec /opt/livingproof/bin/python /action/src/site_action.py",
         ]
         subprocess.run(run, check=True)
@@ -244,6 +244,9 @@ def main():
                     "runtime_index": INDEX,
                     "native_image": image_ref,
                     "native_platform": "linux/" + architecture,
+                    "installed_versions": json.loads(output_bytes["installed-versions.json"]),
+                    "outcome": "passed",
+                    "inputs_unchanged": True,
                     "input_sha256": before,
                     "runs": len(runs),
                     "output_sha256": digests(reports),
