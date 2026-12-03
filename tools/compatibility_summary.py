@@ -10,9 +10,20 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 ARCH = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
 records = []
-xml = ROOT / "artifacts/installed-tests.xml"
-failures = [t.attrib.get("name", "") for t in ET.parse(xml).iter("testcase")
-            if t.find("failure") is not None or t.find("error") is not None] if xml.exists() else []
+
+
+def failed_tests(xml, *, optional=False):
+    try:
+        return {case.attrib.get("name", "") for case in ET.parse(xml).iter("testcase")
+                if case.find("failure") is not None or case.find("error") is not None}
+    except (FileNotFoundError, ET.ParseError):
+        if optional:
+            return set()
+        raise
+
+
+failures = failed_tests(ROOT / "artifacts/installed-tests.xml", optional=True)
+failures |= failed_tests(ROOT / "artifacts/installed-debian-tests.xml", optional=True)
 for name, test in [("root-image", "test_saved_container[-root]"),
                    ("debian-12-slim", "test_debian_plugins[debian:12-slim]"),
                    ("debian-13-slim", "test_debian_plugins[debian:13-slim]"),
@@ -41,7 +52,7 @@ print(text)
 assets = [DIST / f"image-{ARCH}.tar", DIST / f"development-image-{ARCH}.tar",
           DIST / f"compatibility-{ARCH}.json", DIST / f"compatibility-{ARCH}.md"]
 if ARCH == "amd64":
-    assets += [*DIST.glob("*.whl"), *DIST.glob("livingproof-*.tar.gz"), *DIST.glob("*.deb")]
+    assets += [*DIST.glob("*.whl"), *DIST.glob("livingproof-*.tar.gz")]
 with (DIST / f"SHA256SUMS-{ARCH}").open("w") as stream:
     for path in sorted(assets):
         if path.is_file():

@@ -345,9 +345,22 @@ jobs:
           pattern: registry-evidence-*
           path: release-assets
           merge-multiple: true
-      - name: Assemble checksums for public packages and evidence
-        run: |
-          python tools/release_assets.py release-assets
+      - name: Read optional Debian candidate
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: debian-candidate-${{ needs.release.outputs.version }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/debian-release
+      - name: Read optional native Debian proof
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: debian-tested-${{ needs.release.outputs.version }}-${{ github.run_attempt }}-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/debian-release
+      - name: Assemble exact proven public packages and evidence
+        id: public-assets
+        run: python tools/release_assets.py release-assets --debian-input "$RUNNER_TEMP/debian-release" --github-output "$GITHUB_OUTPUT"
       - name: Prepare digest-pinned container instructions
         run: cat release-assets/registry-*.md > registry-notes.md
       - name: Attach assets, publish draft release, and verify public downloads
@@ -356,15 +369,7 @@ jobs:
           tag: ${{ needs.release.outputs.git-tag }}
           notes-append-file: registry-notes.md
           asset-policy: strict
-          assets: |
-            release-assets/livingproof-*-py3-none-any.whl
-            release-assets/livingproof-*.tar.gz
-            release-assets/livingproof_*_all.deb
-            release-assets/compatibility-*.json
-            release-assets/compatibility-*.md
-            release-assets/registry-*.json
-            release-assets/registry-*.md
-            release-assets/SHA256SUMS
+          assets: ${{ steps.public-assets.outputs.assets }}
   consume-public:
     needs: [release, publish]
     if: needs.release.outputs.draft-created == 'true'
@@ -397,7 +402,7 @@ jobs:
         run: |
           mkdir dist
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
-          for name in SHA256SUMS "livingproof-${VERSION}-py3-none-any.whl" "livingproof-${VERSION}.tar.gz" "livingproof_${VERSION}_all.deb" "registry-${{ matrix.architecture }}.json"; do
+          for name in SHA256SUMS "livingproof-${VERSION}-py3-none-any.whl" "livingproof-${VERSION}.tar.gz" "registry-${{ matrix.architecture }}.json"; do
             curl --retry 3 -fsSL "$base/$name" -o "dist/$name"
           done
           (cd dist && sha256sum --ignore-missing -c SHA256SUMS)
@@ -411,6 +416,28 @@ jobs:
         with:
           name: public-consumer-tests-${{ matrix.architecture }}
           path: artifacts/installed-tests.xml
+      - name: Verify optional Debian public download and installed compatibility
+        id: public-debian
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          LIVINGPROOF_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          candidate="livingproof_${VERSION}_all.deb"
+          digest=$(awk -v name="$candidate" '$2 == name {print $1}' dist/SHA256SUMS)
+          if [[ -z "$digest" ]]; then
+            echo "::warning::This release did not include a verified Debian package."
+            exit 0
+          fi
+          [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
+          curl --retry 3 -fsSL "$base/$candidate" -o "dist/$candidate"
+          printf '%s  %s\n' "$digest" "dist/$candidate" | sha256sum -c -
+          task test:debian
+      - name: Warn if public Debian compatibility did not pass
+        if: steps.public-debian.outcome == 'failure'
+        run: echo "::warning::The optional Debian public install check failed; required public Python and image evidence is unchanged."
   registry:
     needs: [release, assets]
     if: needs.release.outputs.draft-created == 'true'

@@ -1,12 +1,14 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Release operation
 
-Native amd64 and arm64 CI builds wheel/source, pure-Python `all.deb`, and a root-only
-container image. Root wheelhouse dependencies retain locked checksums; neutral plugin packages
+Native amd64 and arm64 CI requires wheel/source and a root-only container image.
+The portable Debian package is an optional release asset. Root wheelhouse dependencies retain locked checksums; neutral plugin packages
 are test-only and never published.
 
-The same candidate Debian asset built on amd64 is consumed on both CPUs with the
-local neutral plugin `.deb` in Debian 12, Debian 13 and Ubuntu 24.04. Pytest cases
+Both native CPU architectures must test the same amd64-built candidate with the
+local neutral plugin `.deb` on Debian 12, Debian 13 and Ubuntu 24.04. Any missing
+or failed Debian build or test warns and omits the Debian asset from the immutable
+release; it does not block Python or container publication. Required pytest cases
 are ingested into GitHub Checks; the actual devcontainer lifecycle is a separate
 gate. Verification must pass before the shared semantic-release workflow at
 v4.0.0 creates a draft. Release-version packages are rebuilt and tested. The same
@@ -36,7 +38,8 @@ A failed prepublication build leaves a draft. Inspect it before recovery, reuse 
 and never retarget published tags or overwrite public assets. Generated release
 notes stay on GitHub. Follow the
 [shared release procedure](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v4.0.0/docs/releases.md).
-Old wheel/source-only releases remain unchanged. No PyPI publication is configured.
+Old wheel/source-only releases remain unchanged. The separate PyPI workflow
+verifies and uploads the exact released wheel and source archive.
 
 ## Released manual delivery
 
@@ -60,12 +63,13 @@ No tags are backfilled and no existing release assets are changed by this migrat
 
 ## Upstream Common inputs
 
-Living Proof publishes only its own wheel, source archive and Debian package,
+Living Proof publishes only its own wheel, source archive and optional Debian package,
 plus compatibility/registry evidence and SHA256SUMS. Common's wheel remains an
 internal verified build input for offline images; neither Common package is
-republished. `task package` stages only that wheel. `task test:installed` fetches
-the exact locked wheel and Debian package from Common's immutable release and
-checks upstream asset digests/checksums before native apt and Python consumption.
+republished. `task package` and `task test:installed` stage Common's exact locked PyPI wheel.
+Only the optional `task test:debian` fetches Common's Debian package from its
+immutable GitHub release, checking upstream asset digests and checksums before apt
+consumption.
 Root Debian Depends is derived from the same uv.lock selection. Release metadata
 and checksum lookups still occur when staging Common; removing its Debian build
 input does not remove all network requests.

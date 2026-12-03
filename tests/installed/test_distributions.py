@@ -74,6 +74,7 @@ def test_saved_container(variant, mode):
          f"/results/{mode}-image.json"])
 
 
+@pytest.mark.debian
 @pytest.mark.parametrize("distribution", ["debian:12-slim", "debian:13-slim", "ubuntu:24.04"])
 def test_debian_plugins(distribution):
     # Only package assets, fixture data and this probe are mounted, never app source.
@@ -89,6 +90,7 @@ def test_wheel_source_and_plugin():
         "COMPATIBILITY_EVIDENCE": EVIDENCE})
 
 
+@pytest.mark.debian
 def test_portable_debian_metadata():
     package, = (ROOT / "dist").glob("livingproof_*_all.deb")
     assert run(["dpkg-deb", "--field", str(package), "Architecture"]).strip() == "all"
@@ -101,6 +103,7 @@ def test_portable_debian_metadata():
     assert ".so" not in listing
 
 
+@pytest.mark.debian
 @pytest.mark.parametrize("distribution", ["debian:12-slim", "debian:13-slim", "ubuntu:24.04"])
 def test_bash_completion_lifecycle(distribution):
     command = (
@@ -122,6 +125,7 @@ def test_bash_completion_lifecycle(distribution):
          distribution, "sh", "-c", command])
 
 
+@pytest.mark.debian
 @pytest.mark.parametrize("distribution", ["debian:13-slim", "ubuntu:noble"])
 def test_default_bash_startup_and_cli_recovery(distribution):
     command = ("apt-get update -qq && apt-get install -y --no-install-recommends python3 "
@@ -129,6 +133,7 @@ def test_default_bash_startup_and_cli_recovery(distribution):
     run([*docker(), "-v", f"{ROOT}/tools:/tools:ro", distribution, "sh", "-c", command])
 
 
+@pytest.mark.debian
 @pytest.mark.parametrize("distribution", ["debian:12-slim", "debian:13-slim", "ubuntu:24.04"])
 @pytest.mark.skipif(os.environ.get("REPORTER_INTEROP") != "true", reason="Optional released Reporter interoperability; outside root distribution gate")
 @pytest.mark.parametrize("mode", ["deb", "wheel"])

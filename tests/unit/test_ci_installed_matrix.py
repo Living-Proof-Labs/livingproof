@@ -15,7 +15,7 @@ def test_installed_suite_runs_once_per_architecture_before_publication():
     assert 'm.version("livingproof") == os.environ["EXPECTED_VERSION"]' in build
     assert 'sha256sum "${assets[@]}" > "SHA256SUMS-${ARCH}"' in build
     assert consume.count('task test:installed') == 1
-    assert 'sha256sum --ignore-missing -c SHA256SUMS-amd64' in consume
+    assert 'sha256sum -c "SHA256SUMS-${ARCH}"' in consume
     assert 'tools/compatibility_summary.py' in consume
     assert 'dist/compatibility-*.json' in consume
     assert 'dist/SHA256SUMS-*' in consume
