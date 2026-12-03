@@ -177,3 +177,27 @@ inputs exist and resolve together with Reporter.
    from that same run and attempt, check its manifest against the bytes, and
    compare its report, grade and evidence links with the reference run.
    Keep both native results and exact artifact links with the migration review.
+
+### Local Action site runtime proof (opt-in, synthetic only)
+
+`task test:action-site-runtime -- --action-source /path/to/action-checkout`
+uses exact Action #159 source `67bbf508ef2f8249b15cb31c5cc2e1940cff256f`
+and its `tools/site_fixture.py` producer, selecting two existing authored scenarios.
+It does not download or reproduce hosted artifact 15666562549. The local fixture
+contains synthetic provenance and media, and proves neither G1 nor Verifier execution.
+
+First obtain the published Living Proof 2.2.19 **runtime**, whose OCI index is
+`sha256:7ddb5b5dcf1a4be00414cf13c631b51f9346f80fe5d1360af0e53e06198f964c`.
+The test requires its already-present native Linux/amd64 manifest
+`sha256:aab5f42644ccdf7d190b187290f05eb5aa0bc6af35bc488d9b50ccceab49f351`;
+it never pulls an image or installs packages. The Action checkout must be clean
+at that exact head. Run as a non-root user with authorized Docker access.
+
+The real `src/site_action.py` uses the installed Reporter from
+`/opt/livingproof/bin`. Networking, history restore and artifact upload are disabled.
+Source and inputs are read-only, the container root is read-only, capabilities are
+dropped, and only a new disposable output directory is writable. The receipt
+records input/output hashes, installed versions and the two resulting run records.
+No production pins, default test commands, image definitions or caller defaults
+change. This does not exercise the composite action's package-install step,
+ARM64, browser behavior, hosted artifact fidelity or a production cutover.
