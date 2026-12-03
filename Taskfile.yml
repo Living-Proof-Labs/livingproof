@@ -106,6 +106,6 @@ tasks:
           -e EXPECTED_REPORTER_VERSION -e EXPECTED_VERIFIER_VERSION \
           --entrypoint python "$candidate_id" -I - < tools/shared_runtime_probe.py
   test:action-site-runtime:
-    desc: Opt-in offline synthetic Action site proof in the published amd64 runtime (no pull/install)
+    desc: Opt-in offline synthetic Action site proof in the published native runtime (no pull/install)
     cmds:
       - python3 -B tools/action_site_runtime_smoke.py {{.CLI_ARGS}}

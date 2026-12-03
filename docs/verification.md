@@ -188,16 +188,26 @@ contains synthetic provenance and media, and proves neither G1 nor Verifier exec
 
 First obtain the published Living Proof 2.2.19 **runtime**, whose OCI index is
 `sha256:7ddb5b5dcf1a4be00414cf13c631b51f9346f80fe5d1360af0e53e06198f964c`.
-The test requires its already-present native Linux/amd64 manifest
+The test requires its already-present native Linux manifest. AMD64 uses
 `sha256:aab5f42644ccdf7d190b187290f05eb5aa0bc6af35bc488d9b50ccceab49f351`;
-it never pulls an image or installs packages. The Action checkout must be clean
+ARM64 uses
+`sha256:0bf7d1014327d60bb53505026b5a8ede5cb7257222cd59316de271af8457502f`.
+The checked-in raw index is SHA-256 verified before selecting the host platform.
+On each native Linux AMD64 and ARM64 host, independently obtain that platform
+manifest, then run the same Task command above and retain its receipt. Emulation
+is not cross-architecture proof. The smoke never pulls an image or installs
+packages. The Action checkout must be clean
 at that exact head. Run as a non-root user with authorized Docker access.
 
 The real `src/site_action.py` uses the installed Reporter from
 `/opt/livingproof/bin`. Networking, history restore and artifact upload are disabled.
+Only regular exact Git blobs for `src` and the fixture producer enter fresh
+staging; ignored source and bytecode are never imported or mounted. Input and
+output traversal refuses symbolic/hard links and nonregular files before hashing.
 Source and inputs are read-only, the container root is read-only, capabilities are
 dropped, and only a new disposable output directory is writable. The receipt
 records input/output hashes, installed versions and the two resulting run records.
 No production pins, default test commands, image definitions or caller defaults
 change. This does not exercise the composite action's package-install step,
-ARM64, browser behavior, hosted artifact fidelity or a production cutover.
+browser behavior, hosted artifact fidelity or a production cutover. A receipt
+proves only its recorded native architecture; AMD64 success does not prove ARM64.
