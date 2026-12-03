@@ -11,7 +11,8 @@ def test_installed_suite_runs_once_per_architecture_before_publication():
     assert 'task test:installed' not in build
     assert 'tools/compatibility_summary.py' not in build
     assert 'docker load -i "dist/image-${ARCH}.tar"' in build
-    assert build.count('--network none') == 2
+    smoke = build.split('- name: Smoke the candidate CLI offline', 1)[1]
+    assert smoke.count('--network none') == 2
     assert 'm.version("livingproof") == os.environ["EXPECTED_VERSION"]' in build
     assert 'sha256sum "${assets[@]}" > "SHA256SUMS-${ARCH}"' in build
     assert consume.count('task test:installed') == 1

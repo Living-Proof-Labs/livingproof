@@ -310,7 +310,6 @@ jobs:
     uses: ./.github/workflows/packages.yml
     with:
       version: ${{ needs.release.outputs.version }}
-      development-artifact-version: '0.0.0'
       release-tag: ${{ needs.release.outputs.git-tag }}
   publish:
     needs: [release, assets, registry-consumption]

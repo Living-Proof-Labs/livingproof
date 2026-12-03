@@ -33,15 +33,13 @@ def test_released_config_only_replaces_selector(tmp_path, monkeypatch, selector)
 
 def test_release_and_candidate_use_saved_image_without_extra_authority():
     packages = (ROOT / '.github/workflows/packages.yml').read_text()
-    assert packages.index('task dev:build') < packages.index('development_image.py save')
+    assert packages.index('task dev:layer') < packages.index('development_image.py save')
     assert packages.index('development_image.py save') < packages.index('task dev:verify')
-    assert 'docker compose run --pull never' in packages
+    assert packages.index('task images') < packages.index('task dev:layer')
     assert '"development-image-${ARCH}.tar"' in packages
     jobs = yaml.safe_load((ROOT / '.github/workflows/verify.yml').read_text())['jobs']
     assert jobs['development']['needs'] == 'verify'
-    assert jobs['assets']['with']['development-artifact-version'] == '0.0.0'
-    assert "if: inputs.development-artifact-version == ''" in packages
-    assert 'development_image.py reuse' in packages
+    assert 'development-artifact-version' not in jobs['assets']['with']
     steps = jobs['development']['steps']
     assert any('development_image.py load amd64' in s.get('run', '') for s in steps)
     assert jobs['release']['if'] == "github.event_name == 'push' && github.ref == 'refs/heads/main'"
@@ -68,13 +66,14 @@ def test_corrupt_candidate_archive_refuses_before_docker(tmp_path, monkeypatch):
     assert not (tmp_path / 'config.json').exists()
 
 
-def test_release_download_is_ignored_and_wheel_guard_precedes_images():
+def test_private_packaging_precedes_release_wheel_guard_and_runtime():
     workflow = (ROOT / '.github/workflows/packages.yml').read_text()
-    assert 'path: downloaded/development-input' in workflow
-    assert '" downloaded/development-input' in workflow
-    assert 'downloaded/' in (ROOT / '.gitignore').read_text().splitlines()
-    assert workflow.index('task package') < workflow.index('released_manual.py wheel')
+    assert workflow.index('task dev:package') < workflow.index('released_manual.py wheel')
     assert workflow.index('released_manual.py wheel') < workflow.index('task images')
+    dockerfile = (ROOT / 'Dockerfile').read_text()
+    assert 'FROM python-base AS packaging' in dockerfile
+    assert 'FROM runtime AS development' in dockerfile
+    assert 'FROM runtime AS final' in dockerfile
 
 
 @pytest.mark.parametrize('field,value', [('commit', 'b' * 40), ('state', 'dirty')])

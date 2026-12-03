@@ -77,7 +77,7 @@ def stage_locked_runtime_wheels(lock, wheels, fetch=_fetch_wheel):
         (wheels / filename).write_bytes(content)
 
 
-def build():
+def stage_wheels():
     from fetch_common import selection
     wheel, = (ROOT / "dist").glob("livingproof-*.whl")
     version = wheel.name.split("-")[1]
@@ -95,6 +95,11 @@ def build():
     (wheels / "image-requirements.txt").write_text("".join(
         f"{item['name']}=={versions[item['name']]}\n"
         for item in root.get("dev-dependencies", {}).get("image", [])))
+    return version
+
+
+def build():
+    version = stage_wheels()
     extra = []
     if os.environ.get("PACKAGE_NETWORK"):
         extra += ["--network", os.environ["PACKAGE_NETWORK"]]
@@ -110,4 +115,10 @@ def build():
 
 
 if __name__ == "__main__":
-    build()
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--stage-only", action="store_true")
+    if parser.parse_args().stage_only:
+        stage_wheels()
+    else:
+        build()

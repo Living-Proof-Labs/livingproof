@@ -7,51 +7,15 @@ FROM ghcr.io/astral-sh/uv:0.12.23 AS uv-tools
 
 FROM ghcr.io/living-proof-labs/collaboration-guidelines/tooling:v9.18.1@sha256:811513f7dc07fd29b1c4d7f4acc3283a23dae67c7ae3a776e667e8633799fbe1 AS task-tools
 
-FROM python-base AS development
+FROM python-base AS packaging
 COPY --from=uv-tools /uv /uvx /usr/local/bin/
 COPY --from=task-tools /usr/local/bin/task /usr/local/bin/task
-# Debian sources use HTTPS by default (empty APT_MIRROR = https://deb.debian.org);
-# the python base image already ships
-# ca-certificates. APT_MIRROR replaces the deb.debian.org origin for both the
-# main and security suites (e.g. https://cloudfront.debian.net behind a proxy
-# that breaks deb.debian.org). Failed index downloads stop the build.
-# Behind a TLS-intercepting proxy, the optional BuildKit secret `ca`
-# is appended to the system bundle for apt only, in a
-# temporary file that is removed before the layer is written. Readable by _apt,
-# which runs the HTTPS downloads. Without the secret apt runs unchanged.
 ARG APT_MIRROR=
-RUN --mount=type=secret,id=ca,required=false set -eu; \
-    apt_ca=; bundle=; \
-    if [ -s /run/secrets/ca ]; then \
-      bundle="$(mktemp)"; \
-      cat /etc/ssl/certs/ca-certificates.crt /run/secrets/ca > "$bundle"; \
-      chmod 644 "$bundle"; \
-      apt_ca="-o Acquire::https::CAInfo=$bundle"; \
-    fi; \
-    mirror="${APT_MIRROR:-https://deb.debian.org}"; \
-    sed -i -E "s#^URIs: https?://deb\.debian\.org/#URIs: ${mirror%/}/#" /etc/apt/sources.list.d/debian.sources; \
-    grep '^URIs:' /etc/apt/sources.list.d/debian.sources; \
-    apt-get $apt_ca -o APT::Update::Error-Mode=any update; \
-    apt-get $apt_ca install -y --no-install-recommends bash ca-certificates curl git dpkg-dev; \
-    rm -f "$bundle"; \
-    rm -rf /var/lib/apt/lists/*
-# Runtime certificate for uv, git and Python builds. Exported only when the
-# mounted PEM contains a certificate. The mount is outside the system
-# certificate directory. This is separate from the BuildKit secret `ca`, which
-# applies only to the image build (apt above).
-COPY docker/dev-ca-env.sh docker/dev-entrypoint.sh /usr/local/bin/
-COPY docker/livingproof-ca.sh /etc/profile.d/livingproof-ca.sh
-RUN chmod 755 /usr/local/bin/dev-ca-env.sh /usr/local/bin/dev-entrypoint.sh \
- && chmod 644 /etc/profile.d/livingproof-ca.sh
-RUN useradd --create-home --uid 1000 --shell /bin/bash vscode
-RUN mkdir -p /opt/livingproof-dev /run/livingproof \
- && chmod 1777 /opt/livingproof-dev && chmod 755 /run/livingproof
-ENV UV_PROJECT_ENVIRONMENT=/opt/livingproof-dev/venv UV_CACHE_DIR=/tmp/livingproof-uv-cache
-ENV PATH="/opt/livingproof-dev/venv/bin:${PATH}"
+RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh git ca-certificates
+COPY --chmod=755 docker/dev-ca-env.sh docker/dev-entrypoint.sh /usr/local/bin/
+ENV UV_PROJECT_ENVIRONMENT=/tmp/package-venv UV_CACHE_DIR=/tmp/package-cache
 WORKDIR /workspace/livingproof
-USER vscode
 ENTRYPOINT ["/usr/local/bin/dev-entrypoint.sh"]
-CMD ["sleep", "infinity"]
 
 FROM python-base AS runtime
 ARG VERSION
@@ -70,3 +34,38 @@ ENV PATH="/opt/livingproof/bin:${PATH}"
 WORKDIR /data
 ENTRYPOINT ["livingproof"]
 CMD ["--help"]
+
+FROM runtime AS development
+COPY --from=uv-tools /uv /uvx /usr/local/bin/
+COPY --from=task-tools /usr/local/bin/task /usr/local/bin/task
+# Debian sources use HTTPS by default (empty APT_MIRROR = https://deb.debian.org);
+# the python base image already ships
+# ca-certificates. APT_MIRROR replaces the deb.debian.org origin for both the
+# main and security suites (e.g. https://cloudfront.debian.net behind a proxy
+# that breaks deb.debian.org). Failed index downloads stop the build.
+# Behind a TLS-intercepting proxy, the optional BuildKit secret `ca`
+# is appended to the system bundle for apt only, in a
+# temporary file that is removed before the layer is written. Readable by _apt,
+# which runs the HTTPS downloads. Without the secret apt runs unchanged.
+ARG APT_MIRROR=
+RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh bash ca-certificates curl git dpkg-dev
+# Runtime certificate for uv, git and Python builds. Exported only when the
+# mounted PEM contains a certificate. The mount is outside the system
+# certificate directory. This is separate from the BuildKit secret `ca`, which
+# applies only to the image build (apt above).
+COPY docker/dev-ca-env.sh docker/dev-entrypoint.sh /usr/local/bin/
+COPY docker/livingproof-ca.sh /etc/profile.d/livingproof-ca.sh
+RUN chmod 755 /usr/local/bin/dev-ca-env.sh /usr/local/bin/dev-entrypoint.sh \
+ && chmod 644 /etc/profile.d/livingproof-ca.sh
+RUN useradd --create-home --uid 1000 --shell /bin/bash vscode
+RUN mkdir -p /opt/livingproof-dev /run/livingproof \
+ && chmod 1777 /opt/livingproof-dev && chmod 755 /run/livingproof
+ENV UV_PROJECT_ENVIRONMENT=/opt/livingproof-dev/venv UV_CACHE_DIR=/tmp/livingproof-uv-cache
+ENV PATH="/opt/livingproof-dev/venv/bin:${PATH}"
+WORKDIR /workspace/livingproof
+USER vscode
+ENTRYPOINT ["/usr/local/bin/dev-entrypoint.sh"]
+CMD ["sleep", "infinity"]
+
+# Preserve the default runtime target for ordinary Docker builds.
+FROM runtime AS final

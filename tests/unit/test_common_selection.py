@@ -120,9 +120,13 @@ def test_packaging_token_is_step_local_and_forwarded_only_to_running_container()
     steps = [s for s in job['steps'] if 'LIVINGPROOF_GITHUB_TOKEN' in s.get('env', {})]
     step, = steps
     assert step['env']['LIVINGPROOF_GITHUB_TOKEN'] == '${{ github.token }}'
-    assert 'docker compose run' in step['run']
-    assert '-e LIVINGPROOF_GITHUB_TOKEN development' in step['run']
-    assert '--build-arg' not in step['run']
+    assert step['run'] == 'task dev:package'
+    commands = yaml.safe_load((ROOT / 'Taskfile.yml').read_text())['tasks']['dev:package']['cmds']
+    build, package = commands
+    assert 'TOKEN' not in build
+    assert 'docker compose run --pull never' in package
+    assert '-e LIVINGPROOF_GITHUB_TOKEN packaging' in package
+    assert '--build-arg' not in package
 
 
 def test_read_only_packaging_and_separate_failure_reporting():

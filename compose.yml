@@ -5,6 +5,7 @@ services:
       context: .
       target: development
       args:
+        VERSION: ${VERSION:-}
         APT_MIRROR: ${APT_MIRROR:-}
     working_dir: /workspace/livingproof
     environment:
@@ -18,3 +19,8 @@ services:
       - .:/workspace/livingproof
       - "${DEV_CA_BUNDLE:-/dev/null}:/run/livingproof/extra-ca.crt:ro"
     init: true
+  packaging:
+    extends: development
+    image: livingproof-packaging:local
+    build:
+      target: packaging

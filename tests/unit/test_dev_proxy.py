@@ -19,7 +19,7 @@ PEM = '-----BEGIN CERTIFICATE-----\nEXTRA-CA\n-----END CERTIFICATE-----\n'
 
 def _stage(name):
     text = (ROOT / 'Dockerfile').read_text()
-    marker = f'FROM python-base AS {name}\n'
+    marker = f' AS {name}\n'
     start = text.index(marker) + len(marker)
     rest = text[start:]
     following = rest.find('\nFROM ')
@@ -231,16 +231,15 @@ def test_bundle_is_private_and_does_not_follow_a_symlink(tmp_path):
 
 
 def _apt_step():
-    development = _stage('development')
-    start = development.index('RUN ', development.index('ARG APT_MIRROR='))
-    end = development.index('\n# ', start)
-    return development[start:end]
+    for name in ('development', 'packaging'):
+        assert 'RUN --mount=type=secret,id=ca,required=false ' in _stage(name)
+        assert 'sh /tmp/install-build-tools.sh' in _stage(name)
+    return (ROOT / 'docker/install-build-tools.sh').read_text()
 
 
 def test_apt_trusts_the_optional_build_secret_ca():
     """HTTPS apt behind a TLS-intercepting proxy uses the same optional secret as the Task download."""
     step = _apt_step()
-    assert step.startswith('RUN --mount=type=secret,id=ca,required=false ')
     assert '/etc/ssl/certs/ca-certificates.crt /run/secrets/ca' in step
     assert 'Acquire::https::CAInfo=' in step
     assert step.count('apt-get') == 2
@@ -253,8 +252,7 @@ def test_apt_trusts_the_optional_build_secret_ca():
 def test_apt_step_without_the_secret_runs_the_plain_commands(tmp_path):
     """With no secret mounted, apt gets no CAInfo override; with one, the bundle has both."""
     step = _apt_step()
-    body = step.split(' set -eu; \\\n', 1)[1].replace(' \\\n', '\n')
-    ca_part = body[: body.index('mirror=')]
+    ca_part = step.split('set -eu\n', 1)[1].split('mirror=', 1)[0]
     system = tmp_path / 'system.crt'
     system.write_text('SYSTEM\n')
     for secret, expect in ((None, ''), ('PROXY\n', 'SYSTEM\nPROXY\n')):
@@ -279,4 +277,30 @@ def test_apt_step_without_the_secret_runs_the_plain_commands(tmp_path):
 
 def test_docs_name_the_build_secret_for_apt():
     text = (ROOT / 'docs/development.md').read_text()
-    assert 'apt and the Task download use the optional BuildKit secret `ca`' in text
+    assert 'optional BuildKit secret `ca`' in text
+    compose = yaml.safe_load((ROOT / 'compose.yml').read_text())
+    assert 'secrets' not in compose
+    assert 'secrets' not in compose['services']['development']['build']
+    override = yaml.safe_load((ROOT / 'docker/compose.build-ca.yml').read_text())
+    assert override['secrets']['ca'] == {'file': '${LIVINGPROOF_BUILD_CA_FILE:?}'}
+    for service in ('packaging', 'development'):
+        assert override['services'][service]['build']['secrets'] == ['ca']
+
+
+def test_build_ca_lifecycle_preserves_compose_inputs(tmp_path):
+    wrapper = ['sh', str(ROOT / 'docker/with-build-ca.sh')]
+    env = dict(os.environ, COMPOSE_FILE='compose.yml:host.yml')
+    env.pop('DEV_CA_BUNDLE', None)
+    env.pop('LIVINGPROOF_BUILD_CA_FILE', None)
+    subprocess.run([*wrapper, 'sh', '-ec',
+                    'test "$COMPOSE_FILE" = compose.yml:host.yml; test -z "${LIVINGPROOF_BUILD_CA_FILE:-}"'],
+                   cwd=tmp_path, env=env, check=True)
+    certificate = tmp_path / 'issuer.pem'
+    certificate.write_text(PEM)
+    env['DEV_CA_BUNDLE'] = str(certificate)
+    result = subprocess.run([*wrapper, 'sh', '-ec',
+                             'test "$COMPOSE_FILE" = compose.yml:host.yml:docker/compose.build-ca.yml; '
+                             'cmp "$DEV_CA_BUNDLE" "$LIVINGPROOF_BUILD_CA_FILE"; exit 13'],
+                            cwd=tmp_path, env=env)
+    assert result.returncode == 13
+    assert not list(tmp_path.glob('.build-ca.*'))

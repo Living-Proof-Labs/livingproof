@@ -12,8 +12,8 @@ def test_task_uses_pinned_platform_selected_tooling_image():
     digest = source.split('@sha256:', 1)[1].split()[0]
     assert len(digest) == 64 and all(c in '0123456789abcdef' for c in digest)
     assert '--platform' not in source  # BuildKit selects the target's native architecture.
-    development = dockerfile.split('FROM python-base AS development', 1)[1].split('FROM python-base AS runtime', 1)[0]
+    development = dockerfile.split('FROM runtime AS development', 1)[1]
     assert 'COPY --from=task-tools /usr/local/bin/task /usr/local/bin/task' in development
     assert 'TASK_VERSION' not in dockerfile
     assert 'github.com/go-task/task/releases' not in dockerfile
-    assert 'task-tools' not in dockerfile.split('FROM python-base AS runtime', 1)[1]
+    assert 'task-tools' not in dockerfile.split('FROM python-base AS runtime', 1)[1].split('FROM runtime AS development', 1)[0]
