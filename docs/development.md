@@ -115,9 +115,9 @@ exports `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `PIP_CERT`,
 builds. When a proxy is set, `localhost`, `127.0.0.1` and `::1` are added to
 `NO_PROXY`. With `DEV_CA_BUNDLE` unset, the mount is `/dev/null` and those
 certificate variables stay unset.
-During the image build, apt and the Task download use the optional BuildKit secret `ca`
-(`docker build --secret id=ca,src=/path/to/proxy-ca.pem`): apt gets the system bundle
-plus that certificate for the build only. `DEV_CA_BUNDLE` applies when the container runs.
+During packaging and development builds, Compose passes `DEV_CA_BUNDLE` as the
+optional BuildKit secret `ca`. apt uses the extra certificate for that step. The
+pinned tooling image supplies Task.
 `DEVCONTAINER_CONFIG` selects a local devcontainer override; it must not change
 project commands or silently skip lifecycle hooks. No paid Codespaces are started
 by CI.
@@ -155,16 +155,12 @@ these existing regression suites. Its scope and untested areas are explicit.
 
 ## Reproduce a release's packaging environment
 
-This is the publication bootstrap: the default Codespaces/devcontainer configuration
-still builds from source. Switching that default to a verified released multiarch
-index digest is a separate follow-up after the first image has passed publication
-and anonymous readback. Compose remains the explicit local build path.
-
-
-The protected release publishes the same native development image used for locked
-setup and wheel/source packaging as
-`ghcr.io/living-proof-labs/livingproof:VERSION-development`. Runtime assembly remains
-separate. The release's checksum-verified `registry-amd64.json` or
+The private packaging target builds the checkout wheel and source archive before
+the runtime exists. On each native architecture, the runtime installs the staged
+wheels offline. Development inherits that runtime and its installed packages
+in `/opt/livingproof`. It adds development tools and retains the separate writable
+checkout environment for editable work. The release publishes the tested image as
+`ghcr.io/living-proof-labs/livingproof:VERSION-development`. The release's checksum-verified `registry-amd64.json` or
 `registry-arm64.json` contains its anonymously verified `development.image` manifest
 digest and matching CI image ID. Use that immutable reference, not a moving tag:
 

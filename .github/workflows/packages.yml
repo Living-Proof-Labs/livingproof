@@ -6,9 +6,6 @@ on:
       version:
         required: true
         type: string
-      development-artifact-version:
-        type: string
-        default: ''
       release-tag:
         type: string
         default: ''
@@ -49,23 +46,10 @@ jobs:
         with:
           version: '3.54.0'
       - run: task setup DOCS=${{ matrix.architecture == 'amd64' && 'true' || 'false' }}
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        if: inputs.development-artifact-version != ''
-        with:
-          name: packages-${{ inputs.development-artifact-version }}-${{ matrix.architecture }}
-          path: downloaded/development-input
-      - name: Reuse the already verified development image for release packaging
-        if: inputs.development-artifact-version != ''
-        run: python tools/development_image.py reuse "${{ matrix.architecture }}" downloaded/development-input
-      - run: task dev:build
-        if: inputs.development-artifact-version == ''
-      - name: Save the exact development image before packaging
-        run: python tools/development_image.py save "${{ matrix.architecture }}"
-      - run: task dev:verify
-      - name: Build the required wheel and source in the shared development image
+      - name: Produce checkout distributions in the private packaging stage
         env:
           LIVINGPROOF_GITHUB_TOKEN: ${{ github.token }}
-        run: docker compose run --pull never --rm --user "$(id -u):$(id -g)" -e SETUPTOOLS_SCM_PRETEND_VERSION -e LIVINGPROOF_GITHUB_TOKEN development bash -c 'task setup && task package'
+        run: task dev:package
       - name: Require clean exact tagged wheel provenance
         if: inputs.release-tag != ''
         env:
@@ -81,6 +65,22 @@ jobs:
           task images
           test -s "dist/image-${NATIVE_ARCH}.tar"
           echo "ready=true" >> "$GITHUB_OUTPUT"
+      - run: task dev:layer
+      - name: Verify development inherits the native runtime layers and installed packages
+        env:
+          VERSION: ${{ inputs.version }}
+          ARCH: ${{ matrix.architecture }}
+        run: |
+          set -eu
+          runtime="ghcr.io/living-proof-labs/livingproof:${VERSION}-${ARCH}"
+          docker image inspect "$runtime" "$LIVINGPROOF_DEVELOPMENT_IMAGE" |
+            jq -e '.[0].RootFS.Layers as $base | .[1].RootFS.Layers[:($base | length)] == $base'
+          for image in "$runtime" "$LIVINGPROOF_DEVELOPMENT_IMAGE"; do
+            docker run --rm --network none --entrypoint /opt/livingproof/bin/python "$image" -Im pip freeze --all > "$RUNNER_TEMP/${image##*:}.packages"
+          done
+          cmp "$RUNNER_TEMP/${runtime##*:}.packages" "$RUNNER_TEMP/${LIVINGPROOF_DEVELOPMENT_IMAGE##*:}.packages"
+      - run: python tools/development_image.py save "${{ matrix.architecture }}"
+      - run: task dev:verify
       - name: Smoke the candidate CLI offline
         env:
           VERSION: ${{ inputs.version }}

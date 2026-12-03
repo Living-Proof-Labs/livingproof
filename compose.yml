@@ -5,7 +5,9 @@ services:
       context: .
       target: development
       args:
+        VERSION: ${VERSION:-}
         APT_MIRROR: ${APT_MIRROR:-}
+      secrets: [ca]
     working_dir: /workspace/livingproof
     environment:
       - HTTP_PROXY
@@ -18,3 +20,11 @@ services:
       - .:/workspace/livingproof
       - "${DEV_CA_BUNDLE:-/dev/null}:/run/livingproof/extra-ca.crt:ro"
     init: true
+  packaging:
+    extends: development
+    image: livingproof-packaging:local
+    build:
+      target: packaging
+secrets:
+  ca:
+    file: "${DEV_CA_BUNDLE:-/dev/null}"
