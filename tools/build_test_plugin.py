@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Build the test-only version pair with the same wheel/Debian packaging tools."""
+import argparse
 from pathlib import Path
 import shutil
 import subprocess
@@ -16,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / 'artifacts/test-plugin'
 
 
-def build():
+def build(*, debian=False):
     shutil.rmtree(OUTPUT, ignore_errors=True)
     OUTPUT.mkdir(parents=True)
     definition = tomllib.loads((ROOT / 'tests/fixtures/plugin/pyproject.toml').read_text())
@@ -32,6 +33,8 @@ def build():
             wheel, = [p for p in OUTPUT.glob('*.whl') if metadata(p, 'wheel')[1] == version]
             name, emitted_version = metadata(wheel, 'wheel')
             assert (name, emitted_version) == (definition['project']['name'], version)
+            if not debian:
+                continue
             deb_name = 'python3-' + name
             stage = root / 'deb'
             destination = SchemeDictionaryDestination(
@@ -55,9 +58,13 @@ def build():
                             str(OUTPUT / f'{deb_name}_{emitted_version}_all.deb')], check=True)
 
     wheels = artifacts(OUTPUT, 'wheel')
+    if not debian:
+        return
     debs = artifacts(OUTPUT, 'deb')
     assert [(n, v) for (n, v), p in debs] == [('python3-' + n, v) for (n, v), p in wheels]
 
 
 if __name__ == '__main__':
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--debian', action='store_true', help='also build Debian test fixtures')
+    build(debian=parser.parse_args().debian)

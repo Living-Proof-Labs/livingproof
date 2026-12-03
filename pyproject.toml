@@ -46,5 +46,6 @@ docs-test = [
 addopts = "-ra"
 testpaths = ["tests/unit"]
 junit_logging = "all"
+markers = ["debian: optional Debian package or distro compatibility check"]
 [tool.ruff]
 line-length = 100
