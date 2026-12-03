@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Run from stdin inside the candidate image, without a checkout mount."""
+
 from importlib import metadata
 import os
 import subprocess
@@ -17,6 +18,12 @@ def check_plugin(command, package, expected):
 
 
 if __name__ == "__main__":
+    verifier = os.environ.get("EXPECTED_VERIFIER_DISTRIBUTION")
+    if verifier not in ("capability-verifier", "livingproof-verifier"):
+        raise SystemExit(
+            "Set EXPECTED_VERIFIER_DISTRIBUTION to capability-verifier or livingproof-verifier "
+            "from the reviewed candidate lock."
+        )
     check_plugin("report", "livingproof-capability-report", os.environ["EXPECTED_REPORTER_VERSION"])
-    check_plugin("verify", "capability-verifier", os.environ["EXPECTED_VERIFIER_VERSION"])
+    check_plugin("verify", verifier, os.environ["EXPECTED_VERIFIER_VERSION"])
     subprocess.run([sys.executable, "-m", "pip", "check"], check=True)
