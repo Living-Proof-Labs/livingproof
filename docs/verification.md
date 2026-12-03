@@ -186,13 +186,15 @@ and its `tools/site_fixture.py` producer, selecting two existing authored scenar
 It does not download or reproduce hosted artifact 15666562549. The local fixture
 contains synthetic provenance and media, and proves neither G1 nor Verifier execution.
 
-First obtain the published Living Proof 2.2.19 **runtime**, whose OCI index is
-`sha256:7ddb5b5dcf1a4be00414cf13c631b51f9346f80fe5d1360af0e53e06198f964c`.
+First obtain the published Living Proof 2.2.23 **runtime**, whose OCI index is
+`sha256:8428108a47adea658c177fe453550045bf875e770ca4986a6a43aa81450422a0`.
 The test requires its already-present native Linux manifest. AMD64 uses
-`sha256:aab5f42644ccdf7d190b187290f05eb5aa0bc6af35bc488d9b50ccceab49f351`;
+`sha256:2900bb77dd4286f4bd36e841074152b6371c5d504a12418080a49cb3d718be67`;
 ARM64 uses
-`sha256:0bf7d1014327d60bb53505026b5a8ede5cb7257222cd59316de271af8457502f`.
+`sha256:013cef97b67a9ae37848f47d2185a3a871bce4cb2045df121f45e71c4e40f1b1`.
 The checked-in raw index is SHA-256 verified before selecting the host platform.
+Both native manifest config digests match the published build provenance in the
+[immutable v2.2.23 release](https://github.com/Living-Proof-Labs/livingproof/releases/tag/v2.2.23).
 On each native Linux AMD64 and ARM64 host, independently obtain that platform
 manifest, then run the same Task command above and retain its receipt. Emulation
 is not cross-architecture proof. The smoke never pulls an image or installs
@@ -206,18 +208,20 @@ staging; ignored source and bytecode are never imported or mounted. Input and
 output traversal refuses symbolic/hard links and nonregular files before hashing.
 Source and inputs are read-only, the container root is read-only, capabilities are
 dropped, and only a new disposable output directory is writable. The receipt
-records input/output hashes, installed versions and the two resulting run records.
+records all 14 input file hashes, output hashes, and the two resulting run
+records. It checks installed Living Proof 2.2.23, Capability Report 5.0.12,
+jsonschema 4.26.0 and Common 1.0.57.
 No production pins, default test commands, image definitions or caller defaults
 change. This does not exercise the composite action's package-install step,
 browser behavior, hosted artifact fidelity or a production cutover. A receipt
 proves only its recorded native architecture; AMD64 success does not prove ARM64.
 
 The separate `Opt-in Action site runtime proof` workflow runs this command on
-`ubuntu-24.04-arm`. Its temporary pull-request route is limited to same-repository
-PR #140; after integration it runs only by explicit manual invocation. It does not
+`ubuntu-24.04` and `ubuntu-24.04-arm`. Its temporary pull-request route is
+limited to same-repository PR #140; after integration it runs only by explicit manual invocation. It does not
 modify or gate the normal Verify/release workflow. Public source checkout and
 immutable image pull happen on the runner before the offline container starts.
-The uploaded 14-day artifact contains the execution log and `arm64.json`, with
-native platform, installed package versions, outcome, two runs and unchanged-input
-assertion. A prepared workflow or queued job is not an ARM64 pass; inspect the
-completed job and its exact-head artifact before claiming native proof.
+Each uploaded 14-day artifact contains the execution log and its own
+`amd64.json` or `arm64.json`. They record the native platform, installed package
+versions, outcome, two runs and the unchanged-input assertion. Inspect both
+completed jobs and their exact-head artifacts before claiming native proof.

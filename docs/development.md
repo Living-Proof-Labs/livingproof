@@ -61,9 +61,10 @@ On a Linux Docker/Compose host, `task dev:build` and `task dev:verify` use the s
 Docker target. Inside a prepared environment use `task setup` and `task verify`
 directly. Unit tests collect only `tests/unit`, never tests in downloaded plugin sources.
 
-`task package` builds wheel/source and an `Architecture: all` Debian package using
-PyPA installer and native `dpkg-deb`; no custom wheel installer or vendored virtual
-environment is shipped. `task images` is a host/CI command requiring Docker: it
+`task package` builds the required wheel and source archive. After that,
+`task package:debian` can build the optional `Architecture: all` Debian package
+using PyPA installer and native `dpkg-deb`. No custom wheel installer or vendored
+virtual environment is shipped. `task images` is a host/CI command requiring Docker: it
 stages native wheels from the lock, including the image-only Reporter PyPI wheel,
 checks their hashes and installs them offline into the single runtime image.
 This does not select a Reporter Debian package or change standalone dependencies.
@@ -81,8 +82,12 @@ The installed suite exercises native distribution containers with only package
 assets, fixture data and a test harness mounted. Application checkouts are absent.
 It tests root-alone guidance, explicit reporter installation, stored decision rendering,
 terminal/JSON/HTML/CSV parity, errors, completion, uninstall independence and
-package metadata. CI repeats consumption using the **same amd64-built all.deb**
-on both native CPU architectures, then repeats against public release downloads.
+package metadata. `task test:installed` gates Python distributions and the native
+runtime image. `task test:debian` exercises the optional Debian asset and distro
+compatibility, including completion installation and removal. Both native CI
+architectures must verify the **same amd64-built all.deb** before it is included
+in a release. Missing or failed Debian checks warn without blocking Python or
+image delivery. Public consumption checks Debian only when it was published.
 
 ## Actual devcontainer lifecycle
 
@@ -123,8 +128,9 @@ by CI.
 and registry suites. The job summary lists the cases. The reporting check run is
 created already completed, so a failed follow-up update cannot leave it in
 progress. Summaries link to check views and raw reports, retained for 14 days.
-Report publication and upload are attempted after failure; failing tests retain
-their nonzero exit status and block release. A missing or unreadable report fails
+Report publication and upload are attempted after failure; required failing tests retain
+their nonzero exit status and block release. Debian test logs are separate
+warning-only evidence, not part of the required test report. A missing or unreadable report fails
 the job. A failure to create or update the reporting check run is a warning and
 does not by itself fail the job.
 Forks retain summaries/artifacts; a read-only fork token cannot publish Checks.
@@ -156,7 +162,7 @@ and anonymous readback. Compose remains the explicit local build path.
 
 
 The protected release publishes the same native development image used for locked
-setup and wheel, source and Debian packaging as
+setup and wheel/source packaging as
 `ghcr.io/living-proof-labs/livingproof:VERSION-development`. Runtime assembly remains
 separate. The release's checksum-verified `registry-amd64.json` or
 `registry-arm64.json` contains its anonymously verified `development.image` manifest

@@ -5,7 +5,7 @@
       {
          "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
          "size": 1787,
-         "digest": "sha256:aab5f42644ccdf7d190b187290f05eb5aa0bc6af35bc488d9b50ccceab49f351",
+         "digest": "sha256:2900bb77dd4286f4bd36e841074152b6371c5d504a12418080a49cb3d718be67",
          "platform": {
             "architecture": "amd64",
             "os": "linux"
@@ -14,7 +14,7 @@
       {
          "mediaType": "application/vnd.docker.distribution.manifest.v2+json",
          "size": 1787,
-         "digest": "sha256:0bf7d1014327d60bb53505026b5a8ede5cb7257222cd59316de271af8457502f",
+         "digest": "sha256:013cef97b67a9ae37848f47d2185a3a871bce4cb2045df121f45e71c4e40f1b1",
          "platform": {
             "architecture": "arm64",
             "os": "linux"

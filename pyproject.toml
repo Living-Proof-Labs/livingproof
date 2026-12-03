@@ -28,7 +28,7 @@ local_scheme = "no-local-version"
 path = "hatch_build.py"
 
 [dependency-groups]
-image = ["livingproof-capability-report==5.0.5"]
+image = ["livingproof-capability-report==5.0.12"]
 dev = [
     "pytest==8.4.2",
     "ruff==0.14.2",
@@ -46,5 +46,6 @@ docs-test = [
 addopts = "-ra"
 testpaths = ["tests/unit"]
 junit_logging = "all"
+markers = ["debian: optional Debian package or distro compatibility check"]
 [tool.ruff]
 line-length = 100

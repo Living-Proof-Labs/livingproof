@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 
@@ -72,12 +73,12 @@ def test_refuses_linked_or_nonregular_trees(tmp_path, kind, tree):
         (
             "linux/x86_64",
             "amd64",
-            "aab5f42644ccdf7d190b187290f05eb5aa0bc6af35bc488d9b50ccceab49f351",
+            "2900bb77dd4286f4bd36e841074152b6371c5d504a12418080a49cb3d718be67",
         ),
         (
             "linux/aarch64",
             "arm64",
-            "0bf7d1014327d60bb53505026b5a8ede5cb7257222cd59316de271af8457502f",
+            "013cef97b67a9ae37848f47d2185a3a871bce4cb2045df121f45e71c4e40f1b1",
         ),
     ],
 )
@@ -88,3 +89,27 @@ def test_native_manifest_bound_to_exact_index(platform, arch, digest):
 def test_refuses_other_platform():
     with pytest.raises(ValueError, match="Native Linux"):
         smoke.native_image("darwin/arm64")
+
+
+
+@pytest.mark.parametrize("name", (
+    "livingproof", "livingproof-capability-report", "jsonschema", "livingproof-common",
+))
+def test_rejects_mismatch_in_any_actual_installed_version(name):
+    installed = {
+        "livingproof": "2.2.23", "livingproof-capability-report": "5.0.12",
+        "jsonschema": "4.26.0", "livingproof-common": "1.0.57",
+    }
+    assert smoke.checked_versions(json.dumps(installed)) == installed
+    installed[name] = "0.0.0"
+    with pytest.raises(ValueError, match="Unexpected installed runtime versions"):
+        smoke.checked_versions(json.dumps(installed))
+
+
+def test_refuses_modified_runtime_index_bytes(tmp_path, monkeypatch):
+    original = Path(smoke.__file__).with_name("action_site_runtime_index.json")
+    altered = tmp_path / original.name
+    altered.write_bytes(original.read_bytes() + b"\n")
+    monkeypatch.setattr(smoke, "__file__", str(tmp_path / "action_site_runtime_smoke.py"))
+    with pytest.raises(ValueError, match="do not match reviewed immutable digest"):
+        smoke.native_image("linux/amd64")

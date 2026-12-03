@@ -21,12 +21,15 @@ tasks:
       - task: check
       - task: test
   package:
-    desc: Build wheel, source and portable Debian package
+    desc: Build and checksum the required wheel and source archive
     cmds:
       - uv run --locked --no-sync python tools/fetch_common.py --build
       - uv build --build-constraints dist/common-build-constraints.txt
-      - uv run --locked --no-sync python tools/debian.py
       - uv run --locked --no-sync python tools/checksums.py
+  package:debian:
+    desc: Build the optional portable Debian package from the existing wheel
+    cmds:
+      - uv run --locked --no-sync python tools/debian.py
   smoke:
     desc: Check clean installed wheel consumption
     cmds:
@@ -62,11 +65,17 @@ tasks:
     cmds:
       - uv run --locked --no-sync python tools/distributions.py
   test:installed:
-    desc: Test real installed distributions and emit individual JUnit results
+    desc: Test the required installed Python distributions and runtime image
     cmds:
-      - uv run --locked --no-sync python tools/fetch_common.py --all
+      - uv run --locked --no-sync python tools/fetch_common.py
       - uv run --locked --no-sync python tools/build_test_plugin.py
-      - uv run --locked --no-sync pytest tests/installed --junitxml=artifacts/installed-tests.xml
+      - uv run --locked --no-sync pytest tests/installed -m 'not debian' --junitxml=artifacts/installed-tests.xml
+  test:debian:
+    desc: Check the optional Debian package and distro compatibility
+    cmds:
+      - uv run --locked --no-sync python tools/fetch_common.py --deb
+      - uv run --locked --no-sync python tools/build_test_plugin.py --debian
+      - uv run --locked --no-sync pytest tests/installed -m debian --junitxml=artifacts/installed-debian-tests.xml
   test:devcontainer:
     desc: Exercise the actual devcontainer lifecycle and emit JUnit results
     cmds:

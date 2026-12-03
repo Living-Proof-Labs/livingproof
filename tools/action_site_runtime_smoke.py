@@ -8,12 +8,20 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import platform
+import shlex
 import stat
 import subprocess
 import tempfile
 
 ACTION = "67bbf508ef2f8249b15cb31c5cc2e1940cff256f"
-INDEX = "sha256:7ddb5b5dcf1a4be00414cf13c631b51f9346f80fe5d1360af0e53e06198f964c"
+INDEX = "sha256:8428108a47adea658c177fe453550045bf875e770ca4986a6a43aa81450422a0"
+EXPECTED_VERSIONS = {
+    "livingproof": "2.2.23",
+    "livingproof-capability-report": "5.0.12",
+    "jsonschema": "4.26.0",
+    "livingproof-common": "1.0.57",
+}
 REGISTRY = "ghcr.io/living-proof-labs/livingproof"
 REPOSITORY = "Living-Proof-Labs/verification-reports-action"
 
@@ -113,6 +121,13 @@ def native_image(platform):
     return architecture, REGISTRY + "@" + selected[0]["digest"]
 
 
+
+def checked_versions(raw):
+    installed = json.loads(raw)
+    if installed != EXPECTED_VERSIONS:
+        raise ValueError("Unexpected installed runtime versions: " + repr(installed))
+    return installed
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--action-source", required=True, type=Path)
@@ -127,6 +142,9 @@ def main():
     architecture, image_ref = native_image(
         command("docker", "info", "--format", "{{.OSType}}/{{.Architecture}}")
     )
+    host_architecture, _ = native_image(platform.system().lower() + "/" + platform.machine())
+    if host_architecture != architecture:
+        raise SystemExit("Docker daemon and native host architectures differ.")
     image = json.loads(command("docker", "image", "inspect", image_ref))[0]
     if image["Architecture"] != architecture or image["Os"] != "linux":
         raise SystemExit("Installed image does not match the bound native manifest")
@@ -152,6 +170,8 @@ def main():
             scenarios=fixture.DEFAULT_SCENARIOS[:2],
         )
         before = digests(inputs)
+        if len(before) != 14:
+            raise SystemExit("Expected the same 14 files from the two reviewed fixtures.")
         input_bytes = regular_bytes(inputs)
         for path, data in input_bytes.items():
             if Path(path).name == "SHA256SUMS":
@@ -205,6 +225,10 @@ def main():
                 "--mount",
                 f"type=bind,src={host},dst={target}" + (",readonly" if readonly else ""),
             ]
+        version_probe = (
+            "import importlib.metadata as m,json; "
+            f"print(json.dumps({{p:m.version(p) for p in {tuple(EXPECTED_VERSIONS)!r}}}))"
+        )
         run += [
             "--workdir",
             "/work",
@@ -216,8 +240,8 @@ def main():
             "/bin/sh",
             "-ec",
             "command -v livingproof-capability-report; "
-            "/opt/livingproof/bin/python -c 'import importlib.metadata as m,json; "
-            'print(json.dumps({p:m.version(p) for p in ["livingproof","livingproof-capability-report"]}))\' > /work/installed-versions.json; '
+            "/opt/livingproof/bin/python -c " + shlex.quote(version_probe) +
+            " > /work/installed-versions.json; " +
             "exec /opt/livingproof/bin/python /action/src/site_action.py",
         ]
         subprocess.run(run, check=True)
@@ -233,8 +257,9 @@ def main():
         if len(runs) != 2:
             raise SystemExit(f"Expected two run records, got {len(runs)}.")
         index = output_bytes["reports/index.html"].decode()
-        for scenario in fixture.DEFAULT_SCENARIOS[:2]:
-            if scenario["variant"] not in index:
+        scenarios = [scenario["variant"] for scenario in fixture.DEFAULT_SCENARIOS[:2]]
+        for scenario in scenarios:
+            if scenario not in index:
                 raise SystemExit("Expected scenario missing from report index.")
         print(
             json.dumps(
@@ -244,11 +269,12 @@ def main():
                     "runtime_index": INDEX,
                     "native_image": image_ref,
                     "native_platform": "linux/" + architecture,
-                    "installed_versions": json.loads(output_bytes["installed-versions.json"]),
+                    "installed_versions": checked_versions(output_bytes["installed-versions.json"]),
                     "outcome": "passed",
                     "inputs_unchanged": True,
                     "input_sha256": before,
                     "runs": len(runs),
+                    "scenarios": scenarios,
                     "output_sha256": digests(reports),
                 },
                 sort_keys=True,
