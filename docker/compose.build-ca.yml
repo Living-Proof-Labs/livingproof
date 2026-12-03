@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+services:
+  packaging:
+    build:
+      secrets: [ca]
+  development:
+    build:
+      secrets: [ca]
+secrets:
+  ca:
+    file: "${LIVINGPROOF_BUILD_CA_FILE:?}"

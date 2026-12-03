@@ -7,7 +7,6 @@ services:
       args:
         VERSION: ${VERSION:-}
         APT_MIRROR: ${APT_MIRROR:-}
-      secrets: [ca]
     working_dir: /workspace/livingproof
     environment:
       - HTTP_PROXY
@@ -25,6 +24,3 @@ services:
     image: livingproof-packaging:local
     build:
       target: packaging
-secrets:
-  ca:
-    file: "${DEV_CA_BUNDLE:-/dev/null}"

@@ -279,5 +279,28 @@ def test_docs_name_the_build_secret_for_apt():
     text = (ROOT / 'docs/development.md').read_text()
     assert 'optional BuildKit secret `ca`' in text
     compose = yaml.safe_load((ROOT / 'compose.yml').read_text())
-    assert compose['services']['development']['build']['secrets'] == ['ca']
-    assert compose['secrets']['ca']['file'] == '${DEV_CA_BUNDLE:-/dev/null}'
+    assert 'secrets' not in compose
+    assert 'secrets' not in compose['services']['development']['build']
+    override = yaml.safe_load((ROOT / 'docker/compose.build-ca.yml').read_text())
+    assert override['secrets']['ca'] == {'file': '${LIVINGPROOF_BUILD_CA_FILE:?}'}
+    for service in ('packaging', 'development'):
+        assert override['services'][service]['build']['secrets'] == ['ca']
+
+
+def test_build_ca_lifecycle_preserves_compose_inputs(tmp_path):
+    wrapper = ['sh', str(ROOT / 'docker/with-build-ca.sh')]
+    env = dict(os.environ, COMPOSE_FILE='compose.yml:host.yml')
+    env.pop('DEV_CA_BUNDLE', None)
+    env.pop('LIVINGPROOF_BUILD_CA_FILE', None)
+    subprocess.run([*wrapper, 'sh', '-ec',
+                    'test "$COMPOSE_FILE" = compose.yml:host.yml; test -z "${LIVINGPROOF_BUILD_CA_FILE:-}"'],
+                   cwd=tmp_path, env=env, check=True)
+    certificate = tmp_path / 'issuer.pem'
+    certificate.write_text(PEM)
+    env['DEV_CA_BUNDLE'] = str(certificate)
+    result = subprocess.run([*wrapper, 'sh', '-ec',
+                             'test "$COMPOSE_FILE" = compose.yml:host.yml:docker/compose.build-ca.yml; '
+                             'cmp "$DEV_CA_BUNDLE" "$LIVINGPROOF_BUILD_CA_FILE"; exit 13'],
+                            cwd=tmp_path, env=env)
+    assert result.returncode == 13
+    assert not list(tmp_path.glob('.build-ca.*'))
