@@ -27,7 +27,8 @@ def distribution(root, name, version, command):
 @pytest.fixture
 def calls(tmp_path, monkeypatch):
     discover = metadata.distributions
-    monkeypatch.setattr(metadata, "distributions", lambda: discover(path=[str(tmp_path)]))
+    site_roots = [str(tmp_path), str(tmp_path / "other-site")]
+    monkeypatch.setattr(metadata, "distributions", lambda: discover(path=site_roots))
     monkeypatch.setenv("EXPECTED_REPORTER_VERSION", "5.4.3")
     monkeypatch.setenv("EXPECTED_VERIFIER_VERSION", "2.3.4")
     commands = []
@@ -78,6 +79,29 @@ def test_refuses_opposite_name_wrong_version_duplicate_owners_and_absent_entry(
     with pytest.raises(SystemExit, match=f"verify: expected {expected} 2.3.4"):
         runpy.run_path(str(PROBE), run_name="__main__")
 
+    assert calls == [["livingproof", "capability", "report", "--help"]]
+
+
+@pytest.mark.parametrize("duplicate_version", ["2.3.3", "2.3.4"])
+def test_refuses_second_same_name_provider_even_when_the_first_matches(
+    duplicate_version, tmp_path, monkeypatch, calls
+):
+    distribution(tmp_path, REPORTER, "5.4.3", "report")
+    distribution(tmp_path, NEW, "2.3.4", "verify")
+    other_site = tmp_path / "other-site"
+    other_site.mkdir()
+    distribution(other_site, NEW, duplicate_version, "verify")
+    monkeypatch.setenv("EXPECTED_VERIFIER_DISTRIBUTION", NEW)
+
+    # The expected provider is earlier on the simulated search path.
+    assert [dist.version for dist in metadata.distributions() if dist.metadata["Name"] == NEW] == [
+        "2.3.4",
+        duplicate_version,
+    ]
+    with pytest.raises(SystemExit, match=f"verify: expected {NEW} 2.3.4") as refusal:
+        runpy.run_path(str(PROBE), run_name="__main__")
+
+    assert repr([(NEW, "2.3.4"), (NEW, duplicate_version)]) in str(refusal.value)
     assert calls == [["livingproof", "capability", "report", "--help"]]
 
 
