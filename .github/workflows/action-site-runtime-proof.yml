@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Opt-in Action site runtime proof
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/action-site-runtime-proof.yml
+      - tools/action_site_runtime_smoke.py
+      - tools/action_site_runtime_index.json
+permissions:
+  contents: read
+jobs:
+  native:
+    # Temporary reviewed PR proof, not a normal Verify/release dependency.
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.number == 140 && github.event.pull_request.head.repo.full_name == github.repository)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: amd64
+            machine: x86_64
+            runner: ubuntu-24.04
+          - architecture: arm64
+            machine: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      ARCH: ${{ matrix.architecture }}
+      MACHINE: ${{ matrix.machine }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e
+        with:
+          version: '3.54.0'
+      - name: Obtain exact public inputs outside the offline container
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$MACHINE"
+          action="$(python3 -c 'from tools.action_site_runtime_smoke import ACTION; print(ACTION)')"
+          native="$(python3 -c 'import os; from tools.action_site_runtime_smoke import native_image; print(native_image("linux/" + os.environ["ARCH"])[1])')"
+          git clone --no-checkout https://github.com/Living-Proof-Labs/verification-reports-action.git "$RUNNER_TEMP/action-source"
+          git -C "$RUNNER_TEMP/action-source" checkout --detach "$action"
+          docker pull "$native"
+      - name: Execute real offline site consumer and retain receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/action-site-runtime
+          task test:action-site-runtime -- --action-source "$RUNNER_TEMP/action-source" | tee "artifacts/action-site-runtime/$ARCH.log"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from tools.action_site_runtime_smoke import ACTION, EXPECTED_VERSIONS, INDEX, native_image
+          arch = os.environ['ARCH']
+          platform = 'linux/' + arch
+          root = Path('artifacts/action-site-runtime')
+          receipt = json.loads(root.joinpath(f'{arch}.log').read_text().splitlines()[-1])
+          assert receipt['native_platform'] == platform
+          assert receipt['native_image'] == native_image(platform)[1]
+          assert receipt['runtime_index'] == INDEX and receipt['action'] == ACTION
+          assert receipt['outcome'] == 'passed' and receipt['inputs_unchanged'] is True
+          assert receipt['runs'] == len(receipt['scenarios']) == 2
+          assert len(receipt['input_sha256']) == 14 and receipt['output_sha256']
+          assert receipt['installed_versions'] == EXPECTED_VERSIONS
+          root.joinpath(f'{arch}.json').write_text(json.dumps(receipt, indent=2) + '\n')
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: action-site-runtime-${{ matrix.architecture }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/action-site-runtime
+          if-no-files-found: error
+          retention-days: 14
