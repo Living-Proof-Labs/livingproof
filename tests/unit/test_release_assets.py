@@ -27,7 +27,7 @@ def required_assets(tmp_path):
     return output, names
 
 
-@pytest.mark.parametrize('state', ['missing', 'amd64-only', 'mismatch', 'passed', 'wrong-version'])
+@pytest.mark.parametrize('state', ['missing', 'amd64-only', 'mismatch', 'passed', 'wrong-version', 'no-report'])
 def test_debian_assets_need_both_native_proofs(required_assets, tmp_path, state, capsys):
     output, required = required_assets
     downloads = tmp_path / 'debian'
@@ -43,7 +43,12 @@ def test_debian_assets_need_both_native_proofs(required_assets, tmp_path, state,
         if state != 'amd64-only':
             (downloads / 'debian-sha256-arm64').write_text(
                 proof if state != 'mismatch' else proof.replace('  ', ' other '))
-    expected = [*required, name] if state == 'passed' else required
+    optional_reports = [f'debian-compatibility-{arch}.{suffix}' for arch in ('amd64', 'arm64')
+                        for suffix in ('json', 'md')]
+    for filename in optional_reports:
+        if state != 'no-report' or filename != 'debian-compatibility-arm64.json':
+            (downloads / filename).write_text(filename)
+    expected = [*required, name, *optional_reports] if state == 'passed' else required
     assert {p.name for p in module.assemble(output, downloads)} == {*expected, 'SHA256SUMS'}
     checksums = (output / 'SHA256SUMS').read_text()
     assert {line.split()[1] for line in checksums.splitlines()} == set(expected)
@@ -121,24 +126,47 @@ def test_consumers_fetch_common_from_upstream_not_root_release():
 def test_optional_debian_failures_cannot_gate_the_pypi_relay():
     native = yaml.safe_load((ROOT / '.github/workflows/packages.yml').read_text())['jobs']
     main = yaml.safe_load((ROOT / '.github/workflows/verify.yml').read_text())['jobs']
-    optional_ids = {'debian-build', 'debian-candidate', 'debian-input', 'debian-tests', 'debian-proof'}
-    optional_steps = {s['id']: s for job in ('build', 'consume') for s in native[job]['steps']
-                      if s.get('id') in optional_ids}
-    assert set(optional_steps) == optional_ids
-    assert all(s['continue-on-error'] is True for s in optional_steps.values())
-    assert optional_steps['debian-proof']['if'] == "steps.debian-tests.outcome == 'success'"
-    assert 'task test:debian' in optional_steps['debian-tests']['run']
-    assert 'sha256sum -c' in optional_steps['debian-tests']['run']
-    assert all('github.run_attempt' in optional_steps[part]['with']['name']
-               for part in ('debian-candidate', 'debian-input', 'debian-proof'))
+    optional_jobs = [native['debian-build'], native['debian-proof'], main['consume-public-debian']]
+    assert all(job['continue-on-error'] is True and job['timeout-minutes'] <= 15
+               for job in optional_jobs)
+    build, probe, public = optional_jobs
+    assert probe['if'] == "needs.debian-build.outputs.available == 'true'"
+    upload, = [s for s in probe['steps'] if s.get('with', {}).get('name', '').startswith(
+        'debian-tested-')]
+    assert 'github.run_attempt' in upload['with']['name']
+    assert 'if' not in upload and upload.get('continue-on-error', False) is False
+    assert any('task test:debian' in s.get('run', '') and 'sha256sum -c' in s.get('run', '')
+               for s in probe['steps'])
+    assert 'debian-build' not in native['consume']['needs']
+    assert 'debian-proof' not in native['consume']['needs']
+    assert 'consume-public-debian' not in main['stable-manual']['needs']
     for job in (native['consume'], main['consume-public']):
         required = next(s for s in job['steps'] if s.get('run') == 'task test:installed')
         assert not required.get('if') and not required.get('continue-on-error')
-    optional_public = next(s for s in main['consume-public']['steps']
-                           if s.get('id') == 'public-debian')
-    assert optional_public['continue-on-error'] is True
-    assert 'task test:debian' in optional_public['run']
+        assert not any('task test:debian' in step.get('run', '') for step in job['steps'])
+    assert any('task package:debian' in s.get('run', '') for s in build['steps'])
+    assert not any('task package:debian' in s.get('run', '') for s in native['build']['steps'])
+    assert any('task test:debian' in s.get('run', '') for s in public['steps'])
     downloads = next(s for s in main['consume-public']['steps']
                      if s.get('name') == 'Download public assets anonymously')
     assert '.deb' not in downloads['run']
     assert 'registry-consumption' in main['publish']['needs']
+
+
+def test_sequential_installed_suites_keep_each_others_evidence(tmp_path):
+    spec = spec_from_file_location('installed_distributions',
+                                  ROOT / 'tests/installed/test_distributions.py')
+    suite = module_from_spec(spec)
+    spec.loader.exec_module(suite)
+    python_names = {'wheel-source', 'root-image'}
+    debian_names = {'debian-12-slim', 'debian-13-slim', 'ubuntu-24.04'}
+    records = tmp_path / 'compatibility'
+    records.mkdir()
+    for name in python_names | debian_names:
+        (records / f'{name}.json').touch()
+    suite.clear_probe_records(records, {False})
+    assert {p.stem for p in records.iterdir()} == debian_names
+    for name in python_names:
+        (records / f'{name}.json').touch()
+    suite.clear_probe_records(records, {True})
+    assert {p.stem for p in records.iterdir()} == python_names

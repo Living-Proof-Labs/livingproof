@@ -125,24 +125,6 @@ jobs:
         env:
           DOCS_URL: ${{ steps.documentation.outputs.artifact-url }}
         run: echo "[Generated documentation and scenario evidence]($DOCS_URL) — extract the whole tree and serve docs/html over loopback HTTP (14-day retention; see verification guide)." >> "$GITHUB_STEP_SUMMARY"
-      - name: Build optional portable Debian package once on AMD64
-        id: debian-build
-        if: matrix.architecture == 'amd64'
-        continue-on-error: true
-        run: docker compose run --pull never --rm --user "$(id -u):$(id -g)" development task package:debian
-      - name: Save optional Debian candidate separately from required distributions
-        id: debian-candidate
-        if: steps.debian-build.outcome == 'success'
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: debian-candidate-${{ inputs.version }}-${{ github.run_attempt }}
-          path: dist/livingproof_*_all.deb
-          if-no-files-found: error
-          retention-days: 14
-      - name: Warn if the optional Debian package could not be built or saved
-        if: ${{ !cancelled() && matrix.architecture == 'amd64' && steps.debian-candidate.outcome != 'success' }}
-        run: echo "::warning::Debian build or artifact upload did not pass; Python and image evidence is unchanged."
       - name: Checksum built package artifacts
         env:
           ARCH: ${{ matrix.architecture }}
@@ -242,58 +224,7 @@ jobs:
       - run: task test:installed
         env:
           LIVINGPROOF_GITHUB_TOKEN: ${{ github.token }}
-      - name: Download the same optional Debian candidate on both native architectures
-        id: debian-input
-        continue-on-error: true
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: debian-candidate-${{ inputs.version }}-${{ github.run_attempt }}
-          path: downloaded/debian
-      - name: Test the optional Debian candidate and record its exact bytes
-        id: debian-tests
-        if: steps.debian-input.outcome == 'success'
-        continue-on-error: true
-        env:
-          ARCH: ${{ matrix.architecture }}
-          LIVINGPROOF_GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          shopt -s nullglob
-          candidates=(downloaded/debian/livingproof_*_all.deb)
-          test "${#candidates[@]}" -eq 1
-          candidate="${candidates[0]##*/}"
-          cp "${candidates[0]}" dist/
-          (cd dist && sha256sum "$candidate") > "$RUNNER_TEMP/debian-before"
-          task test:debian
-          (cd dist && sha256sum -c "$RUNNER_TEMP/debian-before")
-          cp "$RUNNER_TEMP/debian-before" "artifacts/debian-sha256-${ARCH}"
-      - name: Save optional Debian test proof after actual success
-        id: debian-proof
-        if: steps.debian-tests.outcome == 'success'
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: debian-tested-${{ inputs.version }}-${{ github.run_attempt }}-${{ matrix.architecture }}
-          path: artifacts/debian-sha256-${{ matrix.architecture }}
-          if-no-files-found: error
-          retention-days: 14
-      - name: Report optional Debian results without gating Python
-        if: ${{ !cancelled() }}
-        env:
-          DEBIAN_OUTCOME: ${{ steps.debian-proof.outcome }}
-        run: |
-          if [[ "$DEBIAN_OUTCOME" != success ]]; then
-            echo "::warning::Debian verification or proof upload did not pass on the native runner; the Debian asset is not eligible."
-          fi
-      - name: Save optional Debian test logs
-        if: ${{ !cancelled() && hashFiles('artifacts/installed-debian-tests.xml') != '' }}
-        continue-on-error: true
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: debian-test-results-${{ inputs.version }}-${{ github.run_attempt }}-${{ matrix.architecture }}
-          path: artifacts/installed-debian-tests.xml
-          retention-days: 14
-      - name: Generate consumer evidence for the common Debian asset
+      - name: Generate required installed Python and runtime evidence
         if: ${{ !cancelled() }}
         run: uv run --locked --no-sync python tools/compatibility_summary.py >> "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/test-results
@@ -310,4 +241,116 @@ jobs:
             dist/compatibility-*.md
             dist/SHA256SUMS-*
           if-no-files-found: error
+          retention-days: 14
+  debian-build:
+    name: Optional portable Debian candidate
+    needs: build
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      available: ${{ steps.candidate.outputs.artifact-id != '' }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ inputs.release-tag || github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          version: '0.13.10'
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e
+        with:
+          version: '3.54.0'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: packages-${{ inputs.version }}-amd64
+          path: dist
+      - name: Build optional portable Debian package from tested wheel
+        timeout-minutes: 4
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS-amd64)
+          task setup
+          task package:debian
+      - name: Save candidate separately from required distributions
+        id: candidate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: debian-candidate-${{ inputs.version }}-${{ github.run_attempt }}
+          path: dist/livingproof_*_all.deb
+          if-no-files-found: error
+          retention-days: 14
+      - name: Warn if the optional candidate was not saved
+        if: failure()
+        run: echo "::warning::Optional Debian build or upload did not pass; required Python and image checks are independent."
+  debian-proof:
+    name: Optional Debian native proof
+    needs: debian-build
+    if: needs.debian-build.outputs.available == 'true'
+    continue-on-error: true
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - architecture: amd64
+            runner: ubuntu-24.04
+          - architecture: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ inputs.release-tag || github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
+        with:
+          version: '0.13.10'
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e
+        with:
+          version: '3.54.0'
+      - name: Download the same candidate on both native architectures
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: debian-candidate-${{ inputs.version }}-${{ github.run_attempt }}
+          path: dist
+      - name: Test optional Debian and record its exact bytes
+        timeout-minutes: 10
+        env:
+          ARCH: ${{ matrix.architecture }}
+          LIVINGPROOF_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          candidates=(dist/livingproof_*_all.deb)
+          test "${#candidates[@]}" -eq 1
+          candidate="${candidates[0]##*/}"
+          (cd dist && sha256sum "$candidate") > "$RUNNER_TEMP/debian-before"
+          task setup
+          task test:debian
+          (cd dist && sha256sum -c "$RUNNER_TEMP/debian-before")
+          cp "$RUNNER_TEMP/debian-before" "artifacts/debian-sha256-${ARCH}"
+          uv run --locked --no-sync python tools/compatibility_summary.py --debian >> "$GITHUB_STEP_SUMMARY"
+      - name: Save optional native proof only after actual success
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: debian-tested-${{ inputs.version }}-${{ github.run_attempt }}-${{ matrix.architecture }}
+          path: |
+            artifacts/debian-sha256-${{ matrix.architecture }}
+            artifacts/debian-compatibility-${{ matrix.architecture }}.*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Warn if native Debian proof was not saved
+        if: failure()
+        run: echo "::warning::Optional native Debian verification or proof upload did not pass; Debian is not eligible."
+      - name: Save optional Debian test logs
+        if: ${{ !cancelled() && hashFiles('artifacts/installed-debian-tests.xml') != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: debian-test-results-${{ inputs.version }}-${{ github.run_attempt }}-${{ matrix.architecture }}
+          path: artifacts/installed-debian-tests.xml
           retention-days: 14

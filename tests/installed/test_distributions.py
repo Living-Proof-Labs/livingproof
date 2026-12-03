@@ -11,18 +11,26 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 ARCH = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
-VERSION = next((ROOT / "dist").glob("livingproof-*.whl")).name.split("-")[1]
 EVIDENCE = (f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/"
             f"{os.environ['GITHUB_RUN_ID']}" if "GITHUB_RUN_ID" in os.environ else "local execution")
 
 
+def clear_probe_records(records, selected):
+    records.mkdir(parents=True, exist_ok=True)
+    groups = {
+        False: ("root-image", "combined-image", "wheel-source"),
+        True: ("debian-12-slim", "debian-13-slim", "ubuntu-24.04"),
+    }
+    for debian, names in groups.items():
+        if debian in selected:
+            for name in names:
+                (records / f"{name}.json").unlink(missing_ok=True)
+
+
 @pytest.fixture(scope="session", autouse=True)
-def fresh_probe_records():
-    records = ROOT / "dist/compatibility"
-    records.mkdir(exist_ok=True)
-    for name in ("root-image", "combined-image", "debian-12-slim", "debian-13-slim",
-                 "ubuntu-24.04", "wheel-source"):
-        (records / f"{name}.json").unlink(missing_ok=True)
+def fresh_probe_records(request):
+    selected = {item.get_closest_marker("debian") is not None for item in request.session.items}
+    clear_probe_records(ROOT / "dist/compatibility", selected)
 
 
 def run(args, env=None):
@@ -66,7 +74,8 @@ def test_saved_container(variant, mode):
         run(["docker", "pull", image])
     else:
         run(["docker", "load", "-i", str(ROOT / f"dist/{filename}-{ARCH}.tar")])
-        image = f"ghcr.io/living-proof-labs/livingproof:{VERSION}{variant}-{ARCH}"
+        version = next((ROOT / "dist").glob("livingproof-*.whl")).name.split("-")[1]
+        image = f"ghcr.io/living-proof-labs/livingproof:{version}{variant}-{ARCH}"
     assert "capability" in run([*docker(), image, "--help"])
     run([*docker(), "--user", f"{os.getuid()}:{os.getgid()}",
          *root_probe_arguments(ROOT),

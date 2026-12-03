@@ -346,12 +346,14 @@ jobs:
           path: release-assets
           merge-multiple: true
       - name: Read optional Debian candidate
+        timeout-minutes: 2
         continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: debian-candidate-${{ needs.release.outputs.version }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/debian-release
       - name: Read optional native Debian proof
+        timeout-minutes: 2
         continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -416,28 +418,61 @@ jobs:
         with:
           name: public-consumer-tests-${{ matrix.architecture }}
           path: artifacts/installed-tests.xml
-      - name: Verify optional Debian public download and installed compatibility
+  consume-public-debian:
+    name: Optional public Debian consumption
+    needs: [release, publish]
+    if: needs.release.outputs.draft-created == 'true'
+    continue-on-error: true
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      RELEASE_TAG: ${{ needs.release.outputs.git-tag }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify optional Debian public download when its manifest includes it
         id: public-debian
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        env:
-          LIVINGPROOF_GITHUB_TOKEN: ${{ github.token }}
+        timeout-minutes: 3
         run: |
           set -euo pipefail
+          mkdir -p dist
           candidate="livingproof_${VERSION}_all.deb"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
+          curl --retry 3 -fsSL "$base/SHA256SUMS" -o dist/SHA256SUMS
           digest=$(awk -v name="$candidate" '$2 == name {print $1}' dist/SHA256SUMS)
           if [[ -z "$digest" ]]; then
             echo "::warning::This release did not include a verified Debian package."
             exit 0
           fi
           [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
-          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
           curl --retry 3 -fsSL "$base/$candidate" -o "dist/$candidate"
           printf '%s  %s\n' "$digest" "dist/$candidate" | sha256sum -c -
-          task test:debian
+          echo "available=true" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        if: steps.public-debian.outputs.available == 'true'
+        with:
+          version: '0.13.10'
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e
+        if: steps.public-debian.outputs.available == 'true'
+        with:
+          version: '3.54.0'
+      - name: Test optional public Debian compatibility
+        if: steps.public-debian.outputs.available == 'true'
+        timeout-minutes: 9
+        env:
+          LIVINGPROOF_GITHUB_TOKEN: ${{ github.token }}
+        run: task setup && task test:debian
       - name: Warn if public Debian compatibility did not pass
-        if: steps.public-debian.outcome == 'failure'
-        run: echo "::warning::The optional Debian public install check failed; required public Python and image evidence is unchanged."
+        if: failure()
+        run: echo "::warning::Optional Debian public download or install did not pass; required Python and image checks are independent."
   registry:
     needs: [release, assets]
     if: needs.release.outputs.draft-created == 'true'

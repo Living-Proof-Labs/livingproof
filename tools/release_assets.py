@@ -16,12 +16,18 @@ def verified_debian(inputs, name):
     candidate = inputs / name
     try:
         expected = f'{checksum(candidate)}  {name}\n'
-        if all((inputs / f'debian-sha256-{arch}').read_text() == expected
-               for arch in ('amd64', 'arm64')):
-            return candidate
+        records = []
+        for arch in ('amd64', 'arm64'):
+            if (inputs / f'debian-sha256-{arch}').read_text() != expected:
+                return []
+            for suffix in ('json', 'md'):
+                report = inputs / f'debian-compatibility-{arch}.{suffix}'
+                if not report.is_file() or not report.stat().st_size:
+                    return []
+                records.append(report)
     except (OSError, UnicodeError):
-        pass
-    return None
+        return []
+    return [candidate, *records]
 
 
 def assemble(directory, debian_input=None):
@@ -44,18 +50,17 @@ def assemble(directory, debian_input=None):
     if debian_input is not None:
         version = packages[0].name.split('-')[1]
         name = f'livingproof_{version}_all.deb'
-        candidate = verified_debian(Path(debian_input), name)
-        if candidate is not None:
-            # The release directory is downstream of the required Python artifact alone.
-            # Never select stray .deb files from that input or use a broad publication glob.
-            target = directory / name
+        proven = verified_debian(Path(debian_input), name)
+        if proven:
+            # Never select Debian files from the required input or a broad publication glob.
             try:
-                shutil.copyfile(candidate, target)
+                for source in proven:
+                    shutil.copyfile(source, directory / source.name)
             except OSError:
-                candidate = None
+                proven = []
             else:
-                assets.append(target)
-        if candidate is None:
+                assets.extend(directory / source.name for source in proven)
+        if not proven:
             print('::warning::Verified AMD64 and ARM64 Debian proof is incomplete; '
                   'publishing the required Python packages without Debian.', file=sys.stderr)
     assets.sort()
