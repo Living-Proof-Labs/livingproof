@@ -7,6 +7,8 @@ FROM ghcr.io/astral-sh/uv:0.12.23 AS uv-tools
 
 FROM ghcr.io/living-proof-labs/collaboration-guidelines/tooling:v9.18.4@sha256:9e750cac86f2f7b621c69078a38be6fea0cbfd7959b8b350e9bcb31ce7e468a7 AS task-tools
 
+FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS node-tools
+
 FROM python-base AS packaging
 COPY --from=uv-tools /uv /uvx /usr/local/bin/
 COPY --from=task-tools /usr/local/bin/task /usr/local/bin/task
@@ -38,6 +40,7 @@ CMD ["--help"]
 FROM runtime AS development
 COPY --from=uv-tools /uv /uvx /usr/local/bin/
 COPY --from=task-tools /usr/local/bin/task /usr/local/bin/task
+COPY --from=node-tools /usr/local/bin/node /usr/local/bin/node
 # Debian sources use HTTPS by default (empty APT_MIRROR = https://deb.debian.org);
 # the python base image already ships
 # ca-certificates. APT_MIRROR replaces the deb.debian.org origin for both the

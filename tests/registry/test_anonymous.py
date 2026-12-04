@@ -44,7 +44,7 @@ def test_anonymous_native_registry(suffix, mode):
         assert version.splitlines()[0] == f"livingproof, version {os.environ['VERSION']}"
     else:
         subprocess.run(["docker", "run", "--rm", "--network", "none", image,
-                        "bash", "-c", "task --version && uv --version && test ! -S /var/run/docker.sock"],
+                        "bash", "-c", "task --version && uv --version && node --version && test ! -S /var/run/docker.sock"],
                        check=True)
     arch = subprocess.check_output(["docker", "image", "inspect", image,
                                     "--format", "{{.Architecture}}"], text=True).strip()
@@ -85,5 +85,5 @@ def test_anonymous_native_registry(suffix, mode):
         "These are registry manifest digests, not local image IDs.\n\n" +
         "\n".join(f"### {name}\n\n```sh\ndocker pull --platform linux/{arch} {row['image']}\n"
                   f"docker run --rm --platform linux/{arch} {row['image']} "
-                  + ("task --version" if name == "development" else "--help") + "\n```\n"
+                  + ("task --version && node --version" if name == "development" else "--help") + "\n```\n"
                   for name, row in sorted(data.items())))

@@ -1,8 +1,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Development and installed-consumer verification
 
-The Docker development target supplies Python 3.12, uv 0.12.23, Task 3.54.0 and
-native Debian tooling. The devcontainer and CI reuse it; project dependencies
+The Docker development target supplies Python 3.12, uv 0.12.23, Task 3.54.0,
+Node 24 and native Debian tooling. The devcontainer and CI reuse it; project dependencies
 come from committed `uv.lock`. No paid Codespace, nested Docker or mounted Docker
 socket is needed to edit, test or run the CLI inside the development container.
 
