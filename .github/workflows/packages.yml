@@ -70,6 +70,13 @@ jobs:
           task images
           test -s "dist/image-${NATIVE_ARCH}.tar"
           echo "ready=true" >> "$GITHUB_OUTPUT"
+      # Reuse the last published development image's layers, so unchanged tool layers keep
+      # their digests across releases (#203). Finding none is normal and never fails the build.
+      # The cached tool layers rebuild once a month, from the current Ubuntu archive (#203).
+      - name: Set the monthly tool-layer refresh
+        run: echo "LIVINGPROOF_TOOLS_EPOCH=$(date -u +%Y-%m)" >> "$GITHUB_ENV"
+      - name: Find the last published development image to use as build cache
+        run: python tools/development_cache.py "${{ matrix.architecture }}" "${{ inputs.version }}"
       - run: task dev:layer
       - name: Prove node runs in the development image
         run: docker run --rm --network none --entrypoint /usr/local/bin/node "$LIVINGPROOF_DEVELOPMENT_IMAGE" --version

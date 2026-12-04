@@ -8,7 +8,10 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
+import time
+import urllib.request
 
 import pytest
 
@@ -184,5 +187,133 @@ def test_library_bump_rebuilds_only_the_library_layer(tmp_path):
             assert vertex not in cached, f'library step {index} was not rebuilt: {text}'
     try:
         assert _layers(tag)[:-1] == _layers(IMAGE)[:-1]
+    finally:
+        subprocess.run(['docker', 'image', 'rm', tag], check=False, capture_output=True)
+
+
+REGISTRY_IMAGE = 'registry:2.8.3@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373'
+MANIFESTS = ('application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, '
+             'application/vnd.docker.distribution.manifest.list.v2+json, '
+             'application/vnd.docker.distribution.manifest.v2+json')
+
+
+def _registry_layers(port, name, tag):
+    """The compressed layer digests a consumer pulling this tag would fetch, in order."""
+    def get(reference):
+        request = urllib.request.Request(
+            f'http://127.0.0.1:{port}/v2/{name}/manifests/{reference}', headers={'Accept': MANIFESTS})
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return json.load(response)
+    manifest = get(tag)
+    if 'manifests' in manifest:  # An index: take the image for this host.
+        manifest = get(manifest['manifests'][0]['digest'])
+    return [layer['digest'] for layer in manifest['layers']]
+
+
+def test_a_rebuild_without_a_builder_cache_reuses_the_published_images_tool_layers(tmp_path):
+    """#203: a new release builds on a fresh runner, with only the last release's image as cache.
+
+    The first image is pushed to a registry the way a release is, the builder cache is cleared
+    to stand for the fresh runner, and the second build takes the pushed image as `cache_from`.
+    Every tool layer must come out with the same digest a consumer pulls; only the library layer
+    (the changed input) may differ.
+    """
+    wheels = ROOT / 'dist/wheels'
+    root_wheel, = wheels.glob('livingproof-*.whl')
+    version = root_wheel.name.split('-')[1]
+    probe = wheels / 'cross-release-probe.txt'
+    name = 'livingproof'
+    container = f'livingproof-cache-registry-{os.getpid()}'
+    second = 'livingproof-development:cross-release-probe'
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    first_ref, second_ref = (f'127.0.0.1:{port}/{name}:{tag}' for tag in ('first', 'second'))
+    subprocess.run(['docker', 'run', '-d', '--rm', '--name', container, '-p', f'127.0.0.1:{port}:5000',
+                    REGISTRY_IMAGE], check=True, capture_output=True, timeout=600)
+    try:
+        for _ in range(60):
+            try:
+                urllib.request.urlopen(f'http://127.0.0.1:{port}/v2/', timeout=5)
+                break
+            except OSError:
+                time.sleep(1)
+        subprocess.run(['docker', 'tag', IMAGE, first_ref], check=True)
+        subprocess.run(['docker', 'push', first_ref], check=True, capture_output=True, timeout=1800)
+        first_layers = _registry_layers(port, name, 'first')
+        subprocess.run(['docker', 'builder', 'prune', '--all', '--force'], check=True,
+                       capture_output=True, timeout=600)
+        probe.write_text('changes the Living Proof library input only\n')
+        try:
+            result = subprocess.run(
+                ['sh', 'docker/with-build-cache.sh', 'docker', 'compose', '--progress', 'plain',
+                 'build', 'development'],
+                cwd=ROOT, capture_output=True, text=True, timeout=1800,
+                env={**os.environ, 'LIVINGPROOF_DEVELOPMENT_IMAGE': second, 'VERSION': version,
+                     'LIVINGPROOF_DEVELOPMENT_CACHE_FROM': first_ref},
+            )
+        finally:
+            probe.unlink()
+        log = result.stdout + result.stderr
+        artifacts = ROOT / 'artifacts'
+        artifacts.mkdir(exist_ok=True)
+        (artifacts / 'development-cross-release-build.log').write_text(log)
+        print(log)
+        assert result.returncode == 0
+        steps, cached = {}, set()
+        for line in log.splitlines():
+            if match := re.match(r'#(\d+) \[development\s+(\d+)/\d+\] (.*)$', line):
+                steps[int(match[2])] = (match[1], match[3])
+            elif match := re.match(r'#(\d+) CACHED$', line):
+                cached.add(match[1])
+        library = [index for index, (_, text) in steps.items() if 'dist/wheels' in text]
+        assert len(library) == 1, steps
+        for index, (vertex, text) in sorted(steps.items()):
+            if index < library[0] and not text.startswith('FROM '):
+                assert vertex in cached, f'tool step {index} was rebuilt from scratch: {text}'
+        subprocess.run(['docker', 'tag', second, second_ref], check=True)
+        subprocess.run(['docker', 'push', second_ref], check=True, capture_output=True, timeout=1800)
+        second_layers = _registry_layers(port, name, 'second')
+        assert len(second_layers) == len(first_layers)
+        assert second_layers[:-1] == first_layers[:-1]
+        assert _layers(second)[:-1] == _layers(IMAGE)[:-1]
+    finally:
+        subprocess.run(['docker', 'rm', '-f', container], check=False, capture_output=True)
+        subprocess.run(['docker', 'image', 'rm', second, second_ref, first_ref], check=False,
+                       capture_output=True)
+
+
+def test_a_new_tools_epoch_rebuilds_every_apt_step(tmp_path):
+    """#203: reused tool layers refresh once a month. A new TOOLS_EPOCH must miss the cache for
+    every apt step, while everything else about the build stays the same."""
+    wheels = ROOT / 'dist/wheels'
+    root_wheel, = wheels.glob('livingproof-*.whl')
+    version = root_wheel.name.split('-')[1]
+    tag = 'livingproof-development:tools-epoch-probe'
+    epoch = os.environ.get('LIVINGPROOF_TOOLS_EPOCH', '') + '-refresh-probe'
+    result = subprocess.run(
+        ['docker', 'compose', '--progress', 'plain', 'build', 'development'],
+        cwd=ROOT, capture_output=True, text=True, timeout=1800,
+        env={**os.environ, 'LIVINGPROOF_DEVELOPMENT_IMAGE': tag, 'VERSION': version,
+             'LIVINGPROOF_TOOLS_EPOCH': epoch},
+    )
+    log = result.stdout + result.stderr
+    artifacts = ROOT / 'artifacts'
+    artifacts.mkdir(exist_ok=True)
+    (artifacts / 'development-tools-epoch-build.log').write_text(log)
+    print(log)
+    try:
+        assert result.returncode == 0
+        steps, cached = {}, set()
+        for line in log.splitlines():
+            if match := re.match(r'#(\d+) \[development\s+(\d+)/\d+\] (.*)$', line):
+                steps[int(match[2])] = (match[1], match[3])
+            elif match := re.match(r'#(\d+) CACHED$', line):
+                cached.add(match[1])
+        apt = {index: step for index, step in steps.items()
+               if 'install-build-tools.sh' in step[1] or 'disable-ros-apt.sh' in step[1]}
+        assert len(apt) >= 4, steps
+        for index, (vertex, text) in sorted(apt.items()):
+            assert vertex not in cached, f'apt step {index} reused a layer from another epoch: {text}'
     finally:
         subprocess.run(['docker', 'image', 'rm', tag], check=False, capture_output=True)

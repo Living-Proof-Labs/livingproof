@@ -7,6 +7,10 @@ services:
       args:
         VERSION: ${VERSION:-}
         APT_MIRROR: ${APT_MIRROR:-}
+        # Rebuilds the cached tool layers once a month (#203); empty outside the workflow.
+        TOOLS_EPOCH: ${LIVINGPROOF_TOOLS_EPOCH:-}
+        # Keeps the cache metadata in the image, so the next release can reuse its layers (#203).
+        BUILDKIT_INLINE_CACHE: "1"
     working_dir: /workspace/livingproof
     environment:
       - HTTP_PROXY

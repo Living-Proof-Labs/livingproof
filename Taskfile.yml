@@ -57,7 +57,7 @@ tasks:
         set -- dist/wheels/livingproof-*.whl
         test "$#" -eq 1 && test -f "$1"
         version=${1##*/livingproof-}
-        VERSION="${version%%-*}" sh docker/with-build-ca.sh docker compose build development
+        VERSION="${version%%-*}" sh docker/with-build-ca.sh sh docker/with-build-cache.sh docker compose build development
   dev:verify:
     platforms: [linux]
     desc: Run setup and verification in the development image without nested Docker
