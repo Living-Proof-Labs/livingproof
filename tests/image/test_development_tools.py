@@ -59,6 +59,29 @@ def test_ros2_jazzy_creates_a_node():
     assert output.splitlines() == ['jazzy', '/opt/ros/jazzy', 'probe']
 
 
+def _update_hosts(prefix=''):
+    """The hosts a plain `apt-get update` would fetch from, listed by apt itself (offline)."""
+    output = run(
+        f'{prefix}apt-get -o Dir::Etc::sourceparts="${{sources:-/etc/apt/sources.list.d}}" '
+        '-o Dir::State::lists="$(mktemp -d)" -o Debug::NoLocking=1 update --print-uris')
+    return {line.split("'")[1].split('/')[2] for line in output.splitlines() if "'" in line}
+
+
+def test_a_plain_apt_update_does_not_fetch_from_packages_ros_org():
+    """#199: consumers run `apt-get update` with errors on; ROS's mirror must not be in it."""
+    hosts = _update_hosts()
+    assert 'archive.ubuntu.com' in hosts, hosts
+    assert 'packages.ros.org' not in hosts, hosts
+
+
+def test_the_ros_source_stays_configured_and_can_be_switched_back_on():
+    """Deleting the `Enabled: no` line is the documented opt-in for ros-jazzy-* packages."""
+    hosts = _update_hosts(
+        'sources="$(mktemp -d)" && cp -L /etc/apt/sources.list.d/*.sources "$sources" && '
+        "sed -i '/^Enabled: no$/d' \"$sources\"/*.sources && ")
+    assert 'packages.ros.org' in hosts, hosts
+
+
 def test_egl_renders_a_mujoco_scene_offscreen_without_a_gpu():
     """The sim job: MuJoCo from the Living Proof virtualenv renders through EGL."""
     script = (

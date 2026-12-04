@@ -89,18 +89,3 @@ def test_hung_update_is_cut_off(tmp_path):
     assert len(calls) == 3
     assert elapsed < 30
 
-
-def test_only_sources_reads_one_file_and_leaves_the_others_configured(tmp_path):
-    """The ROS 2 development stage installs Ubuntu packages without packages.ros.org."""
-    result, calls, _, _ = _run(tmp_path, ['ok', 'ok'], APT_ONLY_SOURCES='ubuntu.sources')
-    assert result.returncode == 0, result.stderr
-    sources = tmp_path / 'sources.list.d'
-    for call in calls:
-        assert f'-o Dir::Etc::sourcelist={sources}/ubuntu.sources' in call
-        part = call.split('-o Dir::Etc::sourceparts=', 1)[1].split()[0]
-        assert part != str(sources)
-    assert 'packages.ros.org' not in result.stdout
-    assert (sources / 'ros2.sources').exists()
-    # Without the setting every configured source is read.
-    plain, _, _, _ = _run(tmp_path / 'plain', ['ok', 'ok'])
-    assert 'packages.ros.org' in plain.stdout

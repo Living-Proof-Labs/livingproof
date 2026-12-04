@@ -51,17 +51,18 @@ FROM ros:jazzy-ros-base-noble@sha256:c7f97b40c5f31c00622bad14535a1fda6cc4d650f3c
 LABEL org.opencontainers.image.source="https://github.com/Living-Proof-Labs/livingproof"
 COPY --from=uv-tools /uv /uvx /usr/local/bin/
 COPY --from=task-tools /usr/local/bin/task /usr/local/bin/task
-# docker/install-build-tools.sh bounds and retries every apt call and stops on a failed
-# index download; it never switches mirrors. These steps install only Ubuntu packages, so
-# apt reads only the image's ubuntu.sources: the build does not depend on packages.ros.org,
-# which stays configured for users. Behind a
+# The base image's packages.ros.org source is disabled first (#199): these steps and the
+# consumers' own `apt-get update` need only Ubuntu packages, so neither depends on
+# packages.ros.org. docker/install-build-tools.sh bounds and retries every apt call and
+# stops on a failed index download; it never switches mirrors. Behind a
 # TLS-intercepting proxy, the optional BuildKit secret `ca` is appended to the system
 # bundle for apt only, in a temporary file that is removed before the layer is written.
 # Without the secret apt runs unchanged.
 ARG APT_MIRROR=
+RUN --mount=type=bind,source=docker/disable-ros-apt.sh,target=/tmp/disable-ros-apt.sh sh /tmp/disable-ros-apt.sh
 # Base tools and EGL. OSMesa stays the default MuJoCo renderer, as in the runtime image;
 # MUJOCO_GL=egl selects EGL (Mesa's software device when there is no GPU).
-RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh APT_ONLY_SOURCES=ubuntu.sources sh /tmp/install-build-tools.sh bash ca-certificates curl git dpkg-dev python3-venv libegl1 libegl-mesa0 libgl1 libgl1-mesa-dri libopengl0 libgbm1 libosmesa6
+RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh bash ca-certificates curl git dpkg-dev python3-venv libegl1 libegl-mesa0 libgl1 libgl1-mesa-dri libopengl0 libgbm1 libosmesa6
 ENV MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa
 # The mcap CLI, pinned by version and by the sha256 the release publishes per architecture.
 ARG MCAP_CLI_VERSION=0.4.0
@@ -76,14 +77,14 @@ RUN --mount=type=secret,id=ca,required=false set -eu; \
     echo "${sha}  /tmp/mcap" | sha256sum -c -; \
     install /tmp/mcap /usr/local/bin/mcap; rm -f /tmp/mcap
 # Chromium runtime libraries (the browser itself is not installed).
-RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh APT_ONLY_SOURCES=ubuntu.sources sh /tmp/install-build-tools.sh libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libdrm2 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2
+RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libdrm2 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2
 # Node and the npm it ships with, from the same pinned upstream image (#191).
 COPY --from=node-tools /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-tools /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 # jq (#192).
-RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh APT_ONLY_SOURCES=ubuntu.sources sh /tmp/install-build-tools.sh jq
+RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh jq
 # Runtime certificate for uv, git and Python builds. Exported only when the
 # mounted PEM contains a certificate. The mount is outside the system
 # certificate directory. This is separate from the BuildKit secret `ca`, which
