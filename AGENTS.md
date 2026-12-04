@@ -15,3 +15,10 @@ Documentation adoption uses v6.0.0 resolved to
 52a2f274576dab20e96ee1152b6c8d187cfbf377. Current rendered manuals,
 documentation home and source-directory links are reading-navigation exceptions
 only; executable dependencies and release workflows retain their existing pins.
+
+Release exception to the pinned shared maintenance-release default (#204): a merge that
+changes only the development-container image pin in `.devcontainer/devcontainer.json` runs
+normal verification but does not cut a release (`tools/release_boundary.py`). Each release
+publishes a new development image and Renovate then bumps that pin, so releasing for it looped
+and kept main moving, which made the Pages deploy skip as stale. Any other change, including
+other edits to that file, still releases.
