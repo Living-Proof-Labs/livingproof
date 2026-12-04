@@ -55,7 +55,8 @@ def docker():
     if os.environ.get("PACKAGE_CA_BUNDLE"):
         args += ["-v", f"{os.environ['PACKAGE_CA_BUNDLE']}:/run/ca:ro",
                  "-e", "SSL_CERT_FILE=/run/ca", "-e", "PIP_CERT=/run/ca"]
-    return args + ["-v", f"{ROOT}/tools/consumer_probe.py:/probe.py:ro",
+    return args + ["-v", f"{ROOT}/tools/apt-install.sh:/apt-install.sh:ro",
+                   "-v", f"{ROOT}/tools/consumer_probe.py:/probe.py:ro",
                    "-v", f"{records}:/results", "-v", f"{ROOT}/dist:/packages:ro",
                    "-v", f"{ROOT}/artifacts/test-plugin:/test-plugin:ro",
                    "-v", f"{ROOT}/tools/test_plugin_lifecycle.py:/lifecycle.py:ro",
@@ -87,7 +88,7 @@ def test_saved_container(variant, mode):
 @pytest.mark.parametrize("distribution", ["debian:12-slim", "debian:13-slim", "ubuntu:24.04"])
 def test_debian_plugins(distribution):
     # Only package assets, fixture data and this probe are mounted, never app source.
-    command = ("set -eu; apt-get update -qq; apt-get install -y /packages/livingproof_*_all.deb /packages/python3-livingproof-common_*_all.deb; "
+    command = ("set -eu; sh /apt-install.sh /packages/livingproof_*_all.deb /packages/python3-livingproof-common_*_all.deb; "
                "cd /tmp; /usr/bin/python3 /probe.py debian /results/"
                + distribution.replace(":", "-") + ".json")
     run([*docker(), distribution, "sh", "-c", command])
@@ -116,8 +117,7 @@ def test_portable_debian_metadata():
 @pytest.mark.parametrize("distribution", ["debian:12-slim", "debian:13-slim", "ubuntu:24.04"])
 def test_bash_completion_lifecycle(distribution):
     command = (
-        "set -eu; apt-get update -qq; "
-        "apt-get install -y bash-completion /packages/livingproof_*_all.deb /packages/python3-livingproof-common_*_all.deb; "
+        "set -eu; sh /apt-install.sh bash-completion /packages/livingproof_*_all.deb /packages/python3-livingproof-common_*_all.deb; "
         "dpkg-query -S /usr/share/bash-completion/completions/livingproof; "
         "python3 /completion_probe.py absent; "
         "apt-get install -y $(python3 /plugin_fixture.py deb /test-plugin); "
@@ -137,7 +137,7 @@ def test_bash_completion_lifecycle(distribution):
 @pytest.mark.debian
 @pytest.mark.parametrize("distribution", ["debian:13-slim", "ubuntu:noble"])
 def test_default_bash_startup_and_cli_recovery(distribution):
-    command = ("apt-get update -qq && apt-get install -y --no-install-recommends python3 "
+    command = ("sh /apt-install.sh --no-install-recommends python3 "
                "&& python3 /tools/completion_startup_probe.py")
     run([*docker(), "-v", f"{ROOT}/tools:/tools:ro", distribution, "sh", "-c", command])
 
@@ -148,15 +148,33 @@ def test_default_bash_startup_and_cli_recovery(distribution):
 @pytest.mark.parametrize("mode", ["deb", "wheel"])
 def test_explicit_plugin_management(distribution, mode):
     if mode == "deb":
-        setup = ("apt-get install -y ca-certificates /packages/livingproof_*_all.deb "
+        setup = ("sh /apt-install.sh ca-certificates /packages/livingproof_*_all.deb "
                  "/packages/python3-livingproof-common_*_all.deb; "
                  "python3 /management_probe.py deb")
     else:
-        setup = ("apt-get install -y ca-certificates python3-venv; "
+        setup = ("sh /apt-install.sh ca-certificates python3-venv; "
                  "python3 -m venv /opt/test; "
                  "/opt/test/bin/pip install /packages/livingproof-*.whl "
                  "/packages/livingproof_common-*.whl; "
                  "PATH=/opt/test/bin:$PATH /opt/test/bin/python /management_probe.py wheel")
     run([*docker(), "-e", "DEBIAN_FRONTEND=noninteractive",
          "-v", f"{ROOT}/tools/plugin_management_probe.py:/management_probe.py:ro",
-         distribution, "sh", "-c", "set -eu; apt-get update -qq; " + setup])
+         distribution, "sh", "-c", "set -eu; " + setup])
+
+
+@pytest.mark.debian
+@pytest.mark.skipif(ARCH != "amd64", reason="Ubuntu archive fallback is amd64 only")
+def test_apt_install_with_ubuntu_archive_blocked():
+    # Fresh ubuntu:24.04 with archive.ubuntu.com unreachable must still install,
+    # then restore the image's own sources (issue #77).
+    command = (
+        "set -eu; sh /apt-install.sh --no-install-recommends python3 2>/tmp/apt-install.err; "
+        "python3 -c 'import sys; print(sys.version)'; "
+        "grep -F 'using mirror http' /tmp/apt-install.err; "
+        "grep -F 'URIs: http://archive.ubuntu.com/ubuntu/' /etc/apt/sources.list.d/ubuntu.sources; "
+        "! grep -F azure /etc/apt/sources.list.d/ubuntu.sources"
+    )
+    run([*docker(),
+         "--add-host", "archive.ubuntu.com:127.0.0.1",
+         "--add-host", "security.ubuntu.com:127.0.0.1",
+         "ubuntu:24.04", "sh", "-c", command])
