@@ -256,11 +256,12 @@ def test_command_fragments_and_assets_in_browser(browser, server):
     for anchor, heading, usage in [
             ('install', 'install', 'livingproof completion install'),
             ('install_1', 'install', 'livingproof plugins install'),
+            ('livingproof-install', 'install', 'livingproof install'),
             ('status', 'status', 'livingproof completion status'),
             ('status_1', 'status', 'livingproof plugins status')]:
         page.goto(f'{server}/commands.html#{anchor}')
         expect(page.locator(f'#{anchor}')).to_contain_text(heading)
-        expect(article(page)).to_contain_text(usage)
+        expect(page.locator(f'#{anchor}').locator('xpath=following-sibling::div[1]')).to_contain_text(usage)
         assert page.locator(f'#{anchor}').evaluate('e => Math.abs(e.getBoundingClientRect().top) < innerHeight')
     assert not failures, failures
     page.close()
@@ -413,3 +414,14 @@ def test_contribution_baseline_matches_working_agreement(output):
     html = (output / 'html/index.html').read_text()
     assert f'<a href="{target}">collaboration-guidelines v6.0.0</a>' in html
     assert 'collaboration-guidelines/blob/v6.0.0/AGENTS.md' in (ROOT / 'AGENTS.md').read_text()
+
+
+def test_install_search_targets(output):
+    index = json.loads((output / 'html/search.json').read_text())
+    for anchor, usage in [('install', 'livingproof completion install'),
+                          ('install_1', 'livingproof plugins install'),
+                          ('livingproof-install', 'livingproof install')]:
+        matches = [item for item in index['items']
+                   if item['location'] == f'commands.html#{anchor}']
+        assert len(matches) == 1
+        assert usage in matches[0]['text']

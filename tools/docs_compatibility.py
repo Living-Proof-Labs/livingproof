@@ -28,9 +28,45 @@ COMMAND_ALIASES = {
 }
 
 
+# Keep the previously published short fragments, independently of the order in
+# which mkdocs-click allocates duplicate heading suffixes.
+INSTALL_HEADINGS = {
+    ('livingproof', 'completion', 'install'): 'install',
+    ('livingproof', 'plugins', 'install'): 'install_1',
+    ('livingproof', 'install'): 'livingproof-install',
+}
+
+
+def install_fragments(html):
+    stack = []
+    replacements = {}
+    found = set()
+    for match in re.finditer(r'<h([2-6]) id="([^"]+)">([^<]+)', html):
+        level, anchor, title = int(match[1]), match[2], match[3]
+        while stack and stack[-1][0] >= level:
+            stack.pop()
+        stack.append((level, title))
+        command = tuple(title for _, title in stack)
+        if command in INSTALL_HEADINGS:
+            if command in found:
+                raise ValueError(f'Duplicate command heading: {command}')
+            found.add(command)
+            replacements[anchor] = INSTALL_HEADINGS[command]
+    if found != INSTALL_HEADINGS.keys():
+        raise ValueError('Missing generated install command headings')
+    # One simultaneous substitution avoids swapping/colliding duplicate IDs.
+    html = re.sub(r'(id="|href="#)([^"]+)(")',
+                  lambda m: m[1] + replacements.get(m[2], m[2]) + m[3], html)
+    return html, replacements
+
+
 def preserve_urls(site):
     page = site / 'commands.html'
-    html = page.read_text()
+    html, replacements = install_fragments(page.read_text())
+    search = site / 'search.json'
+    search.write_text(re.sub(r'(commands\.html#)([^"\s]+)',
+                            lambda m: m[1] + replacements.get(m[2], m[2]),
+                            search.read_text()))
     for old, new in COMMAND_ALIASES.items():
         pattern = rf'(<h[2-6] id="{re.escape(new)}">)'
         html, count = re.subn(pattern, f'<span id="{old}"></span>\\1', html)

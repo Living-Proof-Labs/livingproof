@@ -32,7 +32,7 @@ Download versioned assets and `SHA256SUMS` from this repository's
 [Releases](https://github.com/Living-Proof-Labs/livingproof/releases).
 Choose one installation route; plugins must use the same Python environment as
 the root command. Ordinary commands never download or install plugins automatically. Explicit
-`plugins versions` and `plugins install` commands use the network as documented below.
+`install`, `plugins versions` and `plugins install` commands use the network as documented below.
 
 | Route | Root command | Reporter plugin |
 | --- | --- | --- |
@@ -349,3 +349,39 @@ reference, actual scenario outcomes and independent-review commands. Run `task d
 after building and exercising the candidate images to browse
 `artifacts/docs/html/index.html`, or download the linked documentation artifact from
 [the CI run](https://github.com/Living-Proof-Labs/livingproof/actions/workflows/verify.yml).
+
+## Install a Python library from PyPI
+
+In the dedicated virtualenv running Living Proof (with pip installed), run:
+
+```sh
+livingproof install more-itertools --version 10.8.0
+```
+
+This accepts any normalized Python distribution name and an exact PEP 440
+version. Libraries need no registration; installed capability entry points are
+still discovered automatically. URLs, paths, extras and version ranges are not
+accepted. The command resolves wheels from canonical PyPI, preserves unrelated
+installed versions, and checks the active base requirements of all retained
+packages (including Living Proof) before changing the environment. If a request
+conflicts, use a separate compatible virtualenv; this command does not upgrade
+unrelated packages to make it fit.
+
+The target is always resolved from PyPI, even when its installed version matches.
+The real target wheel replaces unknown local same-version bytes; its active
+requirements govern the plan. An unpublished local version cannot count as a
+successful PyPI installation. Unrelated retained packages are not reinstalled.
+The selected wheels are downloaded and SHA-256 checked before installation.
+Installation uses only that local hash-locked plan, without a second resolution.
+No matching wheel, malformed metadata, an active direct-URL requirement, or an
+incompatible plan is an error before installation. System Python and virtualenvs
+including system packages are unsupported. Previously selected optional extras
+are not recorded by Python package metadata; environments relying on such extra
+constraints need their own lock-based installer instead. Use an idle virtualenv:
+the command detects metadata changes during planning but cannot lock out another
+package manager. Ordinary disk or process failures during pip's final install
+are not transactional and have no automatic rollback.
+
+The existing `livingproof plugins install` command retains its GitHub-release
+and Debian behavior, including its version selection. It is not the new generic
+PyPI command. Debian installation is unchanged.
