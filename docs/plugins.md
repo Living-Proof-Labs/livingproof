@@ -27,3 +27,22 @@ explicitly. Discovery performs no network access, installation or arbitrary file
 loading. Dependencies and upgrades remain the user's package-manager decision.
 This first contract provides capability commands only; broader command namespaces
 and provider orchestration should follow demonstrated needs.
+
+## Installing registered plugins
+
+`livingproof plugins install NAME --version VERSION` uses one shared release
+resolver, checksum verifier and package installer. A plugin registration in
+`REGISTRY` supplies its Python distribution name (the key), GitHub
+release repository, Debian package name and capability command (or `None` for a dependency). No installer
+branch is needed for a new plugin. Releases must supply the compatible wheel or
+Debian package and SHA256SUMS required by the existing installer.
+
+In a Python virtual environment, an explicit version already installed with a uniquely owned, usable capability
+command is preserved without fetching or reinstalling. This trusts local installed
+metadata, active dependency requirements and command loading; it does not attest the installed bytes' source or
+hash. Omitting the version still resolves the latest published release. Matching
+installed Common is retained after the existing root compatibility check.
+
+Local unpublished build candidates are not supported. Verifier adoption still
+requires a published, correctly versioned wheel and compatible runtime dependency
+artifacts; the current image-only release is not an installable wheel registration.

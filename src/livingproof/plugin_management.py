@@ -28,11 +28,19 @@ from packaging.version import Version, InvalidVersion
 
 REPORTER = 'livingproof-capability-report'
 COMMON = 'livingproof-common'
-REGISTRY = {REPORTER: ('Living-Proof-Labs/livingproof-capability-report', REPORTER),
-            COMMON: ('Living-Proof-Labs/livingproof-common', 'python3-livingproof-common')}
-# Recognized CLI plugins and their expected entry-point name; excludes non-plugin
-# downloadable dependencies such as livingproof-common.
-RECOGNIZED_PLUGINS = {REPORTER: 'report'}
+# One declarative registration per installable plugin: release repository,
+# Debian package name, and capability command. Python identity is the key.
+REGISTRY = {
+    REPORTER: ('Living-Proof-Labs/livingproof-capability-report', REPORTER, 'report'),
+    COMMON: ('Living-Proof-Labs/livingproof-common', 'python3-livingproof-common', None),
+}
+
+
+def recognized_plugins():
+    """Derive installable commands from the single registry, excluding dependencies."""
+    return {name: entry[2] for name, entry in REGISTRY.items() if entry[2]}
+
+
 # Gateway responses and dropped connections only. Four attempts; delays double
 # from the base, each delay is capped, and the waits stay under the total cap.
 TRANSIENT_STATUS = frozenset({502, 503, 504})
@@ -114,11 +122,17 @@ def api(name, suffix):
         fail('GitHub returned invalid release metadata. Retry later.')
 
 
+def release_version(version):
+    """Existing release-input validation, shared by resolution and local preflight."""
+    version = version.removeprefix('v')
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:[a-zA-Z0-9.+-]*)', version):
+        fail('Version must be a release version such as 3.0.1, not a URL or repository name.')
+    return version
+
+
 def release(name, version):
     if version:
-        version = version.removeprefix('v')
-        if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:[a-zA-Z0-9.+-]*)', version):
-            fail('Version must be a release version such as 3.0.1, not a URL or repository name.')
+        version = release_version(version)
         result = api(name, '/tags/' + quote('v' + version, safe=''))
     else:
         result = api(name, '/latest')
@@ -274,7 +288,7 @@ def _distribution_version(dist):
 
 
 def inspect_plugin(name):
-    entry_name = RECOGNIZED_PLUGINS.get(name)
+    entry_name = recognized_plugins().get(name)
     if not entry_name:
         return PluginStatus(
             name=name,
@@ -323,6 +337,13 @@ def inspect_plugin(name):
             detail=f'{name} ({version_text}) exists but its {entry_name} entry point is missing or ambiguous.',
         )
     try:
+        for raw in getattr(dist, 'requires', None) or []:
+            requirement = Requirement(raw)
+            if requirement.marker and not requirement.marker.evaluate({'extra': ''}):
+                continue
+            dependency_version = metadata.version(requirement.name)
+            if Version(dependency_version) not in requirement.specifier:
+                raise ValueError(f'Unsatisfied dependency {requirement}; installed {dependency_version}')
         if not isinstance(entries[0].load(), click.Command):
             raise TypeError('entry point is not a Click command')
     except Exception as exc:
@@ -347,10 +368,10 @@ def format_status_row(status):
 
 
 def status_overview():
-    if not RECOGNIZED_PLUGINS:
+    if not recognized_plugins():
         click.echo('No recognized plugins are configured.')
         return
-    statuses = [inspect_plugin(name) for name in sorted(RECOGNIZED_PLUGINS)]
+    statuses = [inspect_plugin(name) for name in sorted(recognized_plugins())]
     for item in statuses:
         click.echo(format_status_row(item))
     problems = [item for item in statuses if item.state in ('unusable', 'error')]
@@ -369,6 +390,13 @@ def installed(name):
 
 def install(name, version, dry_run=False):
     mode = context()
+    # Local installed metadata is trusted as environment state, not source/hash proof.
+    if version and mode == 'wheel':
+        requested = release_version(version)
+        status = inspect_plugin(name)
+        if status.state == 'installed' and status.version == requested:
+            click.echo(f'{name} {requested} already installed and usable; no fetch or installation.')
+            return
     with tempfile.TemporaryDirectory(prefix='livingproof-plugin-') as temporary:
         directory = Path(temporary)
         rel = release(name, version)
@@ -382,11 +410,16 @@ def install(name, version, dry_run=False):
                 if req.name == COMMON and Version(pin) not in req.specifier:
                     fail(f'Plugin needs common {pin}, incompatible with root requirement {req}. '
                          'Choose a compatible plugin or upgrade livingproof first.')
-            common_release = release(COMMON, pin)
-            common = verified_asset(COMMON, common_release,
-                                    select(COMMON, common_release, mode), directory)
-            inspect(common, COMMON, common_release, mode)
-            paths.append(common)
+            try:
+                common_matches = mode == 'wheel' and metadata.version(COMMON) == pin
+            except metadata.PackageNotFoundError:
+                common_matches = False
+            if not common_matches:
+                common_release = release(COMMON, pin)
+                common = verified_asset(COMMON, common_release,
+                                        select(COMMON, common_release, mode), directory)
+                inspect(common, COMMON, common_release, mode)
+                paths.append(common)
         paths.append(plugin)
         if mode == 'deb':
             command = ['apt-get', 'install', '--yes', '--allow-downgrades',
@@ -425,7 +458,7 @@ def install(name, version, dry_run=False):
                       f'print(installed({name!r}))'])
         if result != selected:
             fail(f'Installed version {result} differs from requested {selected}. Check environment paths.')
-        click.echo(f'Installed {name} {result}. Try: livingproof capability report --help')
+        click.echo(f'Installed {name} {result}. Try: livingproof capability {recognized_plugins()[name]} --help')
 
 
 @click.group()
@@ -438,7 +471,7 @@ def plugins():
 
 
 @plugins.command('install')
-@click.argument('name', type=click.Choice(tuple(RECOGNIZED_PLUGINS)))
+@click.argument('name')
 @click.option('--version', help='Exact published version (optional v prefix); default: latest stable.')
 @click.option('--dry-run', is_flag=True, help='Download and verify the full plan without installing.')
 def install_command(name, version, dry_run):
@@ -448,14 +481,16 @@ def install_command(name, version, dry_run):
     Requires network access. HTTP 502, 503 and 504 and connection resets are
     retried with bounded backoff; other request errors fail immediately.
     An explicit version may upgrade or downgrade a plugin.
-    Repeating an installed version lets the package manager reconcile dependencies.
+    An explicit matching usable installed version is preserved without fetching.
     No automatic sudo, passwords, system pip override, or interactive prompt.
     """
+    if name not in recognized_plugins():
+        raise click.BadParameter('Unknown registered plugin: ' + name, param_hint='name')
     install(name, version, dry_run)
 
 
 @plugins.command()
-@click.argument('name', required=False, type=click.Choice(tuple(RECOGNIZED_PLUGINS)))
+@click.argument('name', required=False, type=click.Choice(tuple(recognized_plugins())))
 def status(name):
     """Show local status for all recognized plugins, or one named plugin.
 
@@ -475,7 +510,7 @@ def status(name):
 
 
 @plugins.command()
-@click.argument('name', type=click.Choice(tuple(RECOGNIZED_PLUGINS)))
+@click.argument('name', type=click.Choice(tuple(recognized_plugins())))
 @click.option('--limit', default=20, show_default=True, type=click.IntRange(min=1),
               help='Maximum releases; automatically traverse API pages.')
 def versions(name, limit):

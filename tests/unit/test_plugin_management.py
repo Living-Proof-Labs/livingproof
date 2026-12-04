@@ -362,6 +362,9 @@ def test_common_conflict_fails_before_install(monkeypatch, tmp_path):
 
 
 def test_common_unavailable_fails_before_install(monkeypatch, tmp_path):
+    def absent(name):
+        raise pm.metadata.PackageNotFoundError(name)
+    monkeypatch.setattr(pm.metadata, 'version', absent)
     monkeypatch.setattr(pm, 'context', lambda: 'wheel')
     def release(name, version):
         if name == pm.COMMON:
@@ -467,7 +470,7 @@ def test_status_help_documents_overview_and_named_use(monkeypatch):
 
 def test_common_dependency_is_excluded_from_recognized_plugins(monkeypatch):
     assert pm.COMMON in pm.REGISTRY
-    assert pm.COMMON not in pm.RECOGNIZED_PLUGINS
+    assert pm.COMMON not in pm.recognized_plugins()
     monkeypatch.setattr(pm, 'request', lambda url: pytest.fail('unexpected network'))
     for action in ('status', 'install', 'versions'):
         assert CliRunner().invoke(main, ['plugins', action, pm.COMMON]).exit_code == 2
@@ -513,7 +516,7 @@ def test_status_overview_mixed_plugins_in_sorted_order(monkeypatch):
     def cmd():
         pass
 
-    monkeypatch.setattr(pm, 'RECOGNIZED_PLUGINS', {
+    monkeypatch.setattr(pm, 'recognized_plugins', lambda: {
         'zebra-plugin': 'zebra',
         'alpha-plugin': 'alpha',
     })
@@ -560,7 +563,7 @@ def test_status_explicit_when_version_metadata_unavailable(monkeypatch, raw_vers
 
 
 def test_status_overview_unusable_plugin_reports_all_rows_and_exits_one(monkeypatch):
-    monkeypatch.setattr(pm, 'RECOGNIZED_PLUGINS', {
+    monkeypatch.setattr(pm, 'recognized_plugins', lambda: {
         'alpha-plugin': 'alpha',
         pm.REPORTER: 'report',
     })
@@ -620,7 +623,7 @@ def test_status_entry_points_inspection_error(monkeypatch):
 
 
 def test_status_overview_empty_registry(monkeypatch):
-    monkeypatch.setattr(pm, 'RECOGNIZED_PLUGINS', {})
+    monkeypatch.setattr(pm, 'recognized_plugins', lambda: {})
     result = CliRunner().invoke(main, ['plugins', 'status'])
     assert result.exit_code == 0
     assert result.output == 'No recognized plugins are configured.\n'
@@ -648,7 +651,7 @@ def test_status_owner_inspection_error_preserves_other_rows(monkeypatch, broken_
               SimpleNamespace(name='report', dist=owner))
     good_dist = SimpleNamespace(name='zebra-plugin', version='2.1.0')
     good = SimpleNamespace(name='zebra', dist=good_dist, load=lambda: click.Command('zebra'))
-    monkeypatch.setattr(pm, 'RECOGNIZED_PLUGINS', {
+    monkeypatch.setattr(pm, 'recognized_plugins', lambda: {
         'zebra-plugin': 'zebra', pm.REPORTER: 'report', 'alpha-plugin': 'alpha',
     })
 
