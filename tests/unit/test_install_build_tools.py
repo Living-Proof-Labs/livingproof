@@ -25,6 +25,7 @@ exit 0
 
 
 def _run(tmp_path, plan, **settings):
+    tmp_path.mkdir(parents=True, exist_ok=True)
     bin_dir = tmp_path / 'bin'
     bin_dir.mkdir()
     stub = bin_dir / 'apt-get'
@@ -33,6 +34,7 @@ def _run(tmp_path, plan, **settings):
     sources = tmp_path / 'sources.list.d'
     sources.mkdir()
     (sources / 'ubuntu.sources').write_text('Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\n')
+    (sources / 'ros2.sources').write_text('Types: deb\nURIs: http://packages.ros.org/ros2/ubuntu\n')
     lists = tmp_path / 'lists'
     lists.mkdir()
     (lists / 'stale-index').write_text('')
@@ -86,3 +88,19 @@ def test_hung_update_is_cut_off(tmp_path):
     assert result.returncode == 100
     assert len(calls) == 3
     assert elapsed < 30
+
+
+def test_only_sources_reads_one_file_and_leaves_the_others_configured(tmp_path):
+    """The ROS 2 development stage installs Ubuntu packages without packages.ros.org."""
+    result, calls, _, _ = _run(tmp_path, ['ok', 'ok'], APT_ONLY_SOURCES='ubuntu.sources')
+    assert result.returncode == 0, result.stderr
+    sources = tmp_path / 'sources.list.d'
+    for call in calls:
+        assert f'-o Dir::Etc::sourcelist={sources}/ubuntu.sources' in call
+        part = call.split('-o Dir::Etc::sourceparts=', 1)[1].split()[0]
+        assert part != str(sources)
+    assert 'packages.ros.org' not in result.stdout
+    assert (sources / 'ros2.sources').exists()
+    # Without the setting every configured source is read.
+    plain, _, _, _ = _run(tmp_path / 'plain', ['ok', 'ok'])
+    assert 'packages.ros.org' in plain.stdout
