@@ -192,3 +192,32 @@ def test_closure_includes_the_dependencies_of_requested_extras():
     ]}
     staged = {p["name"] for p in _distributions().registry_runtime_packages(lock)}
     assert staged == {"engine", "etils", "fsspec"}
+
+
+def test_image_requirements_name_every_group_package_at_its_locked_version():
+    """Common is declared in the image group but staged outside the registry closure (#176)."""
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    requirements = dict(line.split("==", 1)
+                        for line in _distributions().image_requirements(lock).splitlines())
+    root, = [p for p in lock["package"] if p["name"] == "livingproof"]
+    declared = {item["name"] for item in root["dev-dependencies"]["image"]}
+    assert "livingproof-common" in declared
+    assert set(requirements) <= declared
+    for name, version in requirements.items():
+        assert version in {p["version"] for p in lock["package"] if p["name"] == name}
+    assert requirements["livingproof-common"] == next(
+        p["version"] for p in lock["package"] if p["name"] == "livingproof-common")
+
+
+def test_renovate_bumps_the_image_group_living_proof_packages_together():
+    """Structural (#176): their exact pins lock each other, so a lone bump cannot resolve."""
+    import json
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    names = {re.split(r"[=;<>! ]", requirement, maxsplit=1)[0]
+             for requirement in project["dependency-groups"]["image"]}
+    living_proof = {name for name in names if name.startswith("livingproof-")}
+    assert len(living_proof) > 1
+    rules = json.loads((ROOT / "renovate.json").read_text())["packageRules"]
+    groups = [rule for rule in rules if rule.get("groupName")
+              and living_proof <= set(rule.get("matchPackageNames", []))]
+    assert len(groups) == 1 and groups[0]["matchManagers"] == ["pep621"]

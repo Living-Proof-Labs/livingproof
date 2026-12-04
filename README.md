@@ -106,9 +106,11 @@ compatible plugin `.deb` with `/usr/bin/livingproof`, not a wheel in another env
 ### Containers
 
 The versioned runtime image `ghcr.io/living-proof-labs/livingproof:VERSION` includes
-the root CLI and the exact Reporter and Verifier wheels locked from PyPI, with the
-Verifier's MuJoCo simulator set up to render offscreen (OSMesa, `MUJOCO_GL=osmesa`).
-Robot packages are not included. CI stages and verifies
+the root CLI and one set of Living Proof Labs libraries locked together from PyPI:
+Common, Reporter, Verifier, Evaluator, Evaluator Run, Evaluator Scenario and the MuJoCo
+simulator, which is set up to render offscreen (OSMesa, `MUJOCO_GL=osmesa`). Robot
+packages are not included, and the Health packages and the Gazebo simulator are not yet
+included (#176). CI stages and verifies
 the wheels before installing them offline into the image. The runtime needs no
 source checkout, Task, network access or automatic plugin installation. There is no
 new `-reporting` variant. Standalone root wheel, source and Debian packages do not

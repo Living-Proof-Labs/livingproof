@@ -9,6 +9,13 @@
       "matchManagers": ["pep621"],
       "matchPackageNames": ["livingproof-common"],
       "rangeStrategy": "bump"
+    },
+    {
+      "description": "Bump the runtime image's Living Proof packages together (#176). Their exact pins lock each other: the verifier pins the evaluator and sim-mujoco, sim-mujoco pins Common and the scenario parameters, evaluator-scenario pins the same scenario parameters, and evaluator-run and evaluator-scenario pin the same mcap. A bump of one alone does not resolve. Scheduling and rate limits come from the shared preset's Living Proof rule.",
+      "matchManagers": ["pep621"],
+      "matchDatasources": ["pypi"],
+      "matchPackageNames": ["livingproof-common", "livingproof-capability-report", "livingproof-verifier", "livingproof-evaluator", "livingproof-evaluator-run", "livingproof-evaluator-scenario", "livingproof-sim-mujoco"],
+      "groupName": "livingproof image packages"
     }
   ]
 }

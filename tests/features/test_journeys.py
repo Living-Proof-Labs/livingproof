@@ -69,6 +69,47 @@ def render_offscreen(consumer):
           f"{result.stdout}{result.stderr}")
 
 
+# Imports each top-level module every named distribution installs, so a missing or broken
+# dependency of any Living Proof library fails here, offline, as a consumer would see it.
+IMPORT_DISTRIBUTIONS = """
+import importlib, importlib.metadata as metadata, sys
+for name in sys.argv[1:]:
+    distribution = metadata.distribution(name)
+    modules = sorted({path.parts[0].removesuffix('.py') for path in distribution.files or []
+                      if path.suffix == '.py' and path.parts[0] != '..'
+                      and not path.parts[0].endswith(('.dist-info', '.data'))})
+    assert modules, f'{name} installs no modules'
+    for module in modules:
+        importlib.import_module(module)
+    print(f"{name} {distribution.version} imported {' '.join(modules)}")
+"""
+
+
+@when("I import every module of each of these distributions")
+def import_distributions(consumer, datatable):
+    header, *rows = datatable
+    assert header == ["distribution"] and rows
+    consumer["distributions"] = [row[0] for row in rows]
+    invocation = ["docker", "run", "--rm", "--network=none", "--read-only", "--tmpfs", "/tmp",
+                  "--entrypoint", "python", consumer["image"], "-c", IMPORT_DISTRIBUTIONS,
+                  *consumer["distributions"]]
+    result = subprocess.run(invocation, capture_output=True, text=True, timeout=180)
+    consumer["result"] = result
+    print(f"$ python -c IMPORT_DISTRIBUTIONS {' '.join(consumer['distributions'])}\n"
+          f"image: {consumer['image']}\nexit: {result.returncode}\n{result.stdout}{result.stderr}")
+
+
+@then("the output reports each of them at its locked version")
+def locked_distribution_versions(consumer):
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    reported = {line.split()[0]: line.split()[1] for line in consumer["result"].stdout.splitlines()
+                if " imported " in line}
+    for name in consumer["distributions"]:
+        versions = {p["version"] for p in lock["package"] if p["name"] == name}
+        assert len(versions) == 1, f"{name} is not locked once: {versions}"
+        assert reported.get(name) == versions.pop(), (name, consumer["result"].stdout)
+
+
 @then(parsers.parse("the exit status is {expected:d}"))
 def exit_status(consumer, expected):
     result = consumer["result"]
