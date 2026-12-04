@@ -314,7 +314,7 @@ dev = [
 docs-test = [{ name = "playwright", specifier = "==1.64.1" }]
 image = [
     { name = "livingproof-capability-report", specifier = "==5.0.31" },
-    { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'", specifier = "==6.4.3" },
+    { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'", specifier = "==6.4.4" },
 ]
 
 [[package]]
@@ -378,7 +378,7 @@ wheels = [
 
 [[package]]
 name = "livingproof-verifier"
-version = "6.4.3"
+version = "6.4.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jsonschema" },
@@ -386,9 +386,9 @@ dependencies = [
     { name = "livingproof-sim-mujoco" },
     { name = "pyyaml", version = "6.0.4", source = { registry = "https://pypi.org/simple" } },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/14/17/3a7ba214a4205d272b8dcdca75f7925d92ba8f16d50cebaa885e2b3dc052/livingproof_verifier-6.4.3.tar.gz", hash = "sha256:5dc5b3d7f92a5464d01c3dfab875e200f616216b1da33ba502611d5c83cbab6d", size = 205801, upload-time = "2026-12-04T11:12:26.108Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9a/ce/d6f0b86918fa5fa4a87d19af3dadb91f54be01dd5ba61ef9787be283d039/livingproof_verifier-6.4.4.tar.gz", hash = "sha256:0b5c3fa9fc0448b927208b401fd3019c01a46a54a88e377adf6497f57e6f9490", size = 206397, upload-time = "2026-12-04T12:31:15.895Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/2b/6c/a9fd8a2c49ff38e792187de092cb9917912b513f35a6a11e41f330553b36/livingproof_verifier-6.4.3-py3-none-any.whl", hash = "sha256:1fc5cd32de63c33c489a9de074a364601d56c031428bc1930df1ec8da1e1c167", size = 68762, upload-time = "2026-12-04T11:12:24.849Z" },
+    { url = "https://files.pythonhosted.org/packages/44/0c/0e0cd8cb699a8c2e86095c00b55e2184169124eb3786a17d3aa10438fed9/livingproof_verifier-6.4.4-py3-none-any.whl", hash = "sha256:25fbfb591786bc7ec536a853f2bebce76efce3deffcccbf47dd3ba426845832f", size = 68762, upload-time = "2026-12-04T12:31:14.508Z" },
 ]
 
 [[package]]
