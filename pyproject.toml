@@ -30,7 +30,7 @@ path = "hatch_build.py"
 [dependency-groups]
 image = [
     "livingproof-capability-report==5.0.31",
-    "livingproof-verifier==6.4.4; python_version == '3.12'",
+    "livingproof-verifier==6.4.9; python_version == '3.12'",
 ]
 dev = [
     "pytest==8.4.2",
