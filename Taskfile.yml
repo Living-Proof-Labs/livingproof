@@ -122,15 +122,19 @@ tasks:
     cmds:
       - uv run --locked --no-sync --group docs-test pytest tests/docs --junitxml=artifacts/docs-tests.xml
   test:shared-runtime:
-    desc: Check installed Reporter and Verifier in an explicit local candidate image offline
+    desc: Check installed Reporter and Verifier offline; set EXPECTED_VERIFIER_DISTRIBUTION for a renamed candidate
     cmds:
       - |
         : "${IMAGE:?set IMAGE to a local candidate image}"
         : "${EXPECTED_REPORTER_VERSION:?set the reviewed Reporter version}"
         : "${EXPECTED_VERIFIER_VERSION:?set the reviewed Verifier version}"
+        # Keep the documented legacy rehearsal fixed to its known distribution.
+        # Never infer the expected owner from the candidate under test.
+        verifier_distribution="${EXPECTED_VERIFIER_DISTRIBUTION-capability-verifier}"
         candidate_id=$(docker image inspect --format '{{"{{.Id}}"}}' -- "$IMAGE")
         docker run --rm -i --pull never --network none --user 65534:65534 \
           -e EXPECTED_REPORTER_VERSION -e EXPECTED_VERIFIER_VERSION \
+          -e "EXPECTED_VERIFIER_DISTRIBUTION=$verifier_distribution" \
           --entrypoint python "$candidate_id" -I - < tools/shared_runtime_probe.py
   test:action-site-runtime:
     desc: Opt-in offline synthetic Action site proof in the published native runtime (no pull/install)
