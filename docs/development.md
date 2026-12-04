@@ -197,9 +197,14 @@ runs `tools/development_cache.py`, which finds the newest earlier
 `LIVINGPROOF_DEVELOPMENT_CACHE_FROM`; `task dev:layer` then builds with it as `cache_from`
 (`docker/with-build-cache.sh`). Unchanged tool layers come out byte for byte the same, so a
 consumer updating the image pulls only the changed library layer. When no earlier image has
-the metadata, or the registry cannot be read, the build runs without a cache source and
-never fails for it. Images published before this change carry no cache metadata, so the
-first release built this way gets no reuse and the saving starts with the one after it.
+the metadata, or the registry cannot be read or sends a malformed or endless reply, the build
+runs without a cache source and never fails for it. So that reused tool layers still pick up
+Ubuntu security updates, the workflow passes the UTC year-month as `TOOLS_EPOCH` ahead of the
+apt steps: releases in the same month share their tool layers, and the first release of a new
+month rebuilds them from the current archive. Images published before this change carry no
+cache metadata, so the first release built this way gets no reuse and the saving starts with
+the one after it.
 `task test:development-image` checks the reuse: it pushes the built image to a throwaway
 registry, clears the builder cache, rebuilds with that image as `cache_from`, and requires
-the same tool-layer digests.
+the same tool-layer digests; it also requires that a new `TOOLS_EPOCH` rebuilds every apt
+step.

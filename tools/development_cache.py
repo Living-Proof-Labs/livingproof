@@ -9,15 +9,15 @@ images do not, so this finds nothing until the first image built with `BUILDKIT_
 is published.
 
 Finding nothing is normal and never an error: the build then runs without a cache source.
-Every failure to read the registry is treated the same way, so a registry outage cannot fail a
-release.
+Every failure to read the registry, of any kind, is treated the same way, and the tag listing
+stops after a bounded number of pages, so a registry outage or a malformed reply can neither
+fail nor hang a release.
 """
 
 import json
 import os
 import re
 import sys
-import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -33,6 +33,7 @@ MANIFESTS = ", ".join(
 )
 TIMEOUT_SECONDS = 20
 CANDIDATES = 5  # Newest images to inspect; older ones are not worth more registry reads.
+MAX_PAGES = 20  # Tag list pages to follow; GHCR returns all tags on one page today.
 
 
 def request(url, accept="application/json", token=None, opener=urllib.request.urlopen):
@@ -51,11 +52,17 @@ def anonymous_token(opener=urllib.request.urlopen):
 
 def development_tags(arch, get):
     """Every `<version>-development-<arch>` tag, newest version first."""
-    found = []
+    found, seen = [], set()
     url = f"https://{REGISTRY}/v2/{REPOSITORY}/tags/list?n=1000"
     while url:
+        if url in seen or len(seen) >= MAX_PAGES:
+            raise ValueError(f"tag list did not end after {len(seen)} pages")
+        seen.add(url)
         body, headers = get(url)
-        for tag in json.loads(body).get("tags") or []:
+        listing = json.loads(body)
+        if not isinstance(listing, dict):
+            raise ValueError(f"tag list is not a JSON object: {type(listing).__name__}")
+        for tag in listing.get("tags") or []:
             match = TAG.fullmatch(tag)
             if match and match[4] == arch:
                 found.append((tuple(int(part) for part in match.groups()[:3]), tag))
@@ -69,10 +76,8 @@ def has_inline_cache(tag, get):
     manifest, _ = get(f"{base}/manifests/{tag}", MANIFESTS)
     digest = json.loads(manifest)["config"]["digest"]
     config, _ = get(f"{base}/blobs/{digest}")
-    return INLINE_CACHE_KEY in json.loads(config)
-
-
-READ_ERRORS = (OSError, ValueError, KeyError, TypeError, urllib.error.URLError)
+    config = json.loads(config)
+    return isinstance(config, dict) and INLINE_CACHE_KEY in config
 
 
 def resolve(arch, current_version="", get=None):
@@ -82,15 +87,15 @@ def resolve(arch, current_version="", get=None):
             token = anonymous_token()
             get = lambda url, accept="application/json": request(url, accept, token)  # noqa: E731
         tags = development_tags(arch, get)
-    except READ_ERRORS as error:
-        print(f"development-cache: no cache source ({error})", file=sys.stderr)
+    except Exception as error:  # Any failure means no cache source, never a failed build.
+        print(f"development-cache: no cache source ({error!r})", file=sys.stderr)
         return None
     for tag in [t for t in tags if t != f"{current_version}-development-{arch}"][:CANDIDATES]:
         try:
             if has_inline_cache(tag, get):
                 return f"{REGISTRY}/{REPOSITORY}:{tag}"
-        except READ_ERRORS as error:
-            print(f"development-cache: skipping {tag} ({error})", file=sys.stderr)
+        except Exception as error:  # One unreadable image only skips that candidate.
+            print(f"development-cache: skipping {tag} ({error!r})", file=sys.stderr)
     return None
 
 
@@ -104,8 +109,12 @@ def main(argv):
     return reference
 
 
-if __name__ == "__main__":
-    reference = main(sys.argv[1:])
-    if reference and (env_file := os.environ.get("GITHUB_ENV")):
+def export(reference, env_file):
+    """Hand the cache source to later workflow steps, which docker/with-build-cache.sh reads."""
+    if reference and env_file:
         with open(env_file, "a") as stream:
             stream.write(f"LIVINGPROOF_DEVELOPMENT_CACHE_FROM={reference}\n")
+
+
+if __name__ == "__main__":
+    export(main(sys.argv[1:]), os.environ.get("GITHUB_ENV"))

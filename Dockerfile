@@ -59,6 +59,11 @@ COPY --from=task-tools /usr/local/bin/task /usr/local/bin/task
 # bundle for apt only, in a temporary file that is removed before the layer is written.
 # Without the secret apt runs unchanged.
 ARG APT_MIRROR=
+# The tool layers below are reused from the last release's image (#203). TOOLS_EPOCH, the UTC
+# year-month set by the release workflow, is in scope for every step below, so a new month
+# misses the cache and those layers rebuild from the current Ubuntu archive, picking up its
+# security updates, at most once a month.
+ARG TOOLS_EPOCH=
 RUN --mount=type=bind,source=docker/disable-ros-apt.sh,target=/tmp/disable-ros-apt.sh sh /tmp/disable-ros-apt.sh
 # Base tools and EGL. OSMesa stays the default MuJoCo renderer, as in the runtime image;
 # MUJOCO_GL=egl selects EGL (Mesa's software device when there is no GPU).

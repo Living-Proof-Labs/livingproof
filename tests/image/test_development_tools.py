@@ -281,3 +281,39 @@ def test_a_rebuild_without_a_builder_cache_reuses_the_published_images_tool_laye
         subprocess.run(['docker', 'rm', '-f', container], check=False, capture_output=True)
         subprocess.run(['docker', 'image', 'rm', second, second_ref, first_ref], check=False,
                        capture_output=True)
+
+
+def test_a_new_tools_epoch_rebuilds_every_apt_step(tmp_path):
+    """#203: reused tool layers refresh once a month. A new TOOLS_EPOCH must miss the cache for
+    every apt step, while everything else about the build stays the same."""
+    wheels = ROOT / 'dist/wheels'
+    root_wheel, = wheels.glob('livingproof-*.whl')
+    version = root_wheel.name.split('-')[1]
+    tag = 'livingproof-development:tools-epoch-probe'
+    epoch = os.environ.get('LIVINGPROOF_TOOLS_EPOCH', '') + '-refresh-probe'
+    result = subprocess.run(
+        ['docker', 'compose', '--progress', 'plain', 'build', 'development'],
+        cwd=ROOT, capture_output=True, text=True, timeout=1800,
+        env={**os.environ, 'LIVINGPROOF_DEVELOPMENT_IMAGE': tag, 'VERSION': version,
+             'LIVINGPROOF_TOOLS_EPOCH': epoch},
+    )
+    log = result.stdout + result.stderr
+    artifacts = ROOT / 'artifacts'
+    artifacts.mkdir(exist_ok=True)
+    (artifacts / 'development-tools-epoch-build.log').write_text(log)
+    print(log)
+    try:
+        assert result.returncode == 0
+        steps, cached = {}, set()
+        for line in log.splitlines():
+            if match := re.match(r'#(\d+) \[development\s+(\d+)/\d+\] (.*)$', line):
+                steps[int(match[2])] = (match[1], match[3])
+            elif match := re.match(r'#(\d+) CACHED$', line):
+                cached.add(match[1])
+        apt = {index: step for index, step in steps.items()
+               if 'install-build-tools.sh' in step[1] or 'disable-ros-apt.sh' in step[1]}
+        assert len(apt) >= 4, steps
+        for index, (vertex, text) in sorted(apt.items()):
+            assert vertex not in cached, f'apt step {index} reused a layer from another epoch: {text}'
+    finally:
+        subprocess.run(['docker', 'image', 'rm', tag], check=False, capture_output=True)

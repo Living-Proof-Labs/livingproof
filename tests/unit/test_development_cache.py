@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """The last published development image is found as build cache, or the build goes without (#203)."""
+from datetime import datetime, timezone
+import http.server
 import importlib.util
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import threading
 import urllib.error
+
+import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('development_cache', ROOT / 'tools/development_cache.py')
@@ -160,3 +166,124 @@ def test_a_cache_source_adds_the_cache_override_after_any_other_compose_file(tmp
                     COMPOSE_FILE='compose.yml:docker/compose.build-ca.yml') == \
         'compose.yml:docker/compose.build-ca.yml:docker/compose.cache.yml'
     assert (ROOT / 'docker/compose.cache.yml').is_file()
+
+
+class Runaway(BaseException):
+    """Escapes the resolver's catch-all, so a request loop fails the test instead of hanging."""
+
+
+def test_a_truncated_registry_reply_means_no_cache_source():
+    """A reply shorter than its Content-Length raises http.client.IncompleteRead (not OSError)."""
+    class Truncated(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header('Content-Length', '500')
+            self.end_headers()
+            self.wfile.write(b'{"tags"')
+            self.close_connection = True
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(('127.0.0.1', 0), Truncated)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    local = f'http://127.0.0.1:{server.server_port}'
+    try:
+        get = lambda url, accept='application/json': CACHE.request(  # noqa: E731
+            url.replace(f'https://{CACHE.REGISTRY}', local), accept)
+        assert CACHE.resolve('amd64', get=get) is None
+        registry = Registry(with_cache=['2.8.0-development-amd64'])
+        def truncated_manifest(url, accept='application/json'):
+            if '/manifests/' in url:
+                return get(url, accept)
+            return registry(url, accept)
+        assert CACHE.resolve('amd64', get=truncated_manifest) is None
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize('body', [b'[]', b'"tags"', b'1', b'null'])
+def test_a_tag_list_that_is_not_a_json_object_means_no_cache_source(body):
+    assert CACHE.resolve('amd64', get=lambda url, accept='application/json': (body, {})) is None
+
+
+def test_an_image_config_that_is_a_string_naming_the_cache_key_is_not_cache_metadata():
+    registry = Registry(with_cache=['2.8.0-development-amd64'])
+    def config(url, accept='application/json'):
+        return (b'"moby.buildkit.cache.v0"', {}) if '/blobs/' in url else registry(url, accept)
+    assert CACHE.resolve('amd64', get=config) is None
+
+
+def _looping_registry(next_url):
+    requests = []
+
+    def get(url, accept='application/json'):
+        requests.append(url)
+        if len(requests) > 100:
+            raise Runaway(f'{len(requests)} tag list requests')
+        tags = ['2.8.0-development-amd64'] if len(requests) == 1 else []
+        return json.dumps({'tags': tags}).encode(), {'Link': f'<{next_url(url, len(requests))}>; rel="next"'}
+    return get, requests
+
+
+def test_a_tag_list_linking_to_itself_ends_with_no_cache_source():
+    get, requests = _looping_registry(lambda url, count: url)
+    assert CACHE.resolve('amd64', get=get) is None
+    assert len(requests) == 1
+
+
+def test_an_endless_tag_list_stops_at_the_page_cap_with_no_cache_source():
+    get, requests = _looping_registry(lambda url, count: f'{BASE}/tags/list?n=1000&last={count}')
+    assert CACHE.resolve('amd64', get=get) is None
+    assert len(requests) == CACHE.MAX_PAGES
+
+
+def test_the_exported_cache_source_is_the_one_the_build_wrapper_uses(tmp_path):
+    """The step's GITHUB_ENV line, fed to the next step, switches on the cache override."""
+    reference = f'{CACHE.REGISTRY}/{CACHE.REPOSITORY}:2.8.0-development-amd64'
+    env_file = tmp_path / 'env'
+    CACHE.export('', str(env_file))
+    assert not env_file.exists()
+    CACHE.export(reference, str(env_file))
+    exported = dict(line.split('=', 1) for line in env_file.read_text().splitlines())
+    assert _wrapper(tmp_path, **exported) == 'compose.yml:docker/compose.cache.yml'
+
+
+def _development_build_steps():
+    workflow = yaml.safe_load((ROOT / '.github/workflows/packages.yml').read_text())
+    return [step.get('run', '') for step in workflow['jobs']['build']['steps']]
+
+
+def test_the_workflow_sets_the_utc_year_month_as_tools_epoch_before_the_development_build(tmp_path):
+    """Structural (#203): the monthly refresh must reach `task dev:layer`, computed in UTC."""
+    steps = _development_build_steps()
+    epoch = [i for i, run in enumerate(steps) if 'LIVINGPROOF_TOOLS_EPOCH' in run]
+    layer = [i for i, run in enumerate(steps) if run.strip() == 'task dev:layer']
+    assert len(epoch) == 1 and len(layer) == 1 and epoch[0] < layer[0]
+    env_file = tmp_path / 'env'
+    before = datetime.now(timezone.utc).strftime('%Y-%m')
+    subprocess.run(['bash', '-e', '-c', steps[epoch[0]]], check=True, timeout=30,
+                   env={**os.environ, 'GITHUB_ENV': str(env_file), 'TZ': 'Pacific/Kiritimati'})
+    after = datetime.now(timezone.utc).strftime('%Y-%m')
+    exported = dict(line.split('=', 1) for line in env_file.read_text().splitlines())
+    assert exported['LIVINGPROOF_TOOLS_EPOCH'] in (before, after)
+
+
+def test_the_tools_epoch_reaches_every_apt_step_of_the_development_stage():
+    """Structural (#203): compose passes the epoch and the Dockerfile declares it ahead of apt.
+
+    The image test proves a new epoch rebuilds the apt layers; this keeps the wiring visible
+    without Docker.
+    """
+    compose = yaml.safe_load((ROOT / 'compose.yml').read_text())
+    assert compose['services']['development']['build']['args']['TOOLS_EPOCH'] == \
+        '${LIVINGPROOF_TOOLS_EPOCH:-}'
+    lines = (ROOT / 'Dockerfile').read_text().splitlines()
+    start = next(i for i, line in enumerate(lines) if line.endswith(' AS development'))
+    end = next((i for i, line in enumerate(lines[start + 1:], start + 1) if line.startswith('FROM ')),
+               len(lines))
+    stage = lines[start:end]
+    declared = stage.index('ARG TOOLS_EPOCH=')
+    first_run = next(i for i, line in enumerate(stage) if line.startswith('RUN '))
+    assert declared < first_run
