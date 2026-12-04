@@ -66,6 +66,8 @@ jobs:
           test -s "dist/image-${NATIVE_ARCH}.tar"
           echo "ready=true" >> "$GITHUB_OUTPUT"
       - run: task dev:layer
+      - name: Prove node runs in the development image
+        run: docker run --rm --network none --entrypoint /usr/local/bin/node "$LIVINGPROOF_DEVELOPMENT_IMAGE" --version
       - name: Verify development inherits the native runtime layers and installed packages
         env:
           VERSION: ${{ inputs.version }}
