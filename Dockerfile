@@ -23,6 +23,12 @@ FROM python-base AS runtime
 ARG VERSION
 LABEL org.opencontainers.image.source="https://github.com/Living-Proof-Labs/livingproof"
 LABEL org.opencontainers.image.version="${VERSION}"
+# OSMesa lets the verifier's MuJoCo simulator render offscreen with no display or GPU,
+# as the verifier's hallway image did. Same apt script as the development stage, without
+# the build CA secret: the published runtime stage carries no CA or secret handling.
+ARG APT_MIRROR=
+RUN --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh libosmesa6
+ENV MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa
 COPY dist/wheels/ /tmp/wheels/
 # Reuse the pinned build tool without adding it to the runtime package set.
 # Keep pip in the venv for the explicit plugin-management commands.

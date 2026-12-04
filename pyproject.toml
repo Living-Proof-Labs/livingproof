@@ -28,7 +28,10 @@ local_scheme = "no-local-version"
 path = "hatch_build.py"
 
 [dependency-groups]
-image = ["livingproof-capability-report==5.0.28"]
+image = [
+    "livingproof-capability-report==5.0.28",
+    "livingproof-verifier==6.3.11; python_version == '3.12'",
+]
 dev = [
     "pytest==8.4.2",
     "ruff==0.14.2",

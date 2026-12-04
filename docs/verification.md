@@ -142,7 +142,8 @@ failing rendered results in CI before claiming publication adoption complete.
 ## Rehearse a shared Verifier runtime
 
 Use this local checklist before proposing a change to an Action caller. The
-current image group contains Reporter. A Verifier candidate needs a published
+image group contains Reporter and, since #160, the released Verifier; use this
+to rehearse a different Verifier release. A Verifier candidate needs a published
 `capability-verifier` wheel with a registry-resolvable MuJoCo dependency and
 compatible native wheels for the entire closure on both architectures. The
 [Verifier package definition](https://github.com/Living-Proof-Labs/capability-verifier/blob/1cffd05b79b7ab1d0561aebf74109bcea626ea16/pyproject.toml)

@@ -133,3 +133,62 @@ def test_reporter_image_pin_uses_exact_pypi_distributions():
         assert url.path.startswith("/packages/") and url.path.rsplit("/", 1)[-1] == expected
         assert not url.query and not url.fragment
         assert re.fullmatch(r"sha256:[0-9a-f]{64}", dist["hash"])
+
+
+def test_forked_lock_stages_the_version_each_dependency_names(tmp_path):
+    """A marker-forked lock lists one name twice; the image gets the version its users name.
+
+    The verifier group entry is marked for Python 3.12, so uv locks pyyaml twice
+    (6.0.3 below 3.12 for the docs tools, 6.0.4 for the verifier). Staging must follow
+    the dependency's own version, not whichever entry happens to come last.
+    """
+    old, new = b"pyyaml-6.0.3", b"pyyaml-6.0.4"
+
+    def wheel(name, version, content):
+        return {"url": f"https://example.invalid/{name}-{version}-py3-none-any.whl",
+                "hash": "sha256:" + hashlib.sha256(content).hexdigest()}
+
+    lock = {"package": [
+        {"name": "livingproof", "dependencies": [],
+         "dev-dependencies": {"image": [{"name": "plugin"}]}},
+        {"name": "plugin", "version": "1.0.0",
+         "source": {"registry": "https://pypi.org/simple"},
+         "dependencies": [{"name": "pyyaml", "version": "6.0.4",
+                           "source": {"registry": "https://pypi.org/simple"}}],
+         "wheels": [wheel("plugin", "1.0.0", b"plugin")]},
+        {"name": "pyyaml", "version": "6.0.4",
+         "source": {"registry": "https://pypi.org/simple"},
+         "wheels": [wheel("pyyaml", "6.0.4", new)]},
+        {"name": "pyyaml", "version": "6.0.3",
+         "source": {"registry": "https://pypi.org/simple"},
+         "wheels": [wheel("pyyaml", "6.0.3", old)]},
+    ]}
+    staged = {p["name"]: p["version"] for p in _distributions().registry_runtime_packages(lock)}
+    assert staged == {"plugin": "1.0.0", "pyyaml": "6.0.4"}
+
+    contents = {"plugin-1.0.0-py3-none-any.whl": b"plugin",
+                "pyyaml-6.0.4-py3-none-any.whl": new, "pyyaml-6.0.3-py3-none-any.whl": old}
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    _distributions().stage_locked_runtime_wheels(
+        lock, wheels, lambda url: contents[url.rsplit("/", 1)[1]])
+    assert sorted(path.name for path in wheels.iterdir()) == [
+        "plugin-1.0.0-py3-none-any.whl", "pyyaml-6.0.4-py3-none-any.whl"]
+
+
+def test_closure_includes_the_dependencies_of_requested_extras():
+    """mujoco needs etils[epath]; the offline install fails unless epath's fsspec is staged."""
+    lock = {"package": [
+        {"name": "livingproof", "dependencies": [],
+         "dev-dependencies": {"image": [{"name": "engine"}]}},
+        {"name": "engine", "version": "1.0.0", "source": {"registry": "https://pypi.org/simple"},
+         "dependencies": [{"name": "etils"}, {"name": "etils", "extra": ["epath"]}]},
+        {"name": "etils", "version": "1.15.0", "source": {"registry": "https://pypi.org/simple"},
+         "optional-dependencies": {"epath": [{"name": "fsspec"}],
+                                   "unused": [{"name": "never"}]}},
+        {"name": "fsspec", "version": "2026.9.0",
+         "source": {"registry": "https://pypi.org/simple"}},
+        {"name": "never", "version": "1.0.0", "source": {"registry": "https://pypi.org/simple"}},
+    ]}
+    staged = {p["name"] for p in _distributions().registry_runtime_packages(lock)}
+    assert staged == {"engine", "etils", "fsspec"}
