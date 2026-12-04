@@ -42,6 +42,33 @@ def invoke(consumer, command):
           f"{result.stdout}{result.stderr}")
 
 
+# No -e MUJOCO_GL here: the image itself must select the offscreen backend.
+RENDER_SCENE = """
+import mujoco
+model = mujoco.MjModel.from_xml_string(
+    '<mujoco><visual><global offwidth="64" offheight="48"/></visual><worldbody>'
+    '<light pos="0 0 3"/><geom type="sphere" size="0.3" rgba="1 0 0 1"/>'
+    '</worldbody></mujoco>')
+data = mujoco.MjData(model)
+mujoco.mj_forward(model, data)
+renderer = mujoco.Renderer(model, height=48, width=64)
+renderer.update_scene(data)
+pixels = renderer.render()
+assert pixels.shape == (48, 64, 3) and pixels.any(), pixels.shape
+print(f"rendered {pixels.shape[1]}x{pixels.shape[0]} non-blank pixels")
+"""
+
+
+@when("I render a small MuJoCo scene offscreen")
+def render_offscreen(consumer):
+    invocation = ["docker", "run", "--rm", "--network=none", "--read-only", "--tmpfs", "/tmp",
+                  "--entrypoint", "python", consumer["image"], "-c", RENDER_SCENE]
+    result = subprocess.run(invocation, capture_output=True, text=True, timeout=60)
+    consumer["result"] = result
+    print(f"$ python -c RENDER_SCENE\nimage: {consumer['image']}\nexit: {result.returncode}\n"
+          f"{result.stdout}{result.stderr}")
+
+
 @then(parsers.parse("the exit status is {expected:d}"))
 def exit_status(consumer, expected):
     result = consumer["result"]

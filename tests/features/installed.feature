@@ -38,3 +38,15 @@ Feature: Use the installed Living Proof Labs command home
     When I run "livingproof plugins status livingproof-capability-report"
     Then the exit status is 0
     And the named status reports the locked Reporter version
+
+  Scenario: Installed verifier exposes its normal command
+    Given the runtime installed image
+    When I run "livingproof capability verify --help"
+    Then the exit status is 0
+    And the output contains "Usage:"
+
+  Scenario: The simulator renders a MuJoCo scene offscreen without a display
+    Given the runtime installed image
+    When I render a small MuJoCo scene offscreen
+    Then the exit status is 0
+    And the output contains "rendered 64x48 non-blank pixels"
