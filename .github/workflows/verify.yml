@@ -298,7 +298,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
-    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.14.1
+    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.18.4
     with:
       draft-release: true
   assets:
@@ -365,7 +365,7 @@ jobs:
       - name: Prepare digest-pinned container instructions
         run: cat release-assets/registry-*.md > registry-notes.md
       - name: Attach assets, publish draft release, and verify public downloads
-        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@v9.14.1
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@v9.18.4
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           notes-append-file: registry-notes.md
