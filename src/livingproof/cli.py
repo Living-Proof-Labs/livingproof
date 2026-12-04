@@ -6,6 +6,7 @@ import re
 import click
 from click.shell_completion import CompletionItem
 
+from .python_install import install
 from .completion import completion
 from .plugin_management import plugins
 
@@ -116,3 +117,5 @@ def capability(ctx):
 main.add_command(completion)
 
 main.add_command(plugins)
+
+main.add_command(install)
