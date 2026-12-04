@@ -92,7 +92,7 @@ def stage_plan(report, before, target, version, directory):
             raise ValueError('Missing valid SHA-256 for selected wheel.')
         final[name] = (value, tuple(info.get('requires_dist', ())))
         selected.append((url, filename, digest))
-    if target not in final or Version(final[target][0]) != Version(version):
+    if target not in seen or Version(final[target][0]) != Version(version):
         raise ValueError('Plan does not install the exact requested version.')
     # Check the entire resulting environment, including the retained root and
     # reverse dependencies. pip remains responsible for dependency resolution.
@@ -130,7 +130,23 @@ def install_python(name, version):
         constraints = work / 'constraints.txt'
         constraints.write_text(''.join(f'{n}=={v}\n' for n, (v, _) in sorted(before.items())
                                        if n != name))
-        requirements = [f'{name}=={version}']
+        # Installed version labels do not establish PyPI origin or wheel bytes.
+        target_report = work / 'target.json'
+        pip(['install', '--dry-run', '--ignore-installed', '--no-deps',
+             '--report', str(target_report), '--only-binary=:all:',
+             '--index-url', 'https://pypi.org/simple', f'{name}=={version}'])
+        target_plan = json.loads(target_report.read_text())
+        if target_plan.get('version') != '1' or len(target_plan['install']) != 1:
+            raise ValueError('PyPI must select exactly one target wheel.')
+        target_item = target_plan['install'][0]
+        info = target_item['metadata']
+        target_name, target_version = identity(info['name'], info['version'])
+        if target_name != name or Version(target_version) != Version(version):
+            raise ValueError('PyPI target differs from the requested name/version.')
+        target_url = target_item['download_info']['url']
+        wheel_url(target_url)
+        requirements = [target_url]
+        requirements.extend(str(req) for req in active_requirements(info.get('requires_dist', ())))
         for n, (_, deps) in before.items():
             if n != name:
                 requirements.extend(str(req) for req in active_requirements(deps))
@@ -140,14 +156,25 @@ def install_python(name, version):
         pip(['install', '--dry-run', '--report', str(report), '--only-binary=:all:',
              '--index-url', 'https://pypi.org/simple', '-c', str(constraints),
              '-r', str(requested)])
-        lines = stage_plan(json.loads(report.read_text()), before, name, version, work)
+        plan = json.loads(report.read_text())
+        # Always apply the authenticated target, even if pip regards the locally
+        # installed same-version distribution as satisfied. Keep retained bytes.
+        for item in plan['install']:
+            retained, proposed = identity(item['metadata']['name'], item['metadata']['version'])
+            if retained != name and retained in before and proposed != before[retained][0]:
+                raise ValueError('Plan would change a retained package.')
+        plan['install'] = [item for item in plan['install']
+                           if canonicalize_name(item['metadata']['name']) != name
+                           and canonicalize_name(item['metadata']['name']) not in before]
+        plan['install'].append(target_item)
+        lines = stage_plan(plan, before, name, version, work)
         if snapshot() != before:
             raise ValueError('Installed environment changed during preflight; retry when idle.')
         if lines:
             locked = work / 'selected.txt'
             locked.write_text(''.join(lines))
             # No second resolution, index access or source builds at mutation time.
-            pip(['install', '--no-index', '--no-deps', '--only-binary=:all:',
+            pip(['install', '--force-reinstall', '--no-index', '--no-deps', '--only-binary=:all:',
                  '--require-hashes', '-r', str(locked)])
     click.echo(f'Installed {name}=={version} in {sys.prefix}.')
 

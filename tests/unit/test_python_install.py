@@ -50,7 +50,8 @@ def test_download_hash_and_locked_plan(tmp_path, monkeypatch):
         def geturl(self):
             return 'https://files.pythonhosted.org/packages/example-1.0-py3-none-any.whl'
     monkeypatch.setattr(installer, 'urlopen', lambda *a, **k: Response(b'wheel'))
-    lines = installer.stage_plan(report(), {}, 'example', '1.0', tmp_path)
+    lines = installer.stage_plan(report(), {'example': ('1.0', ('local-only>=1',))},
+                                 'example', '1.0', tmp_path)
     assert len(lines) == 1 and '--hash=sha256:' in lines[0]
     assert (tmp_path / 'example-1.0-py3-none-any.whl').read_bytes() == b'wheel'
     bad = report()
@@ -80,8 +81,9 @@ def test_user_entry_preflight_retained_requirements_and_offline_apply(tmp_path, 
     def fake_pip(args):
         calls.append(args)
         if '--dry-run' in args:
-            assert 'click==8.5.1' in Path(args[args.index('-r') + 1]).read_text()
-            assert 'livingproof==2' in Path(args[args.index('-c') + 1]).read_text()
+            if '--no-deps' not in args:
+                assert 'click==8.5.1' in Path(args[args.index('-r') + 1]).read_text()
+                assert 'livingproof==2' in Path(args[args.index('-c') + 1]).read_text()
             Path(args[args.index('--report') + 1]).write_text(json.dumps(report()))
         else:
             assert '--no-index' in args and '--no-deps' in args and '--require-hashes' in args
@@ -89,7 +91,7 @@ def test_user_entry_preflight_retained_requirements_and_offline_apply(tmp_path, 
     monkeypatch.setattr(installer, 'stage_plan', lambda *a: ['fixture --hash=sha256:abc\n'])
     result = CliRunner().invoke(main, ['install', 'example', '--version', '1.0'])
     assert result.exit_code == 0, result.output
-    assert len(calls) == 2
+    assert len(calls) == 3
 
 
 def test_missing_version_and_existing_commands():
@@ -125,6 +127,7 @@ def test_preflight_detects_concurrent_installer_without_apply(tmp_path, monkeypa
     assert result.exit_code == 1 and 'changed during preflight' in result.output
 
 
-def test_unchanged_installed_version_is_noop(tmp_path):
-    assert installer.stage_plan({'version': '1', 'install': []},
-                                {'example': ('1.0', ())}, 'example', '1', tmp_path) == []
+def test_unchanged_installed_version_is_not_provenance(tmp_path):
+    with pytest.raises(ValueError, match='exact requested'):
+        installer.stage_plan({'version': '1', 'install': []},
+                             {'example': ('1.0', ())}, 'example', '1', tmp_path)

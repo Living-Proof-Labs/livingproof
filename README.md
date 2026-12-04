@@ -367,6 +367,10 @@ packages (including Living Proof) before changing the environment. If a request
 conflicts, use a separate compatible virtualenv; this command does not upgrade
 unrelated packages to make it fit.
 
+The target is always resolved from PyPI, even when its installed version matches.
+The real target wheel replaces unknown local same-version bytes; its active
+requirements govern the plan. An unpublished local version cannot count as a
+successful PyPI installation. Unrelated retained packages are not reinstalled.
 The selected wheels are downloaded and SHA-256 checked before installation.
 Installation uses only that local hash-locked plan, without a second resolution.
 No matching wheel, malformed metadata, an active direct-URL requirement, or an
