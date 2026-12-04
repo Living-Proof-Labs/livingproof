@@ -70,7 +70,8 @@ def _update_hosts(prefix=''):
 def test_a_plain_apt_update_does_not_fetch_from_packages_ros_org():
     """#199: consumers run `apt-get update` with errors on; ROS's mirror must not be in it."""
     hosts = _update_hosts()
-    assert 'archive.ubuntu.com' in hosts, hosts
+    # amd64 reads archive.ubuntu.com and arm64 ports.ubuntu.com.
+    assert any(host.endswith('.ubuntu.com') for host in hosts), hosts
     assert 'packages.ros.org' not in hosts, hosts
 
 
