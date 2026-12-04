@@ -16,13 +16,31 @@ ROOT = Path(__file__).resolve().parents[1]
 ARCH = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
 
 
+def _locked_package(candidates, dependency):
+    """The lock entry a dependency resolves to.
+
+    A marker-forked lock lists a name once per fork; the dependency then names the
+    version, otherwise the entry whose resolution markers hold for this interpreter.
+    """
+    if "version" in dependency:
+        candidates = [p for p in candidates if p.get("version") == dependency["version"]]
+    if len(candidates) > 1:
+        candidates = [p for p in candidates if any(
+            Marker(marker).evaluate() for marker in p.get("resolution-markers", []))]
+    if len(candidates) != 1:
+        raise ValueError(f"Cannot select one locked {dependency['name']}")
+    return candidates[0]
+
+
 def registry_runtime_packages(lock):
     """Native dependency closure for the root and image-only group.
 
     Common is already supplied by its verified locked-wheel staging.
     """
-    packages = {package["name"]: package for package in lock["package"]}
-    root = packages["livingproof"]
+    packages = {}
+    for package in lock["package"]:
+        packages.setdefault(package["name"], []).append(package)
+    root, = packages["livingproof"]
     pending = list(root["dependencies"]) + root.get("dev-dependencies", {}).get("image", [])
     selected = {}
     while pending:
@@ -32,7 +50,7 @@ def registry_runtime_packages(lock):
         name = dependency["name"]
         if name in selected:
             continue
-        package = packages[name]
+        package = _locked_package(packages[name], dependency)
         selected[name] = package
         pending.extend(package.get("dependencies", []))
     return [package for name, package in sorted(selected.items())
@@ -90,11 +108,12 @@ def stage_wheels():
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     stage_locked_runtime_wheels(lock, ROOT / "dist/wheels")
     root = next(package for package in lock["package"] if package["name"] == "livingproof")
-    versions = {package["name"]: package["version"] for package in lock["package"]
-                if "version" in package}
+    versions = {package["name"]: package["version"]
+                for package in registry_runtime_packages(lock)}
     (wheels / "image-requirements.txt").write_text("".join(
         f"{item['name']}=={versions[item['name']]}\n"
-        for item in root.get("dev-dependencies", {}).get("image", [])))
+        for item in root.get("dev-dependencies", {}).get("image", [])
+        if not item.get("marker") or Marker(item["marker"]).evaluate()))
     return version
 
 
