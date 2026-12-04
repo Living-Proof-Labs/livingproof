@@ -69,6 +69,11 @@ tasks:
     interactive: true
     cmds:
       - docker compose run --pull never --rm --user "$(id -u):$(id -g)" development bash -c 'task setup && exec bash'
+  test:development-image:
+    platforms: [linux]
+    desc: Test tools, ROS, EGL, Chromium libraries, Living Proof libraries and cache order in the built development image
+    cmds:
+      - uv run --locked --no-sync pytest tests/image --junitxml=artifacts/development-image-tests.xml
   integration:
     desc: Verify root and neutral plugin package lifecycle
     cmds:

@@ -221,8 +221,9 @@ and [Click's completion protocol](https://click.palletsprojects.com/en/stable/sh
 
 The `task dev:*` commands call `docker compose`, so the host needs the Docker
 Compose plugin (`docker compose version`) in addition to Docker. If the default
-HTTPS Debian source is unreachable, set `APT_MIRROR` (for example
-`APT_MIRROR=https://cloudfront.debian.net task dev:build`). The default
+HTTPS Debian source of the packaging and runtime stages is unreachable, set `APT_MIRROR` (for example
+`APT_MIRROR=https://cloudfront.debian.net task dev:build`); the Ubuntu ROS 2 Jazzy
+development stage keeps its own sources. The default
 devcontainer pulls the released image pinned by digest instead of building it. `HTTP_PROXY`, `HTTPS_PROXY`
 and `NO_PROXY` (and the lowercase forms) are passed into the development
 container when they are set. For a TLS-intercepting proxy, point `DEV_CA_BUNDLE`

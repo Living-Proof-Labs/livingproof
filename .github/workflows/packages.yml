@@ -73,17 +73,34 @@ jobs:
       - run: task dev:layer
       - name: Prove node runs in the development image
         run: docker run --rm --network none --entrypoint /usr/local/bin/node "$LIVINGPROOF_DEVELOPMENT_IMAGE" --version
-      - name: Verify development inherits the native runtime layers and installed packages
+      - name: Test the development image's tools, libraries and cache order
+        run: task test:development-image
+      - name: Record the development image size and the library-bump cache hits
+        if: ${{ !cancelled() && hashFiles('artifacts/development-library-bump-build.log') != '' }}
+        env:
+          ARCH: ${{ matrix.architecture }}
+        run: |
+          set -euo pipefail
+          size=$(docker image inspect --format '{{.Size}}' "$LIVINGPROOF_DEVELOPMENT_IMAGE")
+          echo "Development image ($ARCH): $size bytes uncompressed"
+          {
+            echo "### Development image ($ARCH)"
+            echo "Uncompressed size: $((size / 1000000)) MB"
+            echo 'Library-bump rebuild (tool steps CACHED, library step rebuilt):'
+            echo '```'
+            grep -E '^#[0-9]+ (\[development|CACHED|DONE)' artifacts/development-library-bump-build.log
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Verify development installs the runtime's Living Proof package set
         env:
           VERSION: ${{ inputs.version }}
           ARCH: ${{ matrix.architecture }}
         run: |
           set -eu
           runtime="ghcr.io/living-proof-labs/livingproof:${VERSION}-${ARCH}"
-          docker image inspect "$runtime" "$LIVINGPROOF_DEVELOPMENT_IMAGE" |
-            jq -e '.[0].RootFS.Layers as $base | .[1].RootFS.Layers[:($base | length)] == $base'
+          # The development image is on Ubuntu (#193), so only pip itself may differ.
           for image in "$runtime" "$LIVINGPROOF_DEVELOPMENT_IMAGE"; do
-            docker run --rm --network none --entrypoint /opt/livingproof/bin/python "$image" -Im pip freeze --all > "$RUNNER_TEMP/${image##*:}.packages"
+            docker run --rm --network none --entrypoint /opt/livingproof/bin/python "$image" -Im pip freeze --all | grep -v '^pip==' > "$RUNNER_TEMP/${image##*:}.packages"
           done
           cmp "$RUNNER_TEMP/${runtime##*:}.packages" "$RUNNER_TEMP/${LIVINGPROOF_DEVELOPMENT_IMAGE##*:}.packages"
       - run: python tools/development_image.py save "${{ matrix.architecture }}"
