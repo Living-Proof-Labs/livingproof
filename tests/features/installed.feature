@@ -43,7 +43,8 @@ Feature: Use the installed Living Proof Labs command home
     Given the runtime installed image
     When I run "livingproof capability verify --help"
     Then the exit status is 0
-    And the output contains "Usage:"
+    And the output contains "usage: livingproof capability verify"
+    And the output contains "run the locked verification locally"
 
   Scenario: The simulator renders a MuJoCo scene offscreen without a display
     Given the runtime installed image
