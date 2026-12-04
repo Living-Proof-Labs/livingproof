@@ -5,7 +5,7 @@ FROM ${PYTHON_IMAGE} AS python-base
 
 FROM ghcr.io/astral-sh/uv:0.12.23 AS uv-tools
 
-FROM ghcr.io/living-proof-labs/collaboration-guidelines/tooling:v9.18.2@sha256:00df0a0e3c3c16a944ad66047edc815840b6815f2b239c1305b033abcf667cf9 AS task-tools
+FROM ghcr.io/living-proof-labs/collaboration-guidelines/tooling:v9.18.4@sha256:9e750cac86f2f7b621c69078a38be6fea0cbfd7959b8b350e9bcb31ce7e468a7 AS task-tools
 
 FROM python-base AS packaging
 COPY --from=uv-tools /uv /uvx /usr/local/bin/
