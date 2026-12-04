@@ -1,8 +1,12 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Development and installed-consumer verification
 
-The Docker development target supplies Python 3.12, uv 0.12.23, Task 3.54.0,
-Node 24 and native Debian tooling. The devcontainer and CI reuse it; project dependencies
+The Docker development target is one image for every repository: Ubuntu 24.04
+with ROS 2 Jazzy and Python 3.12, then uv 0.12.23, Task 3.54.0, EGL, the mcap CLI,
+Chromium runtime libraries, Node 24 with its npm, and jq. The Living Proof libraries
+come last, in `/opt/livingproof`, so a library bump rebuilds only that layer
+(`task test:development-image` checks this). Run `. /opt/ros/jazzy/setup.bash` to
+use ROS. The devcontainer and CI reuse the image; project dependencies
 come from committed `uv.lock`. No paid Codespace, nested Docker or mounted Docker
 socket is needed to edit, test or run the CLI inside the development container.
 
@@ -101,8 +105,10 @@ The test calls `devcontainer up`, runs the configured creation hook, executes
 interactive commands, opts into the reporter, produces a report, restarts the
 container and checks commands/completion again. It removes its own test container.
 This verifies the actual configuration lifecycle, not a live browser editor session.
-For a Debian mirror override, export `APT_MIRROR` (an origin such as
-`https://cloudfront.debian.net`) before the explicit source build, `task dev:build`.
+For a Debian mirror override of the packaging and runtime stages, export
+`APT_MIRROR` (an origin such as `https://cloudfront.debian.net`) before the explicit
+source build, `task dev:build`. The Ubuntu development stage keeps its own Ubuntu and
+ROS sources; every apt step is bounded, retried and stops on a failed index download.
 `task dev:*` and the devcontainer pass `HTTP_PROXY`, `HTTPS_PROXY`,
 `NO_PROXY` and their lowercase forms into the development container when the
 host has set them. To trust a TLS-intercepting proxy, set `DEV_CA_BUNDLE` to a

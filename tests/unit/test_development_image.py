@@ -72,7 +72,7 @@ def test_private_packaging_precedes_release_wheel_guard_and_runtime():
     assert workflow.index('released_manual.py wheel') < workflow.index('task images')
     dockerfile = (ROOT / 'Dockerfile').read_text()
     assert 'FROM python-base AS packaging' in dockerfile
-    assert 'FROM runtime AS development' in dockerfile
+    assert ' AS development\n' in dockerfile
     assert 'FROM runtime AS final' in dockerfile
 
 

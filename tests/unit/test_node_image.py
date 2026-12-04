@@ -5,6 +5,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def _stage(dockerfile, name):
+    marker = f' AS {name}\n'
+    rest = dockerfile[dockerfile.index(marker) + len(marker):]
+    following = rest.find('\nFROM ')
+    return rest if following < 0 else rest[:following]
+
+
 def test_node_uses_pinned_platform_selected_upstream_image():
     dockerfile = (ROOT / 'Dockerfile').read_text()
     source = next(line for line in dockerfile.splitlines() if line.endswith(' AS node-tools'))
@@ -13,17 +20,13 @@ def test_node_uses_pinned_platform_selected_upstream_image():
     digest = source.split('@sha256:', 1)[1].split()[0]
     assert len(digest) == 64 and all(c in '0123456789abcdef' for c in digest)
     assert '--platform' not in source  # BuildKit selects the target's native architecture.
-    development = dockerfile.split('FROM runtime AS development', 1)[1]
+    development = _stage(dockerfile, 'development')
     assert 'COPY --from=node-tools /usr/local/bin/node /usr/local/bin/node' in development
     assert 'COPY --from=node-tools /usr/local /usr/local' not in dockerfile
     assert 'NODE_VERSION' not in dockerfile
     assert 'nodejs.org' not in dockerfile
-    runtime = dockerfile.split('FROM python-base AS runtime', 1)[1].split(
-        'FROM runtime AS development', 1
-    )[0]
-    packaging = dockerfile.split('FROM python-base AS packaging', 1)[1].split(
-        'FROM python-base AS runtime', 1
-    )[0]
+    runtime = _stage(dockerfile, 'runtime')
+    packaging = _stage(dockerfile, 'packaging')
     assert 'node-tools' not in runtime
     assert 'node-tools' not in packaging
 
