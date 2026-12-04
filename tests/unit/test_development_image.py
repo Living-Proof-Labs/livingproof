@@ -42,7 +42,9 @@ def test_release_and_candidate_use_saved_image_without_extra_authority():
     assert 'development-artifact-version' not in jobs['assets']['with']
     steps = jobs['development']['steps']
     assert any('development_image.py load amd64' in s.get('run', '') for s in steps)
-    assert jobs['release']['if'] == "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+    assert jobs['release']['if'] == (
+        "github.event_name == 'push' && github.ref == 'refs/heads/main' "
+        "&& needs.release-boundary.outputs.release-needed == 'true'")
     for name, job in jobs.items():
         if name not in ('registry', 'manifest'):
             assert job.get('permissions', {}).get('packages') != 'write'
