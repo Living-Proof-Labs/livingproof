@@ -174,3 +174,21 @@ def test_forked_lock_stages_the_version_each_dependency_names(tmp_path):
         lock, wheels, lambda url: contents[url.rsplit("/", 1)[1]])
     assert sorted(path.name for path in wheels.iterdir()) == [
         "plugin-1.0.0-py3-none-any.whl", "pyyaml-6.0.4-py3-none-any.whl"]
+
+
+def test_closure_includes_the_dependencies_of_requested_extras():
+    """mujoco needs etils[epath]; the offline install fails unless epath's fsspec is staged."""
+    lock = {"package": [
+        {"name": "livingproof", "dependencies": [],
+         "dev-dependencies": {"image": [{"name": "engine"}]}},
+        {"name": "engine", "version": "1.0.0", "source": {"registry": "https://pypi.org/simple"},
+         "dependencies": [{"name": "etils"}, {"name": "etils", "extra": ["epath"]}]},
+        {"name": "etils", "version": "1.15.0", "source": {"registry": "https://pypi.org/simple"},
+         "optional-dependencies": {"epath": [{"name": "fsspec"}],
+                                   "unused": [{"name": "never"}]}},
+        {"name": "fsspec", "version": "2026.9.0",
+         "source": {"registry": "https://pypi.org/simple"}},
+        {"name": "never", "version": "1.0.0", "source": {"registry": "https://pypi.org/simple"}},
+    ]}
+    staged = {p["name"] for p in _distributions().registry_runtime_packages(lock)}
+    assert staged == {"engine", "etils", "fsspec"}

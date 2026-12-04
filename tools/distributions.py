@@ -43,16 +43,20 @@ def registry_runtime_packages(lock):
     root, = packages["livingproof"]
     pending = list(root["dependencies"]) + root.get("dev-dependencies", {}).get("image", [])
     selected = {}
+    expanded = set()
     while pending:
         dependency = pending.pop()
         if dependency.get("marker") and not Marker(dependency["marker"]).evaluate():
             continue
         name = dependency["name"]
-        if name in selected:
-            continue
-        package = _locked_package(packages[name], dependency)
-        selected[name] = package
-        pending.extend(package.get("dependencies", []))
+        if name not in selected:
+            selected[name] = _locked_package(packages[name], dependency)
+            pending.extend(selected[name].get("dependencies", []))
+        # A requested extra (mujoco needs etils[epath]) adds that extra's dependencies.
+        for extra in dependency.get("extra", []):
+            if (name, extra) not in expanded:
+                expanded.add((name, extra))
+                pending.extend(selected[name].get("optional-dependencies", {}).get(extra, []))
     return [package for name, package in sorted(selected.items())
             if name != "livingproof-common"]
 
