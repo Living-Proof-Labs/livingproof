@@ -51,3 +51,17 @@ Feature: Use the installed Living Proof Labs command home
     When I render a small MuJoCo scene offscreen
     Then the exit status is 0
     And the output contains "rendered 64x48 non-blank pixels"
+
+  Scenario: Each Living Proof Labs library in the image imports offline
+    Given the runtime installed image
+    When I import every module of each of these distributions
+      | distribution                   |
+      | livingproof-common             |
+      | livingproof-capability-report  |
+      | livingproof-verifier           |
+      | livingproof-evaluator          |
+      | livingproof-evaluator-run      |
+      | livingproof-evaluator-scenario |
+      | livingproof-sim-mujoco         |
+    Then the exit status is 0
+    And the output reports each of them at its locked version

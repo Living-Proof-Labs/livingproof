@@ -111,14 +111,26 @@ def stage_wheels():
     shutil.copyfile(common, ROOT / "dist/wheels" / common.name)
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     stage_locked_runtime_wheels(lock, ROOT / "dist/wheels")
-    root = next(package for package in lock["package"] if package["name"] == "livingproof")
-    versions = {package["name"]: package["version"]
-                for package in registry_runtime_packages(lock)}
-    (wheels / "image-requirements.txt").write_text("".join(
-        f"{item['name']}=={versions[item['name']]}\n"
-        for item in root.get("dev-dependencies", {}).get("image", [])
-        if not item.get("marker") or Marker(item["marker"]).evaluate()))
+    (wheels / "image-requirements.txt").write_text(image_requirements(lock))
     return version
+
+
+def image_requirements(lock):
+    """One exact requirement per image group entry for this interpreter, at its locked version.
+
+    Read from the lock rather than the staged closure, which leaves out Common (staged by its
+    own verified wheel step) although the group declares it.
+    """
+    packages = {}
+    for package in lock["package"]:
+        packages.setdefault(package["name"], []).append(package)
+    root, = packages["livingproof"]
+    lines = []
+    for item in root.get("dev-dependencies", {}).get("image", []):
+        if not item.get("marker") or Marker(item["marker"]).evaluate():
+            locked = _locked_package(packages[item["name"]], item)
+            lines.append(f"{item['name']}=={locked['version']}\n")
+    return "".join(lines)
 
 
 def build():
