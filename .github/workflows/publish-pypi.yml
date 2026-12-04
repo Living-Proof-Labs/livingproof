@@ -39,6 +39,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Only the shared metadata action below runs twine through the runner's uv.
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           version: '0.13.10'
@@ -64,29 +65,11 @@ jobs:
         uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/check-pypi-metadata@179c230099dc0a8516802ca2fd67f466c2a05818 # v9.18.5
         with:
           packages-dir: ${{ runner.temp }}/release-distributions
-      - name: Clean-install both exact distributions
+      # The released development image that .devcontainer pins, not the runner's tools. Each
+      # original archive gets its own fresh environment there.
+      - name: Clean-install both exact distributions in the released development image
         shell: bash
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP"
-          for archive in "livingproof-$RELEASE_VERSION-py3-none-any.whl" \
-              "livingproof-$RELEASE_VERSION.tar.gz"; do
-            env_dir="$(mktemp -d)"
-            uv --no-config venv --python 3.12 --no-python-downloads "$env_dir"
-            uv --no-config --no-cache pip install --python "$env_dir/bin/python" \
-              --index-url https://pypi.org/simple/ "release-distributions/$archive"
-            uv pip check --python "$env_dir/bin/python"
-            "$env_dir/bin/python" -c 'import importlib.metadata, os
-          assert importlib.metadata.version("livingproof") == os.environ["RELEASE_VERSION"]'
-            "$env_dir/bin/livingproof" --help
-            "$env_dir/bin/livingproof" plugins status |
-              grep -F 'livingproof-capability-report: not installed'
-            if "$env_dir/bin/livingproof" capability report --help > "$env_dir/missing-report" 2>&1; then
-              echo 'Capability Report was unexpectedly available in a standalone install'
-              exit 1
-            fi
-            grep -F 'No packages are installed automatically' "$env_dir/missing-report"
-          done
+        run: bash tools/run_archive_check.sh "$RUNNER_TEMP/release-distributions" "$RELEASE_VERSION"
       - name: Bind tested bytes to the publication job
         id: checksums
         shell: bash

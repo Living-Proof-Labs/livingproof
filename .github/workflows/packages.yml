@@ -50,6 +50,11 @@ jobs:
         env:
           LIVINGPROOF_GITHUB_TOKEN: ${{ github.token }}
         run: task dev:package
+      # The receiver's archive check, natively on each architecture, against these archives.
+      - name: Install each checkout archive separately in the released development image
+        env:
+          VERSION: ${{ inputs.version }}
+        run: bash tools/run_archive_check.sh dist "$VERSION"
       - name: Require clean exact tagged wheel provenance
         if: inputs.release-tag != ''
         env:
