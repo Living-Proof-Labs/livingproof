@@ -107,8 +107,13 @@ container and checks commands/completion again. It removes its own test containe
 This verifies the actual configuration lifecycle, not a live browser editor session.
 For a Debian mirror override of the packaging and runtime stages, export
 `APT_MIRROR` (an origin such as `https://cloudfront.debian.net`) before the explicit
-source build, `task dev:build`. The Ubuntu development stage keeps its own Ubuntu and
-ROS sources; every apt step is bounded, retried and stops on a failed index download.
+source build, `task dev:build`. The Ubuntu development stage keeps its Ubuntu sources;
+every apt step is bounded, retried and stops on a failed index download.
+The image disables the base image's packages.ros.org source (`Enabled: no` in
+`/etc/apt/sources.list.d/ros2.sources`), so neither its build nor a repository's own
+`apt-get update` (even with `--error-on=any`) depends on that server. ROS 2 Jazzy itself
+is already installed. To install more `ros-jazzy-*` packages with apt, delete that
+`Enabled: no` line as root before `apt-get update`.
 `task dev:*` and the devcontainer pass `HTTP_PROXY`, `HTTPS_PROXY`,
 `NO_PROXY` and their lowercase forms into the development container when the
 host has set them. To trust a TLS-intercepting proxy, set `DEV_CA_BUNDLE` to a

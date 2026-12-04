@@ -24,24 +24,13 @@ if [ -f "$sources/debian.sources" ]; then
 elif [ -n "${APT_MIRROR:-}" ]; then
     echo "install-build-tools: APT_MIRROR only replaces Debian sources; these sources are unchanged" >&2
 fi
-# APT_ONLY_SOURCES names one .sources file to read instead of every source, for a
-# stage that installs only from its distribution: the ROS 2 development stage reads
-# ubuntu.sources and does not depend on packages.ros.org, which stays configured.
-apt_sources=
-if [ -n "${APT_ONLY_SOURCES:-}" ]; then
-    parts="$(mktemp -d)"
-    apt_sources="-o Dir::Etc::sourcelist=$sources/$APT_ONLY_SOURCES -o Dir::Etc::sourceparts=$parts"
-    echo "install-build-tools: reading only $sources/$APT_ONLY_SOURCES" >&2
-    grep -h '^URIs:' "$sources/$APT_ONLY_SOURCES"
-else
-    grep -h '^URIs:' "$sources"/*.sources || true
-fi
+grep -h '^URIs:' "$sources"/*.sources || true
 attempts="${LPL_APT_ATTEMPTS:-3}"
 apt_options="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
 attempt=1
-# shellcheck disable=SC2086 # apt_ca, apt_options and apt_sources are deliberately split into words.
-until timeout -k 10 "${LPL_APT_UPDATE_TIMEOUT:-180}" apt-get $apt_ca $apt_options $apt_sources update --error-on=any &&
-    DEBIAN_FRONTEND=noninteractive timeout -k 10 "${LPL_APT_INSTALL_TIMEOUT:-600}" apt-get $apt_ca $apt_options $apt_sources install -y --no-install-recommends "$@"; do
+# shellcheck disable=SC2086 # apt_ca and apt_options are deliberately split into words.
+until timeout -k 10 "${LPL_APT_UPDATE_TIMEOUT:-180}" apt-get $apt_ca $apt_options update --error-on=any &&
+    DEBIAN_FRONTEND=noninteractive timeout -k 10 "${LPL_APT_INSTALL_TIMEOUT:-600}" apt-get $apt_ca $apt_options install -y --no-install-recommends "$@"; do
     if [ "$attempt" -ge "$attempts" ]; then
         echo "install-build-tools: apt failed $attempts times against the sources above; not retrying" >&2
         rm -f "$bundle"
@@ -52,5 +41,4 @@ until timeout -k 10 "${LPL_APT_UPDATE_TIMEOUT:-180}" apt-get $apt_ca $apt_option
     sleep "${LPL_APT_RETRY_DELAY:-15}"
 done
 rm -f "$bundle"
-[ -z "${parts:-}" ] || rmdir "$parts"
 rm -rf "${LPL_APT_LISTS_DIR:-/var/lib/apt/lists}"/*
