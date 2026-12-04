@@ -32,7 +32,7 @@ def run(script, stdin=None):
 
 @pytest.mark.parametrize('command', [
     'uv --version', 'uvx --version', 'task --version', 'node --version', 'npm --version',
-    'npx --version', 'mcap version', 'jq --version',
+    'npx --version', 'mcap --version', 'jq --version',
 ])
 def test_each_tool_runs_and_reports_a_version(command):
     assert VERSION.search(run(command))
