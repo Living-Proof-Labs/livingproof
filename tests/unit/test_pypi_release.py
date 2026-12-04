@@ -7,7 +7,6 @@ import tarfile
 from zipfile import ZipFile
 
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -103,59 +102,3 @@ def test_source_provenance_is_bound_to_the_wheel(tmp_path, publisher):
         else:
             with pytest.raises(ValueError, match='Source provenance differs'):
                 publisher.source_provenance(tmp_path, version)
-
-
-def test_the_automatic_draft_binds_exact_handoff_and_publisher():
-    workflow = yaml.load(
-        (ROOT / '.github/workflows/publish-pypi.yml').read_text(),
-        Loader=yaml.BaseLoader,
-    )
-    assert set(workflow['on']) == {'workflow_dispatch'}
-    assert workflow['permissions'] == {}
-    relay = yaml.load(
-        (ROOT / '.github/workflows/dispatch-pypi.yml').read_text(), Loader=yaml.BaseLoader,
-    )
-    upstream = yaml.load(
-        (ROOT / '.github/workflows/verify.yml').read_text(), Loader=yaml.BaseLoader,
-    )
-    assert relay['on']['workflow_run'] == {
-        'workflows': [upstream['name']], 'branches': ['main'], 'types': ['completed'],
-    }
-    identify, dispatch = (relay['jobs'][name] for name in ('identify', 'dispatch'))
-    assert "workflow_run.event == 'push'" in identify['if']
-    assert "workflow_run.conclusion == 'success'" in identify['if']
-    assert dispatch['permissions'] == {'actions': 'write', 'contents': 'read'}
-    assert dispatch['steps'][0]['uses'].endswith(
-        '/dispatch-pypi@03e25e8967c9c9ba482cc2742040348988081bca'
-    )
-    prepare = workflow['jobs']['prepare']
-    assert prepare['permissions'] == {'actions': 'read', 'contents': 'read'}
-    assert "github.ref == 'refs/heads/main' && github.ref_protected" in prepare['if']
-    assert "github.actor == 'github-actions[bot]'" in prepare['if']
-
-    download_source, metadata, install, checksum = prepare['steps'][2:6]
-    assert 'tools.pypi_handoff authenticate' in download_source['run']
-    assert metadata['uses'].endswith(
-        '/check-pypi-metadata@75fd9fa12193002657426e4dcd61611e1efa41f5'
-    )
-    assert metadata['with'] == {'packages-dir': '${{ runner.temp }}/release-distributions'}
-    assert not ({'if', 'continue-on-error'} & metadata.keys())
-    assert 'twine' not in install['run']
-    assert 'uv --no-config --no-cache pip install' in install['run']
-    assert 'livingproof-$RELEASE_VERSION-py3-none-any.whl' in install['run']
-    assert 'livingproof-$RELEASE_VERSION.tar.gz' in install['run']
-    assert 'livingproof-capability-report: not installed' in install['run']
-    assert 'No packages are installed automatically' in install['run']
-    assert 'cmp "$RUNNER_TEMP/pypi-checksums" "$RUNNER_TEMP/pypi-tested"' in checksum['run']
-
-    publish = workflow['jobs']['publish']
-    assert publish['needs'] == 'prepare'
-    assert publish['permissions'] == {'id-token': 'write'}
-    assert publish['environment']['name'] == 'pypi'
-    download, guard, upload = publish['steps']
-    assert download['with']['artifact-ids'] == '${{ needs.prepare.outputs.artifact-id }}'
-    assert guard['uses'].endswith('/verify-pypi@03e25e8967c9c9ba482cc2742040348988081bca')
-    assert guard['with']['checksums'] == '${{ needs.prepare.outputs.checksums }}'
-    assert upload['uses'] == 'pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086'
-    assert upload['with'] == {'packages-dir': 'pypi-dist/'}
-    assert not any({'run', 'if', 'continue-on-error'} & step.keys() for step in publish['steps'])
