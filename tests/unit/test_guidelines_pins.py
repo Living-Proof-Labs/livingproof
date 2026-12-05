@@ -25,7 +25,7 @@ USES = re.compile(
     rf"(?P<file>[\w.-]+\.ya?ml)@(?P<ref>\S+)\s*$",
     re.MULTILINE,
 )
-PRESET = re.compile(rf"^github>{REPO}:renovate-preset#(?P<ref>.+)$")
+PRESET = re.compile(rf"^github>{REPO}:(?:renovate-preset|renovate-batching/image)#(?P<ref>.+)$")
 SHARED_RELEASE_INPUTS = {"dry-run", "draft-release", "expected-version", "expected-commit"}
 SHARED_RELEASE_OUTPUTS = {"draft-created", "published", "version", "git-tag", "release-url", "commit"}
 
@@ -115,6 +115,7 @@ def test_every_guidelines_pin_is_a_full_release_tag():
 def test_workflow_call_and_renovate_preset_name_one_guidelines_release():
     # A partial bump (one pin moved, the other left behind) fails here.
     # Repos that only pin the preset still need exactly one release tag.
+    assert len(preset_refs()) == 1, "expected one shared Renovate preset"
     assert len(pinned_versions()) == 1, sorted(pinned_versions())
 
 
