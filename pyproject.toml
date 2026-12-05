@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling==1.27.0", "hatch-vcs==0.5.0", "livingproof-common>=1.0.66"]
+requires = ["hatchling==1.27.0", "hatch-vcs==0.5.0", "livingproof-common>=1.0.79"]
 build-backend = "hatchling.build"
 
 [project]
@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-dependencies = ["livingproof-common>=1.0.66", "click==8.5.1", "packaging==25.0"]
+dependencies = ["livingproof-common>=1.0.79", "click==8.5.1", "packaging==25.0"]
 
 [project.scripts]
 livingproof = "livingproof.cli:main"
@@ -29,13 +29,13 @@ path = "hatch_build.py"
 
 [dependency-groups]
 image = [
-    "livingproof-common==1.0.68",
-    "livingproof-capability-report==5.0.35",
-    "livingproof-verifier==6.4.9; python_version == '3.12'",
-    "livingproof-evaluator==1.17.0; python_version == '3.12'",
+    "livingproof-common==1.0.79",
+    "livingproof-capability-report==5.0.45",
+    "livingproof-verifier==6.4.11; python_version == '3.12'",
+    "livingproof-evaluator==1.17.4; python_version == '3.12'",
     "livingproof-evaluator-run==1.14.7; python_version == '3.12'",
-    "livingproof-evaluator-scenario==1.11.4; python_version == '3.12'",
-    "livingproof-sim-mujoco==3.10.11; python_version == '3.12'",
+    "livingproof-evaluator-scenario==1.11.8; python_version == '3.12'",
+    "livingproof-sim-mujoco==3.10.22; python_version == '3.12'",
 ]
 dev = [
     "pytest==8.4.2",
