@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Pinned runtime dependencies must match the lock and the offline image wheels.
+"""The offline image wheels and requirements follow uv.lock.
 
 The runtime image installs with ``pip --no-index`` from ``dist/wheels``. That
 directory may contain stale copies; ``tools/distributions.py`` then
-stages locked root wheels on top. A ``pyproject.toml`` pin that ``uv.lock``
-resolved differently, or that this staging leaves out, fails here.
+stages locked root wheels on top. ``pyproject.toml`` declares ``>=`` floors (#218);
+the exact versions come from ``uv.lock``.
 """
 import hashlib
 import importlib.util
@@ -22,41 +22,6 @@ def _distributions():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def exact_runtime_pins(text):
-    pins = {}
-    for requirement in tomllib.loads(text)["project"]["dependencies"]:
-        name, separator, version = requirement.partition("==")
-        if separator != "==" or not name or not version or any(
-                token in version for token in " ,;<>!"):
-            continue
-        pins[name] = version
-    return pins
-
-
-def resolved_versions(lock):
-    return {package["name"]: package["version"]
-            for package in lock["package"] if "version" in package}
-
-
-def registry_names(lock):
-    return {package["name"] for package in lock["package"]
-            if "registry" in package.get("source", {})}
-
-
-def test_pinned_runtime_dependencies_match_the_lock_and_image_wheels():
-    lock = tomllib.loads((ROOT / "uv.lock").read_text())
-    pins = exact_runtime_pins((ROOT / "pyproject.toml").read_text())
-    resolved = resolved_versions(lock)
-    assert pins, "expected exact runtime pins in pyproject.toml"
-    assert {name: resolved[name] for name in pins} == pins
-    staged = {package["name"]: package["version"]
-              for package in _distributions().registry_runtime_packages(lock)}
-    registry_pins = {name: version for name, version in pins.items()
-                     if name in registry_names(lock)}
-    assert registry_pins.items() <= staged.items()
-    assert staged["livingproof-capability-report"] == resolved["livingproof-capability-report"]
 
 
 def test_image_wheelhouse_replaces_stale_copies_with_locked_wheels(tmp_path):
@@ -105,8 +70,6 @@ def test_image_wheelhouse_replaces_stale_copies_with_locked_wheels(tmp_path):
 
 def test_image_group_does_not_change_standalone_requirements():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    assert any(r.startswith("livingproof-capability-report==")
-               for r in project["dependency-groups"]["image"])
     assert not any("livingproof-capability-report" in r for r in project["project"]["dependencies"])
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     names = {p["name"] for p in _distributions().registry_runtime_packages(lock)}
@@ -117,13 +80,10 @@ def test_image_group_does_not_change_standalone_requirements():
 def test_reporter_image_pin_uses_exact_pypi_distributions():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
     name = "livingproof-capability-report"
-    requirement, = [r for r in project["dependency-groups"]["image"] if r.startswith(name)]
-    dep, operator, version = requirement.partition("==")
-    assert dep == name and operator == "==" and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
     assert name not in project.get("tool", {}).get("uv", {}).get("sources", {})
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     package, = [p for p in _distributions().registry_runtime_packages(lock) if p["name"] == name]
-    assert package["version"] == version
+    version = package["version"]
     assert package["source"] == {"registry": "https://pypi.org/simple"}
     wheel, = package["wheels"]
     for dist, suffix in ((wheel, "-py3-none-any.whl"), (package["sdist"], ".tar.gz")):

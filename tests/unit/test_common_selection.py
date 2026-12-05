@@ -31,10 +31,6 @@ def test_current_selection_matches_project_and_lock():
     task = (ROOT / 'Taskfile.yml').read_text()
     assert 'tools/fetch_common.py --build' in task
     assert 'uv build --build-constraints dist/common-build-constraints.txt' in task
-    rules = json.loads((ROOT / 'renovate.json').read_text())['packageRules']
-    assert any(rule['matchManagers'] == ['pep621']
-               and rule['matchPackageNames'] == ['livingproof-common']
-               and rule['rangeStrategy'] == 'bump' for rule in rules)
 
 @pytest.fixture
 def upstream(tmp_path, monkeypatch):
