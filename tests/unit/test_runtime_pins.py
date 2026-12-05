@@ -209,15 +209,17 @@ def test_image_requirements_name_every_group_package_at_its_locked_version():
         p["version"] for p in lock["package"] if p["name"] == "livingproof-common")
 
 
-def test_renovate_bumps_the_image_group_living_proof_packages_together():
-    """Structural (#176): their exact pins lock each other, so a lone bump cannot resolve."""
+def test_renovate_uses_the_shared_image_batch():
+    """All image dependency updates use the shared grouping and schedule."""
     import json
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    names = {re.split(r"[=;<>! ]", requirement, maxsplit=1)[0]
-             for requirement in project["dependency-groups"]["image"]}
-    living_proof = {name for name in names if name.startswith("livingproof-")}
-    assert len(living_proof) > 1
-    rules = json.loads((ROOT / "renovate.json").read_text())["packageRules"]
-    groups = [rule for rule in rules if rule.get("groupName")
-              and living_proof <= set(rule.get("matchPackageNames", []))]
-    assert len(groups) == 1 and groups[0]["matchManagers"] == ["pep621"]
+
+    config = json.loads((ROOT / "renovate.json").read_text())
+    preset, = config["extends"]
+    assert re.fullmatch(
+        r"github>Living-Proof-Labs/collaboration-guidelines:renovate-batching/image#v\d+\.\d+\.\d+",
+        preset,
+    )
+    assert "pep621" in config["enabledManagers"]
+    batching = {"schedule", "groupName", "groupSlug", "updateNotScheduled"}
+    assert not batching.intersection(config)
+    assert all(not batching.intersection(rule) for rule in config["packageRules"])
