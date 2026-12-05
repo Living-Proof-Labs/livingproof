@@ -49,7 +49,8 @@ checks out the exact release tag, verifies equality with the verified workflow c
 and requires a published, stable, immutable release. It rebuilds the manual using the
 tested versioned wheel, saved images and scenario results, then runs browser checks.
 The visible manual identity and build record contain the same release version and tag.
-Pages retains its serialized current-main check; stale runs cannot replace it.
+Pages retains its serialized freshness check: a run whose release has been superseded by a newer
+published release skips, so it cannot replace the newer manual. Main moving alone does not skip it.
 
 For a delivery-only failure, rerun the failed documentation job from the original
 successful release run while its one-day Pages artifact still exists. If the

@@ -100,6 +100,7 @@ jobs:
       artifact-name: ${{ steps.package.outputs.artifact-name }}
       artifact-attempt: ${{ steps.package.outputs.artifact-attempt }}
       tar-sha256: ${{ steps.package.outputs.tar-sha256 }}
+      release-tag: ${{ needs.release.outputs.git-tag }}
     env:
       RELEASE_TAG: ${{ needs.release.outputs.git-tag }}
       RELEASE_VERSION: ${{ needs.release.outputs.version }}
@@ -203,6 +204,7 @@ jobs:
       MANUAL_NAME: ${{ needs.stable-manual.outputs.artifact-name }}
       MANUAL_ATTEMPT: ${{ needs.stable-manual.outputs.artifact-attempt }}
       MANUAL_DIGEST: ${{ needs.stable-manual.outputs.tar-sha256 }}
+      RELEASE_TAG: ${{ needs.stable-manual.outputs.release-tag }}
     steps:
       - name: Require the successful builder's same-run artifact identity
         shell: bash
@@ -269,24 +271,60 @@ jobs:
           verify_readback id "$ID_OUTCOME" "$ID_RETRY_OUTCOME"
           verify_readback name "$NAME_OUTCOME" "$NAME_RETRY_OUTCOME"
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
-      - name: Check freshest main immediately before deployment
+      - name: Check this release is still the latest published release
         id: freshness
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          export GIT_TERMINAL_PROMPT=0
-          main_ref=$(timeout 30s git -c credential.helper= ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main)
-          if [[ ! "$main_ref" =~ ^([0-9a-f]{40})[[:space:]]refs/heads/main$ ]]; then
-            echo "::error::Cannot determine the current main commit; refusing publication."
-            exit 1
-          fi
-          current_main="${BASH_REMATCH[1]}"
-          if [[ "$current_main" == "$GITHUB_SHA" ]]; then
-            echo "current=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "current=false" >> "$GITHUB_OUTPUT"
-            echo "Skipping stale documentation run $GITHUB_SHA; main is $current_main." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          python3 - <<'PYTHON'
+          import json
+          import os
+          import re
+          import sys
+          from urllib.request import Request, urlopen
+
+          # The manual is built from the release tag, so a run is stale only when a newer
+          # release has been published, never merely because main moved (#209). A newer
+          # release deploys its own manual; this one must not replace it.
+          tag_pattern = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+
+          def refuse(message):
+              print("::error::" + message, file=sys.stderr)
+              sys.exit(1)
+
+          if os.environ.get("GITHUB_REF") != "refs/heads/main":
+              refuse("Refusing publication outside main.")
+          ours = tag_pattern.fullmatch(os.environ.get("RELEASE_TAG", ""))
+          if not ours:
+              refuse("This run has no stable release tag; refusing publication.")
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+              "Cache-Control": "no-cache",
+          }
+          if os.environ.get("GH_TOKEN"):
+              headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
+          url = f"{os.environ['GITHUB_API_URL']}/repos/{os.environ['GITHUB_REPOSITORY']}/releases/latest"
+          try:
+              with urlopen(Request(url, headers=headers), timeout=30) as response:
+                  latest = json.load(response)
+          except Exception as error:
+              refuse(f"Cannot read the latest published release ({type(error).__name__}); refusing publication.")
+          tag = latest.get("tag_name") if isinstance(latest, dict) else None
+          newest = tag_pattern.fullmatch(tag) if isinstance(tag, str) else None
+          if not newest or latest.get("draft") is not False or latest.get("prerelease") is not False:
+              refuse("The latest release is not a stable published release; refusing publication.")
+          current = tuple(map(int, ours.groups())) >= tuple(map(int, newest.groups()))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"current={str(current).lower()}\n")
+          if not current:
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                  summary.write(
+                      f"Skipping superseded documentation {os.environ['RELEASE_TAG']}; "
+                      f"{tag} is the latest published release and deploys its own manual.\n")
+          PYTHON
       - name: Deploy the verified documentation
         if: steps.freshness.outputs.current == 'true'
         id: deployment

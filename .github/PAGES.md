@@ -13,8 +13,13 @@ dependencies, runs containers or starts a browser.
 The release tag must resolve to the same commit as the verified workflow. Its
 published stable release record must be immutable and match the selected version.
 Inside the deployment concurrency lock, the job reads the public repository's
-current `main` without credentials immediately before the deployment action. Stale runs skip delivery; missing, malformed
-or unavailable refs fail closed. Release jobs are not cancelled.
+latest published release (with the workflow token, which grants no extra access) immediately
+before the deployment action. The manual is built from the release tag, so a run is stale
+only when a newer stable release has been published; that release deploys its own manual,
+and the older run skips. Main moving during the release run, such as a Renovate bump
+merged meanwhile, never skips the deployment, so the live docs always end on the latest
+published release (#209). A missing, malformed, draft or unavailable release record, or a
+run outside `main`, fails closed. Release jobs are not cancelled.
 
 The builder downloads the same run's versioned package images,
 wheelhouse and scenario results. It rebuilds the manual from the checked release
