@@ -30,29 +30,31 @@ HINT = ("Use NAME=VERSION for an exact released version (for example "
 NAME = r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?"
 
 
+VERSION = r"[0-9][0-9A-Za-z.!+_-]*"
+
+
 def parse_spec(spec):
     """Return (canonical name, normalized exact version or None for the latest)."""
-    # Only `NAME=VERSION` and a bare `NAME` exist; no operator, range, wildcard,
-    # extra, URL or path is accepted, so a report names the versions that produced it.
-    if re.search(r"[<>~^,*;@\[\]/\\\s:]|!=", spec):
-        raise ValueError(f"Unsupported spec {spec!r}: ranges, wildcards, extras, URLs and paths "
-                         f"are not accepted. {HINT}")
+    # Only `NAME=VERSION` and a bare `NAME` exist; anything else (operators, ranges,
+    # wildcards, extras, URLs, paths) fails these patterns, so a report names the
+    # exact versions that produced it.
     if '==' in spec:
-        match = re.fullmatch(f"({NAME})={{2,3}}([^=]+)", spec)
+        match = re.fullmatch(f"({NAME})={{2,3}}({VERSION})", spec)
         suggestion = f" Write {match[1]}={match[2]} instead." if match else ''
         raise ValueError(f"Unsupported spec {spec!r}: '==' is not used.{suggestion} {HINT}")
     name, equals, version = spec.partition('=')
-    if not re.fullmatch(NAME, name):
-        raise ValueError(f"Unsupported spec {spec!r}: expected a distribution name. {HINT}")
-    if not equals:
+    if re.fullmatch(NAME, name) and equals and re.fullmatch(f"[vV]{VERSION}", version):
+        raise ValueError(f"Unsupported spec {spec!r}: versions carry no 'v' prefix. "
+                         f"Write {name}={version[1:]} instead. {HINT}")
+    if re.fullmatch(NAME, name) and not equals:
         return canonicalize_name(name), None
-    try:
-        if not version or '=' in version:
-            raise ValueError
-        return identity(name, version)
-    except ValueError:
-        raise ValueError(f"Unsupported spec {spec!r}: {version!r} is not an exact version. "
-                         f"{HINT}") from None
+    if re.fullmatch(NAME, name) and re.fullmatch(VERSION, version):
+        try:
+            return identity(name, version)
+        except ValueError:
+            pass
+    raise ValueError(f"Unsupported spec {spec!r}: not NAME=VERSION or a bare NAME; ranges, "
+                     f"wildcards, extras, URLs and paths are not accepted. {HINT}")
 
 
 def snapshot():
@@ -164,7 +166,7 @@ def install_python(specs):
     for spec in specs:
         name, version = parse_spec(spec)
         if name in targets:
-            raise ValueError(f'{name} is named more than once.')
+            raise ValueError(f'{name} is named more than once. {HINT}')
         targets[name] = version
     if not targets:
         raise ValueError(f'Name at least one package. {HINT}')
@@ -234,8 +236,15 @@ def install_python(specs):
     return list(targets.items())
 
 
+def removed_version_option(ctx, _param, value):
+    if value:
+        raise click.UsageError(f'--version was removed. {HINT}', ctx)
+
+
 @click.command('install')
 @click.argument('specs', nargs=-1, required=True)
+@click.option('--version', is_flag=True, hidden=True, expose_value=False,
+              callback=removed_version_option)
 @click.option('--json', 'as_json', is_flag=True,
               help='Print the exact installed versions as JSON.')
 def install(specs, as_json):
