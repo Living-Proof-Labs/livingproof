@@ -41,10 +41,25 @@ def test_double_equals_rejected_with_hint(spec):
 
 @pytest.mark.parametrize('spec', ['a>=1', 'a<=1', 'a~=1', 'a!=1', 'a<2', 'a>1', 'a=1.*',
                                   'a=1,<2', 'a=^1', 'a[extra]=1', 'a=', 'a=1=2', '../a',
-                                  'https://x/a', './a', '/tmp/a.whl', 'a @ https://x/a', '-flag'])
+                                  'https://x/a', './a', '/tmp/a.whl', 'a @ https://x/a', '-flag',
+                                  'a=1;x', 'a=1 ', ' a', 'a:1', 'a=x1', 'a==>1'])
 def test_ranges_wildcards_extras_urls_paths_rejected_with_hint(spec):
-    with pytest.raises(ValueError, match=HINT):
+    with pytest.raises(ValueError, match=HINT) as error:
         installer.parse_spec(spec)
+    assert 'Write ' not in str(error.value)
+
+
+@pytest.mark.parametrize('spec,fixed', [('six=v1.16.0', 'six=1.16.0'), ('six=V2', 'six=2')])
+def test_v_prefix_rejected_with_hint(spec, fixed):
+    with pytest.raises(ValueError, match=HINT) as error:
+        installer.parse_spec(spec)
+    assert f"no 'v' prefix. Write {fixed} instead" in str(error.value)
+
+
+def test_duplicate_name_rejected_with_hint(monkeypatch):
+    monkeypatch.setattr(installer, 'pip', lambda _: pytest.fail('pip must not run'))
+    with pytest.raises(ValueError, match=f'six is named more than once. .*{HINT}'):
+        installer.install_python(['six=1.16.0', 'Six=1.17.0'])
 
 
 @pytest.mark.parametrize('specs', [['../a=1'], ['https://x/a'], ['a>=1'], ['a==1'],
@@ -132,7 +147,8 @@ def test_user_entry_preflight_retained_requirements_and_offline_apply(tmp_path, 
 def test_version_option_is_gone_and_existing_commands():
     runner = CliRunner()
     result = runner.invoke(main, ['install', 'example', '--version', '1.0'])
-    assert result.exit_code == 2 and "No such option '--version'" in result.output
+    assert result.exit_code == 2 and '--version was removed.' in result.output
+    assert HINT in result.output and 'No such option' not in result.output
     assert runner.invoke(main, ['install']).exit_code != 0
     assert runner.invoke(main, ['plugins', 'install', '--help']).exit_code == 0
     assert '--version' in runner.invoke(main, ['plugins', 'install', '--help']).output

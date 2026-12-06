@@ -190,7 +190,7 @@ root = Path.cwd() / 'packages'
 assert Path(livingproof.__file__).is_relative_to(root), livingproof.__file__
 assert not metadata.entry_points(group='livingproof.capability.commands'), 'Manual must use root CLI only'
 def walk(command, name):
-    result = [{'command': name, 'options': [opt for p in command.params if isinstance(p, click.Option) for opt in p.opts]}]
+    result = [{'command': name, 'options': [opt for p in command.params if isinstance(p, click.Option) and not p.hidden for opt in p.opts]}]
     if isinstance(command, click.Group):
         ctx = click.Context(command)
         for child in command.list_commands(ctx):

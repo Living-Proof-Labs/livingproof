@@ -358,7 +358,7 @@ after building and exercising the candidate images to browse
 In the dedicated virtualenv running Living Proof (with pip installed), run:
 
 ```sh
-livingproof install livingproof-capability-report=5.1.0 livingproof-common=3.4.0
+livingproof install livingproof-capability-report=5.1.0 livingproof-common=1.0.86
 livingproof install more-itertools
 ```
 
