@@ -100,17 +100,27 @@ def wheel_url(url):
     return filename
 
 
+def refuse_unnamed_changes(items, before, targets):
+    """The one place that refuses a plan changing an installed package nobody named."""
+    for item in items:
+        name, proposed = identity(item['metadata']['name'], item['metadata']['version'])
+        if name not in targets and name in before and proposed != before[name][0]:
+            raise ValueError(f'Plan would change {name} {before[name][0]} -> {proposed}, '
+                             'which was not named; name it to change it.')
+
+
 def stage_plan(report, before, targets, directory):
     if report.get('version') != '1':
         raise ValueError('Unsupported pip report format.')
+    refuse_unnamed_changes(report['install'], before, targets)
     final = dict(before)
     selected = []
     seen = set()
     for item in report['install']:
         info = item['metadata']
         name, value = identity(info['name'], info['version'])
-        if name in seen or (name not in targets and name in before and before[name][0] != value):
-            raise ValueError('Plan would change a retained package or contains duplicates.')
+        if name in seen:
+            raise ValueError('Plan contains duplicates.')
         seen.add(name)
         url = item['download_info']['url']
         filename = wheel_url(url)
@@ -207,10 +217,7 @@ def install_python(specs):
         plan = json.loads(report.read_text())
         # Always apply the authenticated targets, even if pip regards the locally
         # installed same-version distribution as satisfied. Keep retained bytes.
-        for item in plan['install']:
-            retained, proposed = identity(item['metadata']['name'], item['metadata']['version'])
-            if retained not in targets and retained in before and proposed != before[retained][0]:
-                raise ValueError('Plan would change a retained package.')
+        refuse_unnamed_changes(plan['install'], before, targets)
         plan['install'] = [item for item in plan['install']
                            if canonicalize_name(item['metadata']['name']) not in targets
                            and canonicalize_name(item['metadata']['name']) not in before]

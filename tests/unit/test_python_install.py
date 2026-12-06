@@ -290,4 +290,13 @@ def test_plan_that_changes_an_unnamed_package_is_refused(environment):
     fake = environment({'a': {'2.0': ('b>=2',)}, 'b': {'1.0': (), '2.0': ()}}, before)
     result = CliRunner().invoke(main, ['install', 'a=2.0'])
     assert result.exit_code == 1
+    assert 'Plan would change b 1.0 -> 2.0, which was not named' in result.output
     assert not any('--require-hashes' in call for call in fake.calls)
+
+
+def test_stage_plan_refuses_unnamed_change_before_download(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer, 'urlopen', lambda *a, **k: pytest.fail('download'))
+    plan = report()
+    plan['install'] += report('retained', '3')['install']
+    with pytest.raises(ValueError, match='would change retained 2 -> 3, which was not named'):
+        installer.stage_plan(plan, {'retained': ('2', ())}, {'example': '1.0'}, tmp_path)
