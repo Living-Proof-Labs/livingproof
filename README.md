@@ -358,13 +358,21 @@ after building and exercising the candidate images to browse
 In the dedicated virtualenv running Living Proof (with pip installed), run:
 
 ```sh
-livingproof install more-itertools --version 10.8.0
+livingproof install livingproof-capability-report=5.1.0 livingproof-common=3.4.0
+livingproof install more-itertools
 ```
 
-This accepts any normalized Python distribution name and an exact PEP 440
-version. Libraries need no registration; installed capability entry points are
-still discovered automatically. URLs, paths, extras and version ranges are not
-accepted. The command resolves wheels from canonical PyPI, preserves unrelated
+Each spec is `NAME=VERSION` (a single `=`, any normalized Python distribution
+name and an exact PEP 440 version) or a bare `NAME` for the latest released
+version. All specs are resolved and checked as one plan, so packages that only
+fit together can be installed together. `==`, version ranges (`>=`, `<=`, `~=`,
+`!=`, `<`, `>`), wildcards, URLs, paths and extras are refused with a hint to
+use `NAME=VERSION`; this keeps the exact versions behind a report unambiguous.
+After installing, the command prints the exact version installed for each package
+(a bare name reports the version it resolved to); add `--json` for
+`{"installed": [{"name": ..., "version": ...}]}`. Libraries need no
+registration; installed capability entry points are
+still discovered automatically. The command resolves wheels from canonical PyPI, preserves unrelated
 installed versions, and checks the active base requirements of all retained
 packages (including Living Proof) before changing the environment. If a request
 conflicts, use a separate compatible virtualenv; this command does not upgrade

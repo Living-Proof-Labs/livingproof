@@ -20,12 +20,47 @@ def report(name='example', version='1.0', requirements=()):
     }]}
 
 
-@pytest.mark.parametrize('name,version', [('../a', '1'), ('https://x/a', '1'),
-    ('--flag', '1'), ('a[extra]', '1'), ('a', '>=1'), ('a', '1.*')])
-def test_reject_input_before_pip(monkeypatch, name, version):
+HINT = 'NAME=VERSION'
+
+
+@pytest.mark.parametrize('spec,expected', [
+    ('example=1.0', ('example', '1.0')),
+    ('Example_Package=1.0RC1', ('example-package', '1.0rc1')),
+    ('example', ('example', None)),
+])
+def test_parse_name_version_and_bare_name(spec, expected):
+    assert installer.parse_spec(spec) == expected
+
+
+@pytest.mark.parametrize('spec', ['a==1.0', 'a===1.0', 'a=='])
+def test_double_equals_rejected_with_hint(spec):
+    with pytest.raises(ValueError, match=HINT) as error:
+        installer.parse_spec(spec)
+    assert ('Write a=1.0 instead' in str(error.value)) == (spec != 'a==')
+
+
+@pytest.mark.parametrize('spec', ['a>=1', 'a<=1', 'a~=1', 'a!=1', 'a<2', 'a>1', 'a=1.*',
+                                  'a=1,<2', 'a=^1', 'a[extra]=1', 'a=', 'a=1=2', '../a',
+                                  'https://x/a', './a', '/tmp/a.whl', 'a @ https://x/a', '-flag'])
+def test_ranges_wildcards_extras_urls_paths_rejected_with_hint(spec):
+    with pytest.raises(ValueError, match=HINT):
+        installer.parse_spec(spec)
+
+
+@pytest.mark.parametrize('specs', [['../a=1'], ['https://x/a'], ['a>=1'], ['a==1'],
+                                   ['a=1', 'b==2'], ['a=1', 'A=2'], []])
+def test_reject_input_before_pip(monkeypatch, specs):
     monkeypatch.setattr(installer, 'pip', lambda _: pytest.fail('pip must not run'))
+    monkeypatch.setattr(installer, 'snapshot', lambda: pytest.fail('no environment read'))
     with pytest.raises(ValueError):
-        installer.install_python(name, version)
+        installer.install_python(specs)
+
+
+def test_cli_rejections_show_hint_before_any_change(monkeypatch):
+    monkeypatch.setattr(installer, 'pip', lambda _: pytest.fail('pip must not run'))
+    for spec in ['example==1.0', 'example>=1.0']:
+        result = CliRunner().invoke(main, ['install', spec])
+        assert result.exit_code != 0 and HINT in result.output
 
 
 def test_normalized_name():
@@ -42,7 +77,7 @@ def test_normalized_name():
 def test_whole_environment_conflicts_before_download(tmp_path, monkeypatch, before, candidate):
     monkeypatch.setattr(installer, 'urlopen', lambda *a, **k: pytest.fail('download'))
     with pytest.raises(ValueError):
-        installer.stage_plan(candidate, before, 'example', '1.0', tmp_path)
+        installer.stage_plan(candidate, before, {'example': '1.0'}, tmp_path)
 
 
 def test_download_hash_and_locked_plan(tmp_path, monkeypatch):
@@ -51,7 +86,7 @@ def test_download_hash_and_locked_plan(tmp_path, monkeypatch):
             return 'https://files.pythonhosted.org/packages/example-1.0-py3-none-any.whl'
     monkeypatch.setattr(installer, 'urlopen', lambda *a, **k: Response(b'wheel'))
     lines = installer.stage_plan(report(), {'example': ('1.0', ('local-only>=1',))},
-                                 'example', '1.0', tmp_path)
+                                 {'example': '1.0'}, tmp_path)
     assert len(lines) == 1 and '--hash=sha256:' in lines[0]
     assert (tmp_path / 'example-1.0-py3-none-any.whl').read_bytes() == b'wheel'
     bad = report()
@@ -59,7 +94,7 @@ def test_download_hash_and_locked_plan(tmp_path, monkeypatch):
     other = tmp_path / 'other'
     other.mkdir()
     with pytest.raises(ValueError, match='checksum'):
-        installer.stage_plan(bad, {}, 'example', '1.0', other)
+        installer.stage_plan(bad, {}, {'example': '1.0'}, other)
 
 
 @pytest.mark.parametrize('url', ['https://evil.test/a.whl', 'file:///a.whl',
@@ -68,7 +103,7 @@ def test_wrong_source_or_not_wheel(tmp_path, url):
     candidate = report()
     candidate['install'][0]['download_info']['url'] = url
     with pytest.raises(ValueError):
-        installer.stage_plan(candidate, {}, 'example', '1.0', tmp_path)
+        installer.stage_plan(candidate, {}, {'example': '1.0'}, tmp_path)
 
 
 def test_user_entry_preflight_retained_requirements_and_offline_apply(tmp_path, monkeypatch):
@@ -89,16 +124,20 @@ def test_user_entry_preflight_retained_requirements_and_offline_apply(tmp_path, 
             assert '--no-index' in args and '--no-deps' in args and '--require-hashes' in args
     monkeypatch.setattr(installer, 'pip', fake_pip)
     monkeypatch.setattr(installer, 'stage_plan', lambda *a: ['fixture --hash=sha256:abc\n'])
-    result = CliRunner().invoke(main, ['install', 'example', '--version', '1.0'])
+    result = CliRunner().invoke(main, ['install', 'example=1.0'])
     assert result.exit_code == 0, result.output
     assert len(calls) == 3
 
 
-def test_missing_version_and_existing_commands():
+def test_version_option_is_gone_and_existing_commands():
     runner = CliRunner()
-    assert runner.invoke(main, ['install', 'example']).exit_code != 0
+    result = runner.invoke(main, ['install', 'example', '--version', '1.0'])
+    assert result.exit_code == 2 and "No such option '--version'" in result.output
+    assert runner.invoke(main, ['install']).exit_code != 0
     assert runner.invoke(main, ['plugins', 'install', '--help']).exit_code == 0
-    assert '--version' in runner.invoke(main, ['install', '--help']).output
+    assert '--version' in runner.invoke(main, ['plugins', 'install', '--help']).output
+    help_text = runner.invoke(main, ['install', '--help']).output
+    assert '--version' not in help_text and HINT in help_text
 
 
 def test_pip_is_current_interpreter_and_no_configuration(monkeypatch):
@@ -123,11 +162,132 @@ def test_preflight_detects_concurrent_installer_without_apply(tmp_path, monkeypa
         Path(args[args.index('--report') + 1]).write_text(json.dumps(report()))
     monkeypatch.setattr(installer, 'pip', planning_only)
     monkeypatch.setattr(installer, 'stage_plan', lambda *a: ['fixture\n'])
-    result = CliRunner().invoke(main, ['install', 'example', '--version', '1.0'])
+    result = CliRunner().invoke(main, ['install', 'example=1.0'])
     assert result.exit_code == 1 and 'changed during preflight' in result.output
 
 
 def test_unchanged_installed_version_is_not_provenance(tmp_path):
     with pytest.raises(ValueError, match='exact requested'):
         installer.stage_plan({'version': '1', 'install': []},
-                             {'example': ('1.0', ())}, 'example', '1', tmp_path)
+                             {'example': ('1.0', ())}, {'example': '1'}, tmp_path)
+
+
+class Pypi:
+    """Fake pip: a package index plus the dry-run reports pip would write."""
+
+    def __init__(self, index, before):
+        self.index = index  # {name: {version: requires_dist}}
+        self.before = before
+        self.calls = []
+        self.constraints = []
+
+    def item(self, name, version):
+        return report(name, version, self.index[name][version])['install'][0]
+
+    def __call__(self, args):
+        self.calls.append(args)
+        if '--dry-run' not in args:
+            return
+        if '--no-deps' in args:
+            selected = []
+            for text in args[args.index('--index-url') + 2:]:
+                name, _, version = text.partition('==')
+                version = version or max(self.index[name], key=installer.Version)
+                selected.append(self.item(name, version))
+        else:
+            selected = []
+            for text in Path(args[args.index('-r') + 1]).read_text().split():
+                if text.startswith('https://'):
+                    stem = text.rsplit('/', 1)[-1].removesuffix('-py3-none-any.whl')
+                    name, version = stem.split('-')
+                    selected.append(self.item(name, version))
+                    continue
+                requirement = installer.Requirement(text)
+                self.constraints = Path(args[args.index('-c') + 1]).read_text().split()
+                name = requirement.name
+                if not any(i['metadata']['name'] == name for i in selected):
+                    version = max((v for v in self.index[name]
+                                   if requirement.specifier.contains(v)), key=installer.Version,
+                                  default=None)
+                    if version is None:
+                        raise ValueError('pip refused the operation: no match')
+                    selected.append(self.item(name, version))
+        Path(args[args.index('--report') + 1]).write_text(
+            json.dumps({'version': '1', 'install': selected}))
+
+
+@pytest.fixture
+def environment(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer.sys, 'prefix', str(tmp_path))
+    monkeypatch.setattr(installer.site, 'ENABLE_USER_SITE', False)
+    (tmp_path / 'pyvenv.cfg').write_text('include-system-site-packages = false\n')
+
+    class Response(io.BytesIO):
+        def geturl(self):
+            return 'https://files.pythonhosted.org/packages/x.whl'
+    monkeypatch.setattr(installer, 'urlopen', lambda *a, **k: Response(b'wheel'))
+
+    def build(index, before):
+        fake = Pypi(index, before)
+        monkeypatch.setattr(installer, 'snapshot', lambda: before)
+        monkeypatch.setattr(installer, 'pip', fake)
+        return fake
+    return build
+
+
+def applied(fake):
+    locked = fake.calls[-1]
+    assert '--require-hashes' in locked
+    return locked
+
+
+def test_single_spec_installs_exact_version(environment):
+    fake = environment({'example': {'1.0': (), '2.0': ()}}, {})
+    result = CliRunner().invoke(main, ['install', 'example=1.0'])
+    assert result.exit_code == 0, result.output
+    assert 'Installed example=1.0' in result.output and 'example=2.0' not in result.output
+    assert len(fake.calls) == 3
+
+
+def test_several_specs_install_in_one_plan(environment):
+    fake = environment({'a': {'1.0': ()}, 'b': {'2.0': ()}}, {})
+    result = CliRunner().invoke(main, ['install', 'a=1.0', 'b=2.0'])
+    assert result.exit_code == 0, result.output
+    assert 'Installed a=1.0' in result.output and 'Installed b=2.0' in result.output
+    assert len(fake.calls) == 3  # one target resolution, one plan, one apply
+
+
+def test_bare_name_resolves_and_records_the_latest(environment):
+    environment({'example': {'1.0': (), '2.0': (), '10.0': ()}}, {})
+    result = CliRunner().invoke(main, ['install', 'example', '--json'])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output) == {'installed': [{'name': 'example', 'version': '10.0'}]}
+
+
+def test_downgrade_installs_the_older_exact_version(environment):
+    environment({'example': {'1.0': (), '2.0': ()}}, {'example': ('2.0', ())})
+    result = CliRunner().invoke(main, ['install', 'example=1.0', '--json'])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)['installed'] == [{'name': 'example', 'version': '1.0'}]
+
+
+def test_specs_that_only_fit_together_install_as_one_plan(environment):
+    # The installed b=1.0 would block a=2.0 alone; naming both lets the plan fit.
+    before = {'a': ('1.0', ()), 'b': ('1.0', ())}
+    fake = environment({'a': {'1.0': (), '2.0': ('b>=2',)}, 'b': {'1.0': (), '2.0': ()}}, before)
+    alone = CliRunner().invoke(main, ['install', 'a=2.0'])
+    assert alone.exit_code == 1
+    result = CliRunner().invoke(main, ['install', 'a=2.0', 'b=2.0', '--json'])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)['installed'] == [{'name': 'a', 'version': '2.0'},
+                                                       {'name': 'b', 'version': '2.0'}]
+    # Neither named package is held at its installed version while planning.
+    assert fake.constraints == []
+
+
+def test_plan_that_changes_an_unnamed_package_is_refused(environment):
+    before = {'a': ('1.0', ()), 'b': ('1.0', ())}
+    fake = environment({'a': {'2.0': ('b>=2',)}, 'b': {'1.0': (), '2.0': ()}}, before)
+    result = CliRunner().invoke(main, ['install', 'a=2.0'])
+    assert result.exit_code == 1
+    assert not any('--require-hashes' in call for call in fake.calls)

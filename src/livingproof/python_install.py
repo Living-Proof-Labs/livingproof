@@ -25,6 +25,36 @@ def identity(name, version):
     return canonicalize_name(name), str(Version(version))
 
 
+HINT = ("Use NAME=VERSION for an exact released version (for example "
+        "livingproof-common=3.4.0), or a bare NAME for the latest release.")
+NAME = r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?"
+
+
+def parse_spec(spec):
+    """Return (canonical name, normalized exact version or None for the latest)."""
+    # Only `NAME=VERSION` and a bare `NAME` exist; no operator, range, wildcard,
+    # extra, URL or path is accepted, so a report names the versions that produced it.
+    if re.search(r"[<>~^,*;@\[\]/\\\s:]|!=", spec):
+        raise ValueError(f"Unsupported spec {spec!r}: ranges, wildcards, extras, URLs and paths "
+                         f"are not accepted. {HINT}")
+    if '==' in spec:
+        match = re.fullmatch(f"({NAME})={{2,3}}([^=]+)", spec)
+        suggestion = f" Write {match[1]}={match[2]} instead." if match else ''
+        raise ValueError(f"Unsupported spec {spec!r}: '==' is not used.{suggestion} {HINT}")
+    name, equals, version = spec.partition('=')
+    if not re.fullmatch(NAME, name):
+        raise ValueError(f"Unsupported spec {spec!r}: expected a distribution name. {HINT}")
+    if not equals:
+        return canonicalize_name(name), None
+    try:
+        if not version or '=' in version:
+            raise ValueError
+        return identity(name, version)
+    except ValueError:
+        raise ValueError(f"Unsupported spec {spec!r}: {version!r} is not an exact version. "
+                         f"{HINT}") from None
+
+
 def snapshot():
     found = {}
     for dist in metadata.distributions():
@@ -70,7 +100,7 @@ def wheel_url(url):
     return filename
 
 
-def stage_plan(report, before, target, version, directory):
+def stage_plan(report, before, targets, directory):
     if report.get('version') != '1':
         raise ValueError('Unsupported pip report format.')
     final = dict(before)
@@ -79,7 +109,7 @@ def stage_plan(report, before, target, version, directory):
     for item in report['install']:
         info = item['metadata']
         name, value = identity(info['name'], info['version'])
-        if name in seen or (name != target and name in before and before[name][0] != value):
+        if name in seen or (name not in targets and name in before and before[name][0] != value):
             raise ValueError('Plan would change a retained package or contains duplicates.')
         seen.add(name)
         url = item['download_info']['url']
@@ -92,8 +122,10 @@ def stage_plan(report, before, target, version, directory):
             raise ValueError('Missing valid SHA-256 for selected wheel.')
         final[name] = (value, tuple(info.get('requires_dist', ())))
         selected.append((url, filename, digest))
-    if target not in seen or Version(final[target][0]) != Version(version):
-        raise ValueError('Plan does not install the exact requested version.')
+    for target, version in targets.items():
+        if target not in seen or (version is not None
+                                  and Version(final[target][0]) != Version(version)):
+            raise ValueError('Plan does not install the exact requested version.')
     # Check the entire resulting environment, including the retained root and
     # reverse dependencies. pip remains responsible for dependency resolution.
     for name, (_, requirements) in final.items():
@@ -116,8 +148,16 @@ def stage_plan(report, before, target, version, directory):
     return lines
 
 
-def install_python(name, version):
-    name, version = identity(name, version)
+def install_python(specs):
+    """Install every spec as one plan; return [(name, installed version), ...]."""
+    targets = {}
+    for spec in specs:
+        name, version = parse_spec(spec)
+        if name in targets:
+            raise ValueError(f'{name} is named more than once.')
+        targets[name] = version
+    if not targets:
+        raise ValueError(f'Name at least one package. {HINT}')
     if sys.prefix == sys.base_prefix or site.ENABLE_USER_SITE:
         raise ValueError('Use a dedicated virtualenv running Living Proof with pip installed.')
     config = Path(sys.prefix) / 'pyvenv.cfg'
@@ -129,26 +169,34 @@ def install_python(name, version):
         work = Path(temporary)
         constraints = work / 'constraints.txt'
         constraints.write_text(''.join(f'{n}=={v}\n' for n, (v, _) in sorted(before.items())
-                                       if n != name))
+                                       if n not in targets))
         # Installed version labels do not establish PyPI origin or wheel bytes.
         target_report = work / 'target.json'
         pip(['install', '--dry-run', '--ignore-installed', '--no-deps',
              '--report', str(target_report), '--only-binary=:all:',
-             '--index-url', 'https://pypi.org/simple', f'{name}=={version}'])
+             '--index-url', 'https://pypi.org/simple',
+             *(n if v is None else f'{n}=={v}' for n, v in targets.items())])
         target_plan = json.loads(target_report.read_text())
-        if target_plan.get('version') != '1' or len(target_plan['install']) != 1:
-            raise ValueError('PyPI must select exactly one target wheel.')
-        target_item = target_plan['install'][0]
-        info = target_item['metadata']
-        target_name, target_version = identity(info['name'], info['version'])
-        if target_name != name or Version(target_version) != Version(version):
-            raise ValueError('PyPI target differs from the requested name/version.')
-        target_url = target_item['download_info']['url']
-        wheel_url(target_url)
-        requirements = [target_url]
-        requirements.extend(str(req) for req in active_requirements(info.get('requires_dist', ())))
+        if target_plan.get('version') != '1' or len(target_plan['install']) != len(targets):
+            raise ValueError('PyPI must select exactly one wheel for each named package.')
+        target_items = {}
+        for item in target_plan['install']:
+            info = item['metadata']
+            target_name, target_version = identity(info['name'], info['version'])
+            wanted = targets.get(target_name, False)
+            if (wanted is False or target_name in target_items
+                    or (wanted is not None and Version(target_version) != Version(wanted))):
+                raise ValueError('PyPI target differs from the requested name/version.')
+            wheel_url(item['download_info']['url'])
+            target_items[target_name] = item
+            # A bare name records the version it resolved to.
+            targets[target_name] = target_version
+        requirements = [item['download_info']['url'] for item in target_items.values()]
+        for item in target_items.values():
+            requirements.extend(str(req) for req in
+                                active_requirements(item['metadata'].get('requires_dist', ())))
         for n, (_, deps) in before.items():
-            if n != name:
+            if n not in targets:
                 requirements.extend(str(req) for req in active_requirements(deps))
         requested = work / 'requested.txt'
         requested.write_text('\n'.join(requirements) + '\n')
@@ -157,17 +205,17 @@ def install_python(name, version):
              '--index-url', 'https://pypi.org/simple', '-c', str(constraints),
              '-r', str(requested)])
         plan = json.loads(report.read_text())
-        # Always apply the authenticated target, even if pip regards the locally
+        # Always apply the authenticated targets, even if pip regards the locally
         # installed same-version distribution as satisfied. Keep retained bytes.
         for item in plan['install']:
             retained, proposed = identity(item['metadata']['name'], item['metadata']['version'])
-            if retained != name and retained in before and proposed != before[retained][0]:
+            if retained not in targets and retained in before and proposed != before[retained][0]:
                 raise ValueError('Plan would change a retained package.')
         plan['install'] = [item for item in plan['install']
-                           if canonicalize_name(item['metadata']['name']) != name
+                           if canonicalize_name(item['metadata']['name']) not in targets
                            and canonicalize_name(item['metadata']['name']) not in before]
-        plan['install'].append(target_item)
-        lines = stage_plan(plan, before, name, version, work)
+        plan['install'].extend(target_items.values())
+        lines = stage_plan(plan, before, targets, work)
         if snapshot() != before:
             raise ValueError('Installed environment changed during preflight; retry when idle.')
         if lines:
@@ -176,20 +224,29 @@ def install_python(name, version):
             # No second resolution, index access or source builds at mutation time.
             pip(['install', '--force-reinstall', '--no-index', '--no-deps', '--only-binary=:all:',
                  '--require-hashes', '-r', str(locked)])
-    click.echo(f'Installed {name}=={version} in {sys.prefix}.')
+    return list(targets.items())
 
 
 @click.command('install')
-@click.argument('package')
-@click.option('--version', required=True, help='Exact PEP 440 version, for example 1.2.3.')
-def install(package, version):
-    """Install an exact PyPI wheel in this Python virtualenv.
+@click.argument('specs', nargs=-1, required=True)
+@click.option('--json', 'as_json', is_flag=True,
+              help='Print the exact installed versions as JSON.')
+def install(specs, as_json):
+    """Install exact PyPI wheels in this Python virtualenv.
 
-    Libraries need no registration. Installed capability entry points are discovered
-    automatically. Retained packages are pinned during preflight; incompatible
-    requests fail before installation. Use an idle dedicated venv with pip.
+    Each SPEC is NAME=VERSION (an exact released version, for example
+    livingproof-common=3.4.0) or a bare NAME for the latest released version.
+    Ranges, wildcards, extras, URLs, paths and == are refused. All specs are
+    planned together: retained packages are pinned and anything that would change
+    an unnamed package fails before installation. Each installed package is
+    reported with its exact version. Use an idle dedicated venv with pip.
     """
     try:
-        install_python(package, version)
+        installed = install_python(specs)
     except (ValueError, OSError, KeyError, TypeError) as exc:
         raise click.ClickException(str(exc)) from exc
+    if as_json:
+        click.echo(json.dumps({'installed': [{'name': n, 'version': v} for n, v in installed]}))
+    else:
+        for name, version in installed:
+            click.echo(f'Installed {name}={version} in {sys.prefix}.')
