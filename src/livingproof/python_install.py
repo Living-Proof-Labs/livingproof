@@ -26,7 +26,7 @@ def identity(name, version):
 
 
 HINT = ("Use NAME=VERSION for an exact released version (for example "
-        "livingproof-common=3.4.0), or a bare NAME for the latest release.")
+        "livingproof-common=1.0.86), or a bare NAME for the latest release.")
 NAME = r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?"
 
 
@@ -242,7 +242,7 @@ def install(specs, as_json):
     """Install exact PyPI wheels in this Python virtualenv.
 
     Each SPEC is NAME=VERSION (an exact released version, for example
-    livingproof-common=3.4.0) or a bare NAME for the latest released version.
+    livingproof-common=1.0.86) or a bare NAME for the latest released version.
     Ranges, wildcards, extras, URLs, paths and == are refused. All specs are
     planned together: retained packages are pinned and anything that would change
     an unnamed package fails before installation. Each installed package is
