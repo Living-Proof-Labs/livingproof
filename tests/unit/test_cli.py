@@ -30,6 +30,11 @@ def test_empty_startup_and_missing_report(entries):
         assert result.exit_code == 1
         assert "same Python environment" in result.output
         assert "No packages are installed automatically" in result.output
+    for args in [("capability", "verify"), ("capability", "verify", "--help")]:
+        result = run(*args)
+        assert result.exit_code == 1
+        assert "livingproof plugins install livingproof-verifier" in result.output
+        assert "No packages are installed automatically" in result.output
     assert run("capability", "unknown").exit_code == 2
 
 

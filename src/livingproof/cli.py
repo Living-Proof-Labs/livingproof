@@ -17,6 +17,12 @@ INSTALL_REPORT = (
     "context as livingproof and verifies the required common dependency. "
     "No packages are installed automatically."
 )
+INSTALL_VERIFY = (
+    "Install explicitly with: livingproof plugins install livingproof-verifier. "
+    "The installer targets the same Python environment or Debian package "
+    "context as livingproof and verifies any required common dependency. "
+    "No packages are installed automatically."
+)
 
 
 class Unavailable(click.Command):
@@ -42,7 +48,7 @@ class Plugins(click.Group):
         return found
 
     def list_commands(self, ctx):
-        return sorted({"report", *self.candidates()})
+        return sorted({"report", "verify", *self.candidates()})
 
     def shell_complete(self, ctx, incomplete):
         # Listing plugins must not import them. Click resolves the selected entry
@@ -55,15 +61,25 @@ class Plugins(click.Group):
 
     def format_commands(self, ctx, formatter):
         found = self.candidates()
-        rows = [(name, "Installed plugin" if name in found else "Optional reporting plugin (install required)")
-                for name in self.list_commands(ctx)]
+        absent_help = {
+            "report": "Optional reporting plugin (install required)",
+            "verify": "Optional verification plugin (install required)",
+        }
+        rows = [
+            (name, "Installed plugin" if name in found else absent_help.get(name, "Installed plugin"))
+            for name in self.list_commands(ctx)
+        ]
         with formatter.section("Commands"):
             formatter.write_dl(rows)
 
     def get_command(self, ctx, name):
         entries = self.candidates().get(name, [])
         if not entries:
-            return Unavailable(name, INSTALL_REPORT) if name == "report" else None
+            if name == "report":
+                return Unavailable(name, INSTALL_REPORT)
+            if name == "verify":
+                return Unavailable(name, INSTALL_VERIFY)
+            return None
         if len(entries) != 1:
             return Unavailable(name, f"Multiple installed plugins provide '{name}'. "
                                "Remove the conflicting distribution from this environment.")

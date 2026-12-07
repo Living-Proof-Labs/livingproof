@@ -458,9 +458,10 @@ def test_api_error_does_not_log_token_or_response_details(monkeypatch):
 
 def test_status_help_documents_overview_and_named_use(monkeypatch):
     monkeypatch.setattr(pm, 'request', lambda url: pytest.fail('unexpected network'))
-    result = CliRunner().invoke(main, ['plugins', 'status', '--help'])
+    result = CliRunner().invoke(main, ['plugins', 'status', '--help'], terminal_width=120)
     assert result.exit_code == 0
-    assert f'[{pm.REPORTER}]' in result.output
+    assert pm.REPORTER in result.output
+    assert pm.VERIFIER in result.output
     assert 'Without NAME' in result.output
     assert 'With NAME' in result.output
 
@@ -481,7 +482,10 @@ def test_status_overview_all_missing_offline_exits_zero(monkeypatch):
     monkeypatch.setattr(pm, 'install', lambda *args, **kwargs: pytest.fail('unexpected install'))
     result = CliRunner().invoke(main, ['plugins', 'status'])
     assert result.exit_code == 0
-    assert result.output == f'{pm.REPORTER}: not installed\n'
+    assert result.output.splitlines() == [
+        f'{pm.REPORTER}: not installed',
+        f'{pm.VERIFIER}: not installed',
+    ]
 
 
 def test_status_overview_and_named_installed_version(monkeypatch):
@@ -491,19 +495,36 @@ def test_status_overview_and_named_installed_version(monkeypatch):
     def report_cmd():
         pass
 
-    dist = SimpleNamespace(version='3.0.1', name=pm.REPORTER)
-    ep = SimpleNamespace(name='report', dist=dist, load=lambda: report_cmd)
-    monkeypatch.setattr(pm.metadata, 'distribution', lambda name: dist)
-    monkeypatch.setattr(pm.metadata, 'entry_points', lambda **kw: [ep])
+    @click.command()
+    def verify_cmd():
+        pass
+
+    dists = {
+        pm.REPORTER: SimpleNamespace(version='3.0.1', name=pm.REPORTER),
+        pm.VERIFIER: SimpleNamespace(version='1.0.0', name=pm.VERIFIER),
+    }
+    eps = [
+        SimpleNamespace(name='report', dist=dists[pm.REPORTER], load=lambda: report_cmd),
+        SimpleNamespace(name='verify', dist=dists[pm.VERIFIER], load=lambda: verify_cmd),
+    ]
+    monkeypatch.setattr(pm.metadata, 'distribution', lambda name: dists[name])
+    monkeypatch.setattr(pm.metadata, 'entry_points', lambda **kw: eps)
     monkeypatch.setattr(pm, 'request', lambda url: pytest.fail('unexpected network'))
 
     overview = CliRunner().invoke(main, ['plugins', 'status'])
     assert overview.exit_code == 0
-    assert overview.output == f'{pm.REPORTER}: installed (3.0.1)\n'
+    assert overview.output.splitlines() == [
+        f'{pm.REPORTER}: installed (3.0.1)',
+        f'{pm.VERIFIER}: installed (1.0.0)',
+    ]
 
     named = CliRunner().invoke(main, ['plugins', 'status', pm.REPORTER])
     assert named.exit_code == 0
     assert named.output == f'{pm.REPORTER} 3.0.1\n'
+
+    named_verifier = CliRunner().invoke(main, ['plugins', 'status', pm.VERIFIER])
+    assert named_verifier.exit_code == 0
+    assert named_verifier.output == f'{pm.VERIFIER} 1.0.0\n'
 
 
 def test_status_overview_mixed_plugins_in_sorted_order(monkeypatch):
@@ -545,6 +566,7 @@ def test_status_explicit_when_version_metadata_unavailable(monkeypatch, raw_vers
     def report_cmd():
         pass
 
+    monkeypatch.setattr(pm, 'RECOGNIZED_PLUGINS', {pm.REPORTER: 'report'})
     dist = SimpleNamespace(version=raw_version, name=pm.REPORTER)
     ep = SimpleNamespace(name='report', dist=dist, load=lambda: report_cmd)
     monkeypatch.setattr(pm.metadata, 'distribution', lambda name: dist)
