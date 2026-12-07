@@ -72,7 +72,7 @@ def test_actual_root_record_consumed_without_combined_lookup(tmp_path, monkeypat
     cases = consumer.test_saved_container.pytestmark[0].args[1]
     assert cases == [('', 'root')]
     commands = []
-    monkeypatch.setattr(consumer, 'run', lambda args, **kw: commands.append(args) or 'capability')
+    monkeypatch.setattr(consumer, 'run', lambda args, **kw: commands.append(args) or 'report verifier')
     for variant, mode in cases:
         consumer.test_saved_container(variant, mode)
     assert commands[0] == ['docker', 'pull', json.loads(record)['root']['image']]
