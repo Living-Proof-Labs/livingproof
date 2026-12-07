@@ -100,8 +100,8 @@ its own release requirements for compatibility with the selected root and Common
 packages; for Reporter, see the
 [Reporter installation guide](https://github.com/Living-Proof-Labs/livingproof-reporter).
 A plugin release is not guaranteed to support every root release. Separate pipx
-or virtual environments cannot discover each other's plugins. For Debian, use a
-compatible plugin `.deb` with `/usr/bin/livingproof`, not a wheel in another environment.
+or virtual environments cannot discover each other's plugins. No plugin publishes a
+Debian package, so plugins need a root installed in a virtual environment.
 
 ### Containers
 
@@ -300,29 +300,26 @@ Only recognized plugins are accepted. Assets come from the release API for
 library dependency comes from `Living-Proof-Labs/livingproof-common`. Every
 selected artifact must have one matching published `SHA256SUMS` entry. Checksums
 protect integrity against the trusted release record, not a compromised publisher.
-The manager checks package identity, version, wheel/Python compatibility or Debian
-architecture before installation. An incompatible root/common requirement fails
-before package mutation. Common is supplied even when already installed, so apt
-does not need a Living Proof Labs package repository.
+The manager checks package identity, version and wheel/Python compatibility
+before installation. An incompatible root/common requirement fails before package
+mutation. Common is supplied even when already installed.
 
-A root owned by the installed `livingproof` Debian package uses apt. A root in a
-virtual environment uses that interpreter's pip, including on Debian. Other
+A root in a virtual environment uses that interpreter's pip, or uv when the
+environment has no pip, including on Debian. A root owned by the `livingproof`
+Debian package is refused, because no plugin publishes a Debian package. Other
 contexts fail with migration instructions; there is no system pip fallback or
 PEP 668 override. Create a virtual environment with `python3 -m venv ENV` and
-install the root wheel there, then invoke `ENV/bin/livingproof`. That environment
-must include pip. Normal Python dependencies use pip's configured package index;
-Debian dependencies use the administrator's configured distribution repositories.
-No repository configuration or credentials are changed. Anonymous API access needs
+install the root wheel there, then invoke `ENV/bin/livingproof`. Normal Python
+dependencies use the installer's configured package index. No repository
+configuration or credentials are changed. Anonymous API access needs
 no credentials. Automated test environments may supply an existing read-only
 `LIVINGPROOF_GITHUB_TOKEN` to avoid the anonymous API rate limit; it is sent only
 to api.github.com, never to release download hosts.
 
 The explicit install command prints all verified artifacts, target and operation
 before mutation, never prompts, never invokes sudo and never handles passwords.
-The Debian operation repairs missing dependencies using the supplied artifacts and
-refuses package removals. For a system install an administrator must explicitly run the command from the
-Debian installation with appropriate privileges. `--dry-run` downloads and verifies
-but does not install. Ordinary commands, help and completion never install or
+`--dry-run` downloads and verifies but does not install; when neither pip nor uv
+is available it still shows the verified plan and warns that installing would fail. Ordinary commands, help and completion never install or
 fetch anything. `status` reads local metadata and checks that discovered plugins
 load; without an argument it lists every recognized plugin with its local
 installation status and version (exiting 0 even when plugins are not installed),
@@ -391,5 +388,4 @@ package manager. Ordinary disk or process failures during pip's final install
 are not transactional and have no automatic rollback.
 
 The existing `livingproof plugins install` command retains its GitHub-release
-and Debian behavior, including its version selection. It is not the new generic
-PyPI command. Debian installation is unchanged.
+behavior, including its version selection. It is not the new generic PyPI command.

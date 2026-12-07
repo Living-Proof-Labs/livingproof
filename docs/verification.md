@@ -12,10 +12,6 @@ disabled. The neutral plugin is installed only in its test container. The
 standalone wheel and Debian package do not bundle Reporter; their installed
 tests also cover upgrade, downgrade, completion and removal.
 
-Explicit released Reporter interoperability remains optional: set
-`REPORTER_INTEROP=true` for the existing installed plugin-management tests. It is
-not part of the standard root gate and makes network requests to Reporter releases.
-
 ## Run and browse
 
 On a prepared Linux Docker host with Task and uv:
