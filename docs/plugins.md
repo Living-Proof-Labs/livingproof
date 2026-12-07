@@ -5,10 +5,10 @@ A distribution registers a Click Command (including Group) directly:
 
 ```toml
 [project.entry-points."livingproof.capability.commands"]
-report = "livingproof_capability_report.cli:report"
+report = "livingproof_reporter.cli:report"
 ```
 
-This maps `livingproof capability report` to the original command object, preserving
+This maps `livingproof report` to the original command object, preserving
 its options, nested commands, errors and exit codes. No umbrella import or dependency
 is needed in the plugin. Python's installed distribution metadata is the discovery
 mechanism; no separate shared-contracts package is required.

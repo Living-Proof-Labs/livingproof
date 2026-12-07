@@ -60,7 +60,7 @@ def test_actual_root_record_consumed_without_combined_lookup(tmp_path, monkeypat
     monkeypatch.setattr(producer.subprocess, 'run', lambda args, **kw: registry_commands.append(args))
     producer.test_anonymous_native_registry('', 'root')
     reporter = next(p['version'] for p in tomllib.loads((tmp_path / 'uv.lock').read_text())['package']
-                    if p['name'] == 'livingproof-capability-report')
+                    if p['name'] == 'livingproof-reporter')
     expected = f'EXPECTED_REPORTER_VERSION={reporter}'
     probe, = [args for args in registry_commands if '/probe.py' in args]
     assert probe[probe.index(expected) - 1] == '-e'

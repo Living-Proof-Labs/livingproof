@@ -6,5 +6,5 @@ import tomllib
 def root_probe_arguments(root):
     lock = tomllib.loads((root / "uv.lock").read_text())
     reporter, = [p["version"] for p in lock["package"]
-                 if p["name"] == "livingproof-capability-report"]
+                 if p["name"] == "livingproof-reporter"]
     return ["-e", f"EXPECTED_REPORTER_VERSION={reporter}"]

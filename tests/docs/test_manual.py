@@ -107,7 +107,7 @@ def test_installed_command_contract_rendered(output):
     assert set(sections) == {row['command'] for row in contract} - missing_plugins
     assert missing_plugins <= {row['command'] for row in contract}
     assert not any(row['command'].startswith('livingproof report ') for row in contract)
-    assert not list((output / 'packages').glob('livingproof_capability_report*'))
+    assert not list((output / 'packages').glob('livingproof_reporter*'))
     assert len(set(anchors.values())) == len(anchors)
     for command in contract:
         if command['command'] in missing_plugins:

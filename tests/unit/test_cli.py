@@ -31,6 +31,7 @@ def test_empty_startup_and_missing_plugins(entries):
     for args in [("report",), ("report", "--help")]:
         result = run(*args)
         assert result.exit_code == 1
+        assert "livingproof plugins install livingproof-reporter" in result.output
         assert "same Python environment" in result.output
         assert "No packages are installed automatically" in result.output
     for args in [("verifier",), ("verifier", "--help")]:
@@ -129,3 +130,4 @@ def test_nested_completion_never_invokes_callbacks(entries):
         "COMP_WORDS": "livingproof report render --format h", "COMP_CWORD": "4"})
     assert result.exit_code == 0
     assert result.output == "plain,html\n"
+

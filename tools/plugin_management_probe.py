@@ -7,7 +7,7 @@ import sys
 
 from packaging.version import InvalidVersion, Version
 
-NAME = 'livingproof-capability-report'
+NAME = 'livingproof-reporter'
 # Issue #3: the default read is the newest 20. A wider read crosses one
 # releases page (100) once that many are published, without raising the default.
 DEFAULT_VERSION_LIMIT = 20

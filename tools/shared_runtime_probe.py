@@ -17,6 +17,6 @@ def check_plugin(command, package, expected):
 
 
 if __name__ == "__main__":
-    check_plugin("report", "livingproof-capability-report", os.environ["EXPECTED_REPORTER_VERSION"])
+    check_plugin("report", "livingproof-reporter", os.environ["EXPECTED_REPORTER_VERSION"])
     check_plugin("verifier", "livingproof-verifier", os.environ["EXPECTED_VERIFIER_VERSION"])
     subprocess.run([sys.executable, "-m", "pip", "check"], check=True)

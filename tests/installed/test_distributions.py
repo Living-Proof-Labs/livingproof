@@ -108,7 +108,7 @@ def test_portable_debian_metadata():
     assert run(["dpkg-deb", "--field", str(package), "Architecture"]).strip() == "all"
     dependencies = run(["dpkg-deb", "--field", str(package), "Depends"])
     assert "python3-click" in dependencies
-    assert "livingproof-capability-report" not in dependencies
+    assert "livingproof-reporter" not in dependencies
     listing = run(["dpkg-deb", "--contents", str(package)])
     assert "usr/lib/python3/dist-packages/livingproof" in listing
     assert "entry_points.txt" in listing

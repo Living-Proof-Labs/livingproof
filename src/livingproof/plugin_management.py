@@ -26,10 +26,10 @@ from packaging.tags import sys_tags
 from packaging.utils import canonicalize_name, parse_wheel_filename
 from packaging.version import Version, InvalidVersion
 
-REPORTER = 'livingproof-capability-report'
+REPORTER = 'livingproof-reporter'
 VERIFIER = 'livingproof-verifier'
 COMMON = 'livingproof-common'
-REGISTRY = {REPORTER: ('Living-Proof-Labs/livingproof-capability-report', REPORTER),
+REGISTRY = {REPORTER: ('Living-Proof-Labs/livingproof-reporter', REPORTER),
             VERIFIER: ('Living-Proof-Labs/livingproof-verifier', VERIFIER),
             COMMON: ('Living-Proof-Labs/livingproof-common', 'python3-livingproof-common')}
 # Recognized CLI plugins and their expected entry-point name; excludes non-plugin

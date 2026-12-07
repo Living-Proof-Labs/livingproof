@@ -126,7 +126,7 @@ not local Docker image IDs. Copy the root image digest from those notes:
 IMAGE=ghcr.io/living-proof-labs/livingproof@sha256:REPLACE_WITH_RELEASE_MANIFEST_DIGEST
 docker pull "$IMAGE"
 docker run --rm "$IMAGE" --help
-docker run --rm "$IMAGE" capability report --help
+docker run --rm "$IMAGE" report --help
 ```
 
 For an explicit offline export, pull the selected digest on the target architecture
@@ -250,8 +250,8 @@ package metadata and whether identity came from a live checkout or recorded buil
 
 ```sh
 livingproof --version
-livingproof capability report --version
-livingproof-capability-report --version
+livingproof report --help
+livingproof-reporter --help
 ```
 
 Root uses released [livingproof-common](https://github.com/Living-Proof-Labs/livingproof-common/releases)
@@ -283,12 +283,12 @@ or PyPI availability is assumed. Runtime commands never download or install depe
 ## Explicit plugin management
 
 ```sh
-livingproof plugins versions livingproof-capability-report
-livingproof plugins versions livingproof-capability-report --limit 120
-livingproof plugins install livingproof-capability-report --version 3.0.1 --dry-run
-livingproof plugins install livingproof-capability-report --version 3.0.1
+livingproof plugins versions livingproof-reporter
+livingproof plugins versions livingproof-reporter --limit 120
+livingproof plugins install livingproof-reporter --version 1.1.0 --dry-run
+livingproof plugins install livingproof-reporter --version 1.1.0
 livingproof plugins status
-livingproof plugins status livingproof-capability-report
+livingproof plugins status livingproof-reporter
 ```
 
 Installation defaults to GitHub's latest published stable release. Version lists
@@ -297,8 +297,8 @@ page for larger limits. A pin selects an exact published `vVERSION` tag and can
 upgrade or downgrade. Repeating an install reconciles the requested packages.
 Existing root and reporter `--version` options still print build identity.
 
-Only the known reporter is accepted. Assets come from the release API for
-`Living-Proof-Labs/livingproof-capability-report`; its declared exact common
+Only recognized plugins are accepted. Assets come from the release API for
+`Living-Proof-Labs/livingproof-reporter`; any declared common
 library dependency comes from `Living-Proof-Labs/livingproof-common`. Every
 selected artifact must have one matching published `SHA256SUMS` entry. Checksums
 protect integrity against the trusted release record, not a compromised publisher.
@@ -339,8 +339,8 @@ immediately. Network failures, rate limits, unavailable assets and checksum
 failures abort before installation. Temporary downloads are removed.
 Package-manager failures can leave partial dependency changes: inspect `plugins
 status`, fix the reported package-manager problem, and explicitly retry. Remove a
-Debian reporter with `apt-get remove livingproof-capability-report`, or a virtual
-environment reporter with `ENV/bin/python -m pip uninstall livingproof-capability-report`.
+Debian reporter with `apt-get remove livingproof-reporter`, or a virtual
+environment reporter with `ENV/bin/python -m pip uninstall livingproof-reporter`.
 Keep common while root still requires it. Restart the command after installation;
 plugin discovery and completion use the newly installed entry point.
 
@@ -358,7 +358,7 @@ after building and exercising the candidate images to browse
 In the dedicated virtualenv running Living Proof (with pip installed), run:
 
 ```sh
-livingproof install livingproof-capability-report=5.1.0 livingproof-common=1.0.86
+livingproof install livingproof-reporter=1.1.0 livingproof-common=1.0.86
 livingproof install more-itertools
 ```
 
