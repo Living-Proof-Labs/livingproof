@@ -32,6 +32,8 @@ image = [
     "livingproof-common>=1.0.68",
     "livingproof-capability-report>=5.0.35",
     "livingproof-verifier>=9.0.0; python_version == '3.12'",
+    "livingproof-results>=1.1.0; python_version == '3.12'",
+    "livingproof-results-github-actions>=1.1.0; python_version == '3.12'",
     "livingproof-evaluator>=1.17.0; python_version == '3.12'",
     "livingproof-evaluator-run>=1.14.7; python_version == '3.12'",
     "livingproof-evaluator-scenario>=1.11.4; python_version == '3.12'",

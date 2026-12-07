@@ -484,6 +484,8 @@ def test_status_overview_all_missing_offline_exits_zero(monkeypatch):
     assert result.exit_code == 0
     assert result.output.splitlines() == [
         f'{pm.REPORTER}: not installed',
+        f'{pm.RESULTS}: not installed',
+        f'{pm.RESULTS_GITHUB_ACTIONS}: not installed',
         f'{pm.VERIFIER}: not installed',
     ]
 
@@ -496,15 +498,27 @@ def test_status_overview_and_named_installed_version(monkeypatch):
         pass
 
     @click.command()
+    def results_cmd():
+        pass
+
+    @click.command()
+    def rga_cmd():
+        pass
+
+    @click.command()
     def verify_cmd():
         pass
 
     dists = {
         pm.REPORTER: SimpleNamespace(version='3.0.1', name=pm.REPORTER),
+        pm.RESULTS: SimpleNamespace(version='1.1.0', name=pm.RESULTS),
+        pm.RESULTS_GITHUB_ACTIONS: SimpleNamespace(version='1.1.0', name=pm.RESULTS_GITHUB_ACTIONS),
         pm.VERIFIER: SimpleNamespace(version='1.0.0', name=pm.VERIFIER),
     }
     eps = [
         SimpleNamespace(name='report', dist=dists[pm.REPORTER], load=lambda: report_cmd),
+        SimpleNamespace(name='results', dist=dists[pm.RESULTS], load=lambda: results_cmd),
+        SimpleNamespace(name='results-github-actions', dist=dists[pm.RESULTS_GITHUB_ACTIONS], load=lambda: rga_cmd),
         SimpleNamespace(name='verifier', dist=dists[pm.VERIFIER], load=lambda: verify_cmd),
     ]
     monkeypatch.setattr(pm.metadata, 'distribution', lambda name: dists[name])
@@ -515,6 +529,8 @@ def test_status_overview_and_named_installed_version(monkeypatch):
     assert overview.exit_code == 0
     assert overview.output.splitlines() == [
         f'{pm.REPORTER}: installed (3.0.1)',
+        f'{pm.RESULTS}: installed (1.1.0)',
+        f'{pm.RESULTS_GITHUB_ACTIONS}: installed (1.1.0)',
         f'{pm.VERIFIER}: installed (1.0.0)',
     ]
 

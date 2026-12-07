@@ -23,6 +23,16 @@ INSTALL_VERIFIER = (
     "context as livingproof and verifies any required common dependency. "
     "No packages are installed automatically."
 )
+INSTALL_RESULTS = (
+    "Install explicitly with: livingproof plugins install livingproof-results. "
+    "The installer targets the same Python environment or Debian package "
+    "context as livingproof. No packages are installed automatically."
+)
+INSTALL_RESULTS_GITHUB_ACTIONS = (
+    "Install explicitly with: livingproof plugins install livingproof-results-github-actions. "
+    "The installer targets the same Python environment or Debian package "
+    "context as livingproof. No packages are installed automatically."
+)
 
 
 class Unavailable(click.Command):
@@ -48,7 +58,9 @@ class Plugins(click.Group):
         return found
 
     def list_commands(self, ctx):
-        return sorted({*self.commands, "report", "verifier", *self.candidates()})
+        return sorted(
+            {*self.commands, "report", "verifier", "results", "results-github-actions", *self.candidates()}
+        )
 
     def shell_complete(self, ctx, incomplete):
         # Listing plugins must not import them. Click resolves the selected entry
@@ -64,6 +76,8 @@ class Plugins(click.Group):
         absent_help = {
             "report": "Optional reporting plugin (install required)",
             "verifier": "Optional verification plugin (install required)",
+            "results": "Optional results storage plugin (install required)",
+            "results-github-actions": "Optional GitHub Actions results plugin (install required)",
         }
         rows = []
         for name in self.list_commands(ctx):
@@ -85,6 +99,10 @@ class Plugins(click.Group):
                 return Unavailable(name, INSTALL_REPORT)
             if name == "verifier":
                 return Unavailable(name, INSTALL_VERIFIER)
+            if name == "results":
+                return Unavailable(name, INSTALL_RESULTS)
+            if name == "results-github-actions":
+                return Unavailable(name, INSTALL_RESULTS_GITHUB_ACTIONS)
             return None
         if len(entries) != 1:
             return Unavailable(name, f"Multiple installed plugins provide '{name}'. "

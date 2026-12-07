@@ -103,7 +103,12 @@ def test_installed_command_contract_rendered(output):
         sections[name] = ' '.join(Document(html[heading.end():end]).text)
         anchors[name] = heading[2]
     contract = json.loads((output / 'installed-commands.json').read_text())
-    missing_plugins = {'livingproof report', 'livingproof verifier'}
+    missing_plugins = {
+        'livingproof report',
+        'livingproof verifier',
+        'livingproof results',
+        'livingproof results-github-actions',
+    }
     assert set(sections) == {row['command'] for row in contract} - missing_plugins
     assert missing_plugins <= {row['command'] for row in contract}
     assert not any(row['command'].startswith('livingproof report ') for row in contract)
