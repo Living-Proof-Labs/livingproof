@@ -167,6 +167,24 @@ def test_pip_is_current_interpreter_and_no_configuration(monkeypatch):
     installer.pip(['--version'])
 
 
+def test_missing_pip_fails_with_one_line_before_any_change(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer.sys, 'prefix', str(tmp_path))
+    monkeypatch.setattr(installer.site, 'ENABLE_USER_SITE', False)
+    (tmp_path / 'pyvenv.cfg').write_text('include-system-site-packages = false\n')
+    monkeypatch.setattr(installer, 'snapshot', lambda: {})
+    calls = []
+    def no_pip(args, **kwargs):
+        calls.append(args)
+        return type('Result', (), {'returncode': 1, 'stderr': 'No module named pip\n'})()
+    monkeypatch.setattr(installer.subprocess, 'run', no_pip)
+    result = CliRunner().invoke(main, ['install', 'example=1.0'])
+    assert result.exit_code == 1
+    assert result.output.splitlines() == [
+        f'Error: livingproof install needs pip, which is not available for '
+        f'{installer.sys.executable}. Install pip into this virtualenv, then retry.']
+    assert calls == [[installer.sys.executable, '-I', '-m', 'pip', '--version']]
+
+
 def test_preflight_detects_concurrent_installer_without_apply(tmp_path, monkeypatch):
     monkeypatch.setattr(installer.sys, 'prefix', str(tmp_path))
     monkeypatch.setattr(installer.site, 'ENABLE_USER_SITE', False)
