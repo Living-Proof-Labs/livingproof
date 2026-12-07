@@ -104,9 +104,10 @@ def test_installed_command_contract_rendered(output):
         anchors[name] = heading[2]
     contract = json.loads((output / 'installed-commands.json').read_text())
     assert set(sections) == {row['command'] for row in contract}
-    assert not any(row['command'].startswith('livingproof capability report ') for row in contract)
+    assert not any(row['command'].startswith('livingproof report ') for row in contract)
     assert not list((output / 'packages').glob('livingproof_capability_report*'))
-    assert 'Install explicitly with:' in sections['livingproof capability report']
+    assert 'Install explicitly with:' in sections['livingproof report']
+    assert 'Install explicitly with:' in sections['livingproof verifier']
     assert len(set(anchors.values())) == len(anchors)
     for command in contract:
         text = sections[command['command']]
