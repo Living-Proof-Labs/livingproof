@@ -6,9 +6,7 @@ import re
 # renders options in a single code block rather than individually anchored rows.
 COMMAND_ALIASES = {
     'root-command': 'livingproof',
-    'capability-discovery': 'livingproof',
     'plugin-management': 'plugins',
-    'livingproof-capability': 'livingproof',
     'livingproof-plugins': 'plugins',
     'livingproof-plugins-install': 'install_1',
     'livingproof-plugins-status': 'status_1',
