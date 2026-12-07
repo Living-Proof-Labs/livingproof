@@ -29,9 +29,9 @@ from packaging.version import Version, InvalidVersion
 REPORTER = 'livingproof-reporter'
 VERIFIER = 'livingproof-verifier'
 COMMON = 'livingproof-common'
-REGISTRY = {REPORTER: ('Living-Proof-Labs/livingproof-reporter', REPORTER),
-            VERIFIER: ('Living-Proof-Labs/livingproof-verifier', VERIFIER),
-            COMMON: ('Living-Proof-Labs/livingproof-common', 'python3-livingproof-common')}
+REGISTRY = {REPORTER: 'Living-Proof-Labs/livingproof-reporter',
+            VERIFIER: 'Living-Proof-Labs/livingproof-verifier',
+            COMMON: 'Living-Proof-Labs/livingproof-common'}
 # Recognized CLI plugins and their expected entry-point name; excludes non-plugin
 # downloadable dependencies such as livingproof-common.
 RECOGNIZED_PLUGINS = {REPORTER: 'report', VERIFIER: 'verifier'}
@@ -111,7 +111,7 @@ def request(url):
 
 def api(name, suffix):
     try:
-        return json.loads(request(f'https://api.github.com/repos/{REGISTRY[name][0]}/releases{suffix}'))
+        return json.loads(request(f'https://api.github.com/repos/{REGISTRY[name]}/releases{suffix}'))
     except (ValueError, TypeError):
         fail('GitHub returned invalid release metadata. Retry later.')
 
@@ -132,7 +132,7 @@ def release(name, version):
 def asset_url(name, asset):
     url = asset.get('browser_download_url', '')
     parsed = urlparse(url)
-    prefix = '/' + REGISTRY[name][0] + '/releases/download/'
+    prefix = '/' + REGISTRY[name] + '/releases/download/'
     if parsed.scheme != 'https' or parsed.netloc != 'github.com' or not parsed.path.startswith(prefix):
         fail('Release asset URL is outside the trusted repository.')
     filename = asset.get('name', '')
@@ -169,11 +169,11 @@ def run(args):
         fail(f"Cannot run {shlex.join(args)}: {getattr(exc, 'stderr', '') or exc}")
 
 
-def context():
-    """Inspect the running root distribution, never infer installation from OS alone."""
+def require_virtualenv():
+    """Plugins install only into the root's virtual environment; no plugin ships a .deb."""
     root = metadata.distribution('livingproof')
     if sys.prefix != sys.base_prefix:
-        return 'wheel'
+        return
     origin = Path(root.locate_file('livingproof/cli.py')).resolve()
     if shutil.which('dpkg-query'):
         owned = subprocess.run(['dpkg-query', '-S', str(origin)], capture_output=True, text=True)
@@ -181,74 +181,57 @@ def context():
                                capture_output=True, text=True)
         if (owned.returncode == 0 and owned.stdout.startswith('livingproof: ')
                 and state.stdout == 'install ok installed'):
-            return 'deb'
+            fail('No plugin publishes a Debian package. Install livingproof in a virtual '
+                 'environment, then run livingproof plugins install there.')
     if Path(sysconfig.get_path('stdlib'), 'EXTERNALLY-MANAGED').exists():
         fail('This Python is externally managed (PEP 668). Install livingproof in a virtual '
-             'environment, or use its Debian package. System pip overrides are not supported.')
+             'environment. System pip overrides are not supported.')
     # A non-venv wheel install can be ambiguous (user site, prefix, multiple interpreters).
     fail('Unsupported root installation context. Install livingproof in a virtual environment '
-         'with python3 -m venv ENV and use ENV/bin/livingproof, or use the official Debian package.')
+         'with python3 -m venv ENV and use ENV/bin/livingproof.')
 
 
-def select(name, rel, mode):
+def select(name, rel):
     candidates = []
-    architecture = run(['dpkg', '--print-architecture']) if mode == 'deb' else None
     for asset in rel.get('assets', []):
         filename = asset.get('name', '')
-        if mode == 'wheel' and filename.endswith('.whl'):
+        if filename.endswith('.whl'):
             try:
                 dist, _, _, tags = parse_wheel_filename(filename)
             except ValueError:
                 continue
             if dist == canonicalize_name(name) and tags.intersection(sys_tags()):
                 candidates.append(asset)
-        elif (mode == 'deb' and filename.startswith(REGISTRY[name][1] + '_')
-              and filename.endswith('.deb')
-              and filename.rsplit('_', 1)[-1][:-4] in ('all', architecture)):
-            candidates.append(asset)
     if len(candidates) != 1:
-        fail(f'{name} {rel["tag_name"]}: expected one compatible {mode} asset; found '
+        fail(f'{name} {rel["tag_name"]}: expected one compatible wheel asset; found '
              f'{len(candidates)}. Choose another published version or supported environment.')
     return candidates[0]
 
 
-def inspect(path, name, rel, mode):
-    if mode == 'wheel':
-        try:
-            with zipfile.ZipFile(path) as archive:
-                files = [n for n in archive.namelist() if n.endswith('.dist-info/METADATA')]
-                if len(files) != 1:
-                    fail('Wheel must contain one distribution metadata record.')
-                info = email.message_from_bytes(archive.read(files[0]))
-            if canonicalize_name(info['Name']) != canonicalize_name(name):
-                fail('Wheel distribution does not match the requested plugin.')
-            version = info['Version']
-            from packaging.specifiers import SpecifierSet
-            if info['Requires-Python'] and Version('.'.join(map(str, sys.version_info[:3]))) not in SpecifierSet(info['Requires-Python']):
-                fail('Release does not support this Python version. Select a compatible release.')
-            dependencies = [Requirement(r) for r in info.get_all('Requires-Dist', [])]
-            common = [r for r in dependencies if r.name == COMMON and
-                      (r.marker is None or r.marker.evaluate())]
-            pin = None
-            if common:
-                specs = list(common[0].specifier)
-                if len(common) != 1 or common[0].url or len(specs) != 1 or specs[0].operator != '==':
-                    fail('Common dependency must declare one exact version.')
-                pin = specs[0].version
-        except (zipfile.BadZipFile, ValueError, TypeError, KeyError) as exc:
-            fail(f'Invalid wheel metadata: {exc}')
-    else:
-        if run(['dpkg-deb', '-f', str(path), 'Package']) != REGISTRY[name][1]:
-            fail('Debian package identity does not match the requested plugin.')
-        arch = run(['dpkg-deb', '-f', str(path), 'Architecture'])
-        if arch not in ('all', run(['dpkg', '--print-architecture'])):
-            fail(f'Incompatible Debian architecture: {arch}.')
-        version = run(['dpkg-deb', '-f', str(path), 'Version'])
-        dependencies = run(['dpkg-deb', '-f', str(path), 'Depends'])
-        pins = re.findall(r'python3-livingproof-common\s*\(=\s*([^ )]+)\)', dependencies)
-        if 'python3-livingproof-common' in dependencies and len(pins) != 1:
-            fail('Common dependency must declare one exact version.')
-        pin = pins[0] if pins else None
+def inspect(path, name, rel):
+    try:
+        with zipfile.ZipFile(path) as archive:
+            files = [n for n in archive.namelist() if n.endswith('.dist-info/METADATA')]
+            if len(files) != 1:
+                fail('Wheel must contain one distribution metadata record.')
+            info = email.message_from_bytes(archive.read(files[0]))
+        if canonicalize_name(info['Name']) != canonicalize_name(name):
+            fail('Wheel distribution does not match the requested plugin.')
+        version = info['Version']
+        from packaging.specifiers import SpecifierSet
+        if info['Requires-Python'] and Version('.'.join(map(str, sys.version_info[:3]))) not in SpecifierSet(info['Requires-Python']):
+            fail('Release does not support this Python version. Select a compatible release.')
+        dependencies = [Requirement(r) for r in info.get_all('Requires-Dist', [])]
+        common = [r for r in dependencies if r.name == COMMON and
+                  (r.marker is None or r.marker.evaluate())]
+        pin = None
+        if common:
+            specs = list(common[0].specifier)
+            if len(common) != 1 or common[0].url or len(specs) != 1 or specs[0].operator != '==':
+                fail('Common dependency must declare one exact version.')
+            pin = specs[0].version
+    except (zipfile.BadZipFile, ValueError, TypeError, KeyError) as exc:
+        fail(f'Invalid wheel metadata: {exc}')
     try:
         if Version(version) != Version(rel['tag_name'].removeprefix('v')):
             fail('Artifact version differs from its published release tag.')
@@ -383,15 +366,12 @@ def wheel_installer():
 
 
 def install(name, version, dry_run=False):
-    mode = context()
-    if mode == 'deb' and name == REPORTER:
-        fail(f'{REPORTER} publishes no Debian package. Install livingproof in a virtual '
-             f'environment, then run livingproof plugins install {REPORTER}.')
+    require_virtualenv()
     with tempfile.TemporaryDirectory(prefix='livingproof-plugin-') as temporary:
         directory = Path(temporary)
         rel = release(name, version)
-        plugin = verified_asset(name, rel, select(name, rel, mode), directory)
-        selected, pin = inspect(plugin, name, rel, mode)
+        plugin = verified_asset(name, rel, select(name, rel), directory)
+        selected, pin = inspect(plugin, name, rel)
         paths = []
         if pin:
             # Do not let a plugin downgrade/replace common incompatibly with the root.
@@ -402,35 +382,30 @@ def install(name, version, dry_run=False):
                          'Choose a compatible plugin or upgrade livingproof first.')
             common_release = release(COMMON, pin)
             common = verified_asset(COMMON, common_release,
-                                    select(COMMON, common_release, mode), directory)
-            inspect(common, COMMON, common_release, mode)
+                                    select(COMMON, common_release), directory)
+            inspect(common, COMMON, common_release)
             paths.append(common)
         paths.append(plugin)
-        if mode == 'deb':
-            command = ['apt-get', 'install', '--yes', '--allow-downgrades',
-                       '--fix-broken', '--no-remove', *map(str, paths)]
-            target = 'system Debian packages (requires an already privileged process)'
-        else:
+        try:
             command = [*wheel_installer(), *map(str, paths)]
-            target = f'Python environment {sys.prefix} (current user; no elevation)'
-        click.echo(f'Install {name} {selected} into {target}.')
+        except click.ClickException as exc:
+            if not dry_run:
+                raise
+            # A dry run still shows the verified plan; it only warns that installing would fail.
+            command, missing = None, exc.message
+        click.echo(f'Install {name} {selected} into Python environment {sys.prefix} '
+                   '(current user; no elevation).')
         for path in paths:
             click.echo(f'  Verified SHA256SUMS: {path.name}')
-        click.echo('Operation: ' + shlex.join(command))
+        if command is None:
+            click.echo(f'Warning: {missing} Installing would fail.', err=True)
+        else:
+            click.echo('Operation: ' + shlex.join(command))
         if dry_run:
             click.echo('Dry run: verified plan only; no packages installed.')
             return
-        if mode == 'deb':
-            if os.geteuid() != 0:
-                fail('Administrator privileges required. Ask an administrator to run '
-                     f'livingproof plugins install {name} --version {selected} from the Debian '
-                     'installation. This command never invokes sudo or handles passwords.')
-            # apt's unprivileged downloader needs access to verified temporary files.
-            directory.chmod(0o755)
         try:
-            subprocess.run(command, check=True, stdin=subprocess.DEVNULL,
-                           env={**os.environ, **({"DEBIAN_FRONTEND": "noninteractive"}
-                                               if mode == "deb" else {})})
+            subprocess.run(command, check=True, stdin=subprocess.DEVNULL)
         except (OSError, subprocess.CalledProcessError) as exc:
             fail(f'Package installation failed: {exc}. Package manager may have made partial '
                  'changes; inspect livingproof plugins status and retry the explicit install.')
@@ -459,8 +434,8 @@ def plugins():
 def install_command(name, version, dry_run):
     """Install verified official release artifacts and their exact common dependency.
 
-    Debian-owned root uses apt; virtual-environment root uses that Python's pip, or uv
-    when the environment has no pip. The reporter publishes no Debian package.
+    Installs into the root's virtual environment with that Python's pip, or uv when
+    the environment has no pip. No plugin publishes a Debian package.
     Requires network access. HTTP 502, 503 and 504 and connection resets are
     retried with bounded backoff; other request errors fail immediately.
     An explicit version may upgrade or downgrade a plugin.

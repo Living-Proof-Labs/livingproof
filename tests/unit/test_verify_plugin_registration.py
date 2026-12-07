@@ -18,10 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def test_verifier_is_registered_in_plugin_management():
     assert pm.VERIFIER == "livingproof-verifier"
-    assert pm.REGISTRY[pm.VERIFIER] == (
-        "Living-Proof-Labs/livingproof-verifier",
-        "livingproof-verifier",
-    )
+    assert pm.REGISTRY[pm.VERIFIER] == "Living-Proof-Labs/livingproof-verifier"
     assert pm.RECOGNIZED_PLUGINS[pm.VERIFIER] == "verifier"
 
 
