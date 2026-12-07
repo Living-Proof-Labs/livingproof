@@ -71,7 +71,7 @@ def main(mode):
     # An unreachable proxy proves local status/help/completion never require network.
     offline = offline_env()
     run('livingproof', 'plugins', 'status', NAME, expected=1, env=offline)
-    run('livingproof', 'capability', 'report', expected=1, env=offline)
+    run('livingproof', 'report', expected=1, env=offline)
     run('livingproof', '--help', env=offline)
     run('livingproof', '--version', env=offline)
     default = command('livingproof', 'plugins', 'versions', NAME)
@@ -97,12 +97,12 @@ def main(mode):
     run('livingproof', 'plugins', 'install', NAME, '--version', '1.6.0')
     assert '1.6.0' in run('livingproof', 'plugins', 'status', NAME, env=offline)
     standalone = run(NAME, '--version', env=offline)
-    nested = run('livingproof', 'capability', 'report', '--version', env=offline)
+    nested = run('livingproof', 'report', '--version', env=offline)
     assert standalone == nested
     assert 'recorded-build' in nested
-    run('livingproof', 'capability', 'report', '--help', env=offline)
+    run('livingproof', 'report', '--help', env=offline)
     completion = run('livingproof', env={**offline, '_LIVINGPROOF_COMPLETE': 'bash_complete',
-                      'COMP_WORDS': 'livingproof capability report re', 'COMP_CWORD': '3'})
+                      'COMP_WORDS': 'livingproof report re', 'COMP_CWORD': '2'})
     assert 'render' in completion
     # Repeating the default release must preserve discovery and common dependency.
     run('livingproof', 'plugins', 'install', NAME)
@@ -114,7 +114,7 @@ def main(mode):
     else:
         run(sys.executable, '-m', 'pip', 'uninstall', '-y', NAME)
     run('livingproof', 'plugins', 'status', NAME, expected=1, env=offline)
-    run('livingproof', 'capability', 'report', expected=1, env=offline)
+    run('livingproof', 'report', expected=1, env=offline)
     run('livingproof', '--version', env=offline)
     print('Installed plugin-management lifecycle passed:', mode, flush=True)
 

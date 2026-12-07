@@ -18,10 +18,10 @@ def expect(shell, line, expected):
 
 def nested(shell):
     for line, expected in (
-        ("livingproof cap", "livingproof capability "),
-        ("livingproof capability fi", "livingproof capability fixture "),
-        ("livingproof capability fixture --mo", "livingproof capability fixture --mode "),
-        ("livingproof capability fixture --mode al", "livingproof capability fixture --mode alpha "),
+        ("livingproof rep", "livingproof report "),
+        ("livingproof fi", "livingproof fixture "),
+        ("livingproof fixture --mo", "livingproof fixture --mode "),
+        ("livingproof fixture --mode al", "livingproof fixture --mode alpha "),
     ):
         expect(shell, line, expected)
 
@@ -32,7 +32,7 @@ def probe(released=False):
     original = {p: p.read_bytes() for p in startup_files}
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
-        (work / "cap-filesystem-fallback").touch()
+        (work / "rep-filesystem-fallback").touch()
         (work / "manifest sample.json").write_text("not a valid manifest")
         # A normal shell exists BEFORE apt installs the application. No --norc,
         # test rcfile, or explicit source of the completion framework is used.
@@ -42,7 +42,7 @@ def probe(released=False):
                 packages += " /packages/python3-livingproof-common_*_all.deb"
             shell.run("apt-get install -y --no-install-recommends " + packages)
             shell.run("test ! -f /usr/share/bash-completion/bash_completion")
-            expect(shell, "livingproof cap", "livingproof cap-filesystem-fallback ")
+            expect(shell, "livingproof rep", "livingproof rep-filesystem-fallback ")
             if not released:
                 help_text = shell.run("livingproof --help")
                 assert ACTIVATE in help_text and "README" not in help_text
@@ -50,19 +50,19 @@ def probe(released=False):
                 assert "Bash-completion framework: not found" in status
                 assert "cannot inspect or change that shell" in status
             shell.run(activate)
-            expect(shell, "livingproof cap", "livingproof capability ")
+            expect(shell, "livingproof rep", "livingproof report ")
             # Discover the real local packaged plugin after registration.
             shell.run("apt-get install -y --no-install-recommends " + str(artifacts("/test-plugin", "deb")[0][1]))
             nested(shell)
         # Install the framework while ANOTHER normal shell is already running.
         with BashSession(work) as shell:
             shell.run("apt-get install -y --no-install-recommends bash-completion")
-            expect(shell, "livingproof cap", "livingproof cap-filesystem-fallback ")
+            expect(shell, "livingproof rep", "livingproof rep-filesystem-fallback ")
             shell.run(activate)
             nested(shell)
         with BashSession(work) as shell:
             # Stock root .bashrc on these images leaves the framework disabled.
-            expect(shell, "livingproof cap", "livingproof cap-filesystem-fallback ")
+            expect(shell, "livingproof rep", "livingproof rep-filesystem-fallback ")
             shell.run(activate)
             nested(shell)
         # The CLI's documented NEW-shell command. Normal /etc/profile.d startup
@@ -70,13 +70,13 @@ def probe(released=False):
         with BashSession(work, login=True) as shell:
             nested(shell)
             shell.run("apt-get remove -y " + artifacts("/test-plugin", "deb")[0][0][0])
-            expect(shell, "livingproof capability report re", "livingproof capability report re")
+            expect(shell, "livingproof report re", "livingproof report re")
             shell.run("apt-get remove -y livingproof")
         with BashSession(work, login=True) as shell:
             shell.run("test ! -e /usr/share/bash-completion/completions/livingproof && "
                       "! command -v livingproof")
-            expect(shell, "livingproof cap", "livingproof cap-filesystem-fallback ")
-        assert sorted(p.name for p in work.iterdir()) == ["cap-filesystem-fallback", "manifest sample.json"]
+            expect(shell, "livingproof rep", "livingproof rep-filesystem-fallback ")
+        assert sorted(p.name for p in work.iterdir()) == ["manifest sample.json", "rep-filesystem-fallback"]
     assert {p: p.read_bytes() for p in startup_files} == original
     print("PASS: default startup, current-shell recovery, login-shell lazy loading, plugins, removal; startup files unchanged", flush=True)
 

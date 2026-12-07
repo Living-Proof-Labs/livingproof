@@ -12,11 +12,11 @@ def check_plugin(command, package, expected):
     owners = [(ep.dist.metadata["Name"], ep.dist.version) for ep in entries]
     if owners != [(package, expected)]:
         raise SystemExit(f"{command}: expected {package} {expected}, found {owners}")
-    subprocess.run(["livingproof", "capability", command, "--help"], check=True)
+    subprocess.run(["livingproof", command, "--help"], check=True)
     print(f"Verified {command}: {package} {expected}", flush=True)
 
 
 if __name__ == "__main__":
     check_plugin("report", "livingproof-capability-report", os.environ["EXPECTED_REPORTER_VERSION"])
-    check_plugin("verify", "capability-verifier", os.environ["EXPECTED_VERIFIER_VERSION"])
+    check_plugin("verifier", "livingproof-verifier", os.environ["EXPECTED_VERIFIER_VERSION"])
     subprocess.run([sys.executable, "-m", "pip", "check"], check=True)
