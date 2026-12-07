@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Discover installed Click commands without importing plugins during root help."""
-from importlib.metadata import entry_points
+from importlib.metadata import PackageNotFoundError, distribution, entry_points
 import re
 
 import click
@@ -22,6 +22,18 @@ INSTALL_VERIFIER = (
     "context as livingproof and verifies any required common dependency. "
     "No packages are installed automatically."
 )
+
+
+ARCHIVED_REPORTER = "livingproof-capability-report"
+
+
+def report_guidance():
+    try:
+        distribution(ARCHIVED_REPORTER)
+    except PackageNotFoundError:
+        return INSTALL_REPORT
+    return (f"An installed archived {ARCHIVED_REPORTER} is ignored; it is no longer read. "
+            + INSTALL_REPORT)
 
 
 class Unavailable(click.Command):
@@ -81,7 +93,7 @@ class Plugins(click.Group):
         entries = self.candidates().get(name, [])
         if not entries:
             if name == "report":
-                return Unavailable(name, INSTALL_REPORT)
+                return Unavailable(name, report_guidance())
             if name == "verifier":
                 return Unavailable(name, INSTALL_VERIFIER)
             return None

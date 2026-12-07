@@ -130,6 +130,7 @@ def test_switch_from_capability_report_to_reporter(tmp_path):
     old_only = run_cli("report", "--help")
     assert old_only.returncode == 1
     assert "livingproof plugins install livingproof-reporter" in old_only.stderr
+    assert "archived livingproof-capability-report is ignored" in old_only.stderr
 
     _install_wheel(_write_reporter_wheel(
         tmp_path / "livingproof_reporter-1.1.0-py3-none-any.whl"), site)

@@ -80,20 +80,13 @@ def main(mode):
     assert_recent_listing(default.stdout, wider.stdout)
     plan = run('livingproof', 'plugins', 'install', NAME, '--version', '1.6.0', '--dry-run')
     assert 'common' in plan and 'SHA256SUMS' in plan
-    assert ('system Debian' if mode == 'deb' else 'Python environment') in plan
+    assert 'Python environment' in plan
     run('livingproof', 'plugins', 'status', NAME, expected=1, env=offline)
-    if mode == 'deb':
-        denied = run('runuser', '--preserve-environment', '-u', 'nobody', '--', 'livingproof', 'plugins', 'install',
-                     NAME, '--version', '1.6.0', expected=1)
-        assert 'Administrator privileges required' in denied
     # Explicit historical tags exercise downgrade and upgrade without using list order.
     run('livingproof', 'plugins', 'install', NAME, '--version', '1.4.0')
     assert '1.4.0' in run('livingproof', 'plugins', 'status', NAME, env=offline)
     # Force a missing common dependency only inside this throwaway container.
-    if mode == 'deb':
-        run('dpkg', '--remove', '--force-depends', 'python3-livingproof-common')
-    else:
-        run(sys.executable, '-m', 'pip', 'uninstall', '-y', 'livingproof-common')
+    run(sys.executable, '-m', 'pip', 'uninstall', '-y', 'livingproof-common')
     run('livingproof', 'plugins', 'install', NAME, '--version', '1.6.0')
     assert '1.6.0' in run('livingproof', 'plugins', 'status', NAME, env=offline)
     standalone = run(NAME, '--version', env=offline)
@@ -109,10 +102,7 @@ def main(mode):
     run('livingproof', 'plugins', 'status', NAME, env=offline)
     run('livingproof', 'plugins', 'install', NAME, '--version', '1.4.0')
     assert '1.4.0' in run('livingproof', 'plugins', 'status', NAME, env=offline)
-    if mode == 'deb':
-        run('apt-get', 'remove', '-y', NAME)
-    else:
-        run(sys.executable, '-m', 'pip', 'uninstall', '-y', NAME)
+    run(sys.executable, '-m', 'pip', 'uninstall', '-y', NAME)
     run('livingproof', 'plugins', 'status', NAME, expected=1, env=offline)
     run('livingproof', 'report', expected=1, env=offline)
     run('livingproof', '--version', env=offline)

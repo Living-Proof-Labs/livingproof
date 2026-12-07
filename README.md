@@ -36,7 +36,7 @@ the root command. Ordinary commands never download or install plugins automatica
 
 | Route | Root command | Reporter plugin |
 | --- | --- | --- |
-| Debian/Ubuntu | Root `all.deb`, installed with apt | Optional compatible Reporter `.deb`, when offered by its release |
+| Debian/Ubuntu | Root `all.deb`, installed with apt | Not offered: Reporter publishes no Debian package; use a virtual environment |
 | Python virtual environment | Root wheel or source distribution | Reporter wheel installed into that same virtual environment |
 | Container | Versioned root image | Included from the image-only PyPI lock |
 
@@ -114,8 +114,7 @@ included (#176). CI stages and verifies
 the wheels before installing them offline into the image. The runtime needs no
 source checkout, Task, network access or automatic plugin installation. There is no
 new `-reporting` variant. Standalone root wheel, source and Debian packages do not
-include Reporter. Reporter Debian packages, where offered, remain independently
-installed from compatible releases.
+include Reporter, and Reporter publishes no Debian package.
 
 Routine releases distribute native amd64/arm64 containers through the public
 registry after anonymous digest-pinned checks pass on both architectures. Release
@@ -338,8 +337,7 @@ immediately. Network failures, rate limits, unavailable assets and checksum
 failures abort before installation. Temporary downloads are removed.
 Package-manager failures can leave partial dependency changes: inspect `plugins
 status`, fix the reported package-manager problem, and explicitly retry. Remove a
-Debian reporter with `apt-get remove livingproof-reporter`, or a virtual
-environment reporter with `ENV/bin/python -m pip uninstall livingproof-reporter`.
+virtual environment reporter with `ENV/bin/python -m pip uninstall livingproof-reporter`.
 Keep common while root still requires it. Restart the command after installation;
 plugin discovery and completion use the newly installed entry point.
 

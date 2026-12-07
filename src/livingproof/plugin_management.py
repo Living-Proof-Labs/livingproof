@@ -369,8 +369,24 @@ def installed(name):
     return status.version if status.version is not None else 'version unavailable'
 
 
+def wheel_installer():
+    """The target Python's pip, or uv when that environment was created without pip."""
+    pip = subprocess.run([sys.executable, '-m', 'pip', '--version'], capture_output=True)
+    if pip.returncode == 0:
+        return [sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check',
+                '--no-input', '--only-binary=:all:']
+    uv = shutil.which('uv')
+    if not uv:
+        fail(f'Neither pip nor uv is available for {sys.executable}. Install pip into this '
+             'environment, or install uv, then retry.')
+    return [uv, 'pip', 'install', '--python', sys.executable, '--only-binary=:all:']
+
+
 def install(name, version, dry_run=False):
     mode = context()
+    if mode == 'deb' and name == REPORTER:
+        fail(f'{REPORTER} publishes no Debian package. Install livingproof in a virtual '
+             f'environment, then run livingproof plugins install {REPORTER}.')
     with tempfile.TemporaryDirectory(prefix='livingproof-plugin-') as temporary:
         directory = Path(temporary)
         rel = release(name, version)
@@ -395,8 +411,7 @@ def install(name, version, dry_run=False):
                        '--fix-broken', '--no-remove', *map(str, paths)]
             target = 'system Debian packages (requires an already privileged process)'
         else:
-            command = [sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check',
-                       '--no-input', '--only-binary=:all:', *map(str, paths)]
+            command = [*wheel_installer(), *map(str, paths)]
             target = f'Python environment {sys.prefix} (current user; no elevation)'
         click.echo(f'Install {name} {selected} into {target}.')
         for path in paths:
@@ -412,8 +427,6 @@ def install(name, version, dry_run=False):
                      'installation. This command never invokes sudo or handles passwords.')
             # apt's unprivileged downloader needs access to verified temporary files.
             directory.chmod(0o755)
-        else:
-            run([sys.executable, '-m', 'pip', '--version'])
         try:
             subprocess.run(command, check=True, stdin=subprocess.DEVNULL,
                            env={**os.environ, **({"DEBIAN_FRONTEND": "noninteractive"}
@@ -446,7 +459,8 @@ def plugins():
 def install_command(name, version, dry_run):
     """Install verified official release artifacts and their exact common dependency.
 
-    Debian-owned root uses apt; virtual-environment root uses that Python's pip.
+    Debian-owned root uses apt; virtual-environment root uses that Python's pip, or uv
+    when the environment has no pip. The reporter publishes no Debian package.
     Requires network access. HTTP 502, 503 and 504 and connection resets are
     retried with bounded backoff; other request errors fail immediately.
     An explicit version may upgrade or downgrade a plugin.
