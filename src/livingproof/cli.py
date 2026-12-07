@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Discover installed Click commands without importing plugins during group help."""
+"""Discover installed Click commands without importing plugins during root help."""
 from importlib.metadata import entry_points
 import re
 
@@ -17,7 +17,7 @@ INSTALL_REPORT = (
     "context as livingproof and verifies the required common dependency. "
     "No packages are installed automatically."
 )
-INSTALL_VERIFY = (
+INSTALL_VERIFIER = (
     "Install explicitly with: livingproof plugins install livingproof-verifier. "
     "The installer targets the same Python environment or Debian package "
     "context as livingproof and verifies any required common dependency. "
@@ -38,17 +38,17 @@ class Unavailable(click.Command):
 
 
 class Plugins(click.Group):
-    """One small entry-point contract: names map directly to Click commands."""
+    """One small entry-point contract: names map directly to Click commands on the root CLI."""
 
     def candidates(self):
         found = {}
         for entry in entry_points(group=PLUGIN_GROUP):
-            if re.fullmatch(r"[a-z][a-z0-9-]*", entry.name):
+            if re.fullmatch(r"[a-z][a-z0-9-]*", entry.name) and entry.name not in self.commands:
                 found.setdefault(entry.name, []).append(entry)
         return found
 
     def list_commands(self, ctx):
-        return sorted({"report", "verify", *self.candidates()})
+        return sorted({*self.commands, "report", "verifier", *self.candidates()})
 
     def shell_complete(self, ctx, incomplete):
         # Listing plugins must not import them. Click resolves the selected entry
@@ -63,22 +63,28 @@ class Plugins(click.Group):
         found = self.candidates()
         absent_help = {
             "report": "Optional reporting plugin (install required)",
-            "verify": "Optional verification plugin (install required)",
+            "verifier": "Optional verification plugin (install required)",
         }
-        rows = [
-            (name, "Installed plugin" if name in found else absent_help.get(name, "Installed plugin"))
-            for name in self.list_commands(ctx)
-        ]
+        rows = []
+        for name in self.list_commands(ctx):
+            if name in self.commands:
+                rows.append((name, self.commands[name].get_short_help_str()))
+            elif name in found:
+                rows.append((name, "Installed plugin"))
+            else:
+                rows.append((name, absent_help.get(name, "Installed plugin")))
         with formatter.section("Commands"):
             formatter.write_dl(rows)
 
     def get_command(self, ctx, name):
+        if name in self.commands:
+            return self.commands[name]
         entries = self.candidates().get(name, [])
         if not entries:
             if name == "report":
                 return Unavailable(name, INSTALL_REPORT)
-            if name == "verify":
-                return Unavailable(name, INSTALL_VERIFY)
+            if name == "verifier":
+                return Unavailable(name, INSTALL_VERIFIER)
             return None
         if len(entries) != 1:
             return Unavailable(name, f"Multiple installed plugins provide '{name}'. "
@@ -103,7 +109,7 @@ def show_version(ctx, param, value):
     ctx.exit()
 
 
-@click.group(invoke_without_command=True)
+@click.group(cls=Plugins, invoke_without_command=True)
 @click.option("--version", is_flag=True, is_eager=True, expose_value=False,
               callback=show_version, help="Show this tool’s build identity and package version.")
 @click.pass_context
@@ -118,14 +124,6 @@ def main(ctx):
     For installed-file status and new-shell setup:
       livingproof completion status
     """
-    if ctx.invoked_subcommand is None:
-        click.echo(ctx.get_help())
-
-
-@main.group(cls=Plugins, invoke_without_command=True)
-@click.pass_context
-def capability(ctx):
-    """Work with capability evidence through installed plugins."""
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
 

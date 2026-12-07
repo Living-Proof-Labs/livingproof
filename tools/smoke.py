@@ -38,8 +38,9 @@ def smoke():
         root_version = run([command, "--version"], work, env=version_env)
         assert root_version.startswith("livingproof, version ")
         assert "identity source: recorded-build" in root_version
-        assert "capability" in run([command], work)
-        missing = run([command, "capability", "report", "--help"], work, 1)
+        assert "report" in run([command], work)
+        assert "verifier" in run([command], work)
+        missing = run([command, "report", "--help"], work, 1)
         assert "same Python environment" in missing
         assert "livingproof plugins install livingproof-capability-report" in missing
         assert "No packages are installed automatically" in missing
@@ -78,7 +79,7 @@ def smoke():
         source_bin = work / "source-env" / ("Scripts" if os.name == "nt" else "bin")
         run([source_bin / "python", "-m", "pip", "install", "--find-links", distribution,
              distribution / common_wheel, sources[0]], work)
-        assert "capability" in run([source_bin / "livingproof", "--help"], work)
+        assert "report" in run([source_bin / "livingproof", "--help"], work)
         assert run([command, "--version"], work) == run(
             [source_bin / "livingproof", "--version"], work)
         if os.environ.get("SMOKE_RECORD"):

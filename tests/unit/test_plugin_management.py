@@ -505,7 +505,7 @@ def test_status_overview_and_named_installed_version(monkeypatch):
     }
     eps = [
         SimpleNamespace(name='report', dist=dists[pm.REPORTER], load=lambda: report_cmd),
-        SimpleNamespace(name='verify', dist=dists[pm.VERIFIER], load=lambda: verify_cmd),
+        SimpleNamespace(name='verifier', dist=dists[pm.VERIFIER], load=lambda: verify_cmd),
     ]
     monkeypatch.setattr(pm.metadata, 'distribution', lambda name: dists[name])
     monkeypatch.setattr(pm.metadata, 'entry_points', lambda **kw: eps)

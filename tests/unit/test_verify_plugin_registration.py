@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Regression tests for livingproof-verifier registration and verify entry point."""
+"""Regression tests for livingproof-verifier registration and verifier entry point."""
 
 import os
 from pathlib import Path
@@ -22,10 +22,10 @@ def test_verifier_is_registered_in_plugin_management():
         "Living-Proof-Labs/livingproof-verifier",
         "livingproof-verifier",
     )
-    assert pm.RECOGNIZED_PLUGINS[pm.VERIFIER] == "verify"
+    assert pm.RECOGNIZED_PLUGINS[pm.VERIFIER] == "verifier"
 
 
-def test_root_only_verify_guidance_offline(monkeypatch):
+def test_root_only_verifier_guidance_offline(monkeypatch):
     def absent(name):
         raise pm.metadata.PackageNotFoundError(name)
 
@@ -34,14 +34,15 @@ def test_root_only_verify_guidance_offline(monkeypatch):
     monkeypatch.setattr(pm, "request", lambda url: pytest.fail("unexpected network"))
 
     runner = CliRunner()
-    cap_help = runner.invoke(main, ["capability", "--help"])
-    assert cap_help.exit_code == 0
-    assert "verify" in cap_help.output
+    root_help = runner.invoke(main, ["--help"])
+    assert root_help.exit_code == 0
+    assert "verifier" in root_help.output
+    assert "capability" not in root_help.output
 
-    verify_help = runner.invoke(main, ["capability", "verify", "--help"])
-    assert verify_help.exit_code == 1
-    assert "livingproof plugins install livingproof-verifier" in verify_help.output
-    assert "No packages are installed automatically" in verify_help.output
+    verifier_help = runner.invoke(main, ["verifier", "--help"])
+    assert verifier_help.exit_code == 1
+    assert "livingproof plugins install livingproof-verifier" in verifier_help.output
+    assert "No packages are installed automatically" in verifier_help.output
 
     status = runner.invoke(main, ["plugins", "status", pm.VERIFIER])
     assert status.exit_code == 1
@@ -59,7 +60,7 @@ def _write_verifier_wheel(wheel_path: Path, version: str = "1.0.0") -> Path:
             "livingproof_verifier/cli.py",
             (
                 "import click\n"
-                "@click.group()\n"
+                '@click.group(name="verifier")\n'
                 "def verify():\n"
                 '    """Run configured robot trials and write versioned verification results."""\n'
                 '@verify.command("run")\n'
@@ -81,17 +82,17 @@ def _write_verifier_wheel(wheel_path: Path, version: str = "1.0.0") -> Path:
         )
         archive.writestr(
             f"{dist_info}/entry_points.txt",
-            "[livingproof.capability.commands]\nverify = livingproof_verifier.cli:verify\n",
+            "[livingproof.capability.commands]\nverifier = livingproof_verifier.cli:verify\n",
         )
         archive.writestr(
             f"{dist_info}/WHEEL",
-            "Wheel-Version: 1.0\nGenerator: test-fixture\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+            "Wheel-Version: 1.0\nGenerator: test-fixture\nRoot-IsPurelib: true\nTag: py3-none-any\n",
         )
         archive.writestr(f"{dist_info}/RECORD", "")
     return wheel_path
 
 
-def test_installed_verifier_wheel_discovers_verify_and_status(tmp_path):
+def test_installed_verifier_wheel_discovers_verifier_and_status(tmp_path):
     from installer import install
     from installer.destinations import SchemeDictionaryDestination
     from installer.sources import WheelFile
@@ -123,11 +124,11 @@ def test_installed_verifier_wheel_discovers_verify_and_status(tmp_path):
         )
         return proc
 
-    help_proc = run_cli("capability", "verify", "--help")
+    help_proc = run_cli("verifier", "--help")
     assert help_proc.returncode == 0, help_proc.stdout + help_proc.stderr
     assert "run" in help_proc.stdout
 
-    run_help = run_cli("capability", "verify", "run", "--help")
+    run_help = run_cli("verifier", "run", "--help")
     assert run_help.returncode == 0, run_help.stdout + run_help.stderr
     assert "--config" in run_help.stdout
     assert "--output" in run_help.stdout
