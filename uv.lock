@@ -324,7 +324,7 @@ image = [
     { name = "livingproof-evaluator-run", marker = "python_full_version == '3.12.*'", specifier = ">=1.14.7" },
     { name = "livingproof-evaluator-scenario", marker = "python_full_version == '3.12.*'", specifier = ">=1.11.4" },
     { name = "livingproof-sim-mujoco", marker = "python_full_version == '3.12.*'", specifier = ">=3.10.11" },
-    { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'", specifier = ">=8.0.1" },
+    { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'", specifier = ">=9.0.0" },
 ]
 
 [[package]]
@@ -414,14 +414,14 @@ wheels = [
 
 [[package]]
 name = "livingproof-verifier"
-version = "8.0.1"
+version = "9.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/42/12/7dad359833aef09c915d2ec10d65b07e76cb08d9cd04e4305dad768cba0b/livingproof_verifier-8.0.1.tar.gz", hash = "sha256:1875cb22c0104cc6202213b9990703aee27a0cf5b1acc5e1549cee0bcfe284ef", size = 29299, upload-time = "2026-12-07T03:53:36.675Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/34/40/2ad0392bf58632acf421354561c1cc159958dd98f332a33b5fb2e5a19609/livingproof_verifier-9.0.0.tar.gz", hash = "sha256:a1b0069386110f77bcdae15cba5bc706bd929701864c13bbd727c33d8136f63d", size = 29301, upload-time = "2026-12-07T04:40:23.306Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/58/de/60c030a250cda8218c35bf148796eddfcc2e45dd70cf89bcec2cb0a19d62/livingproof_verifier-8.0.1-py3-none-any.whl", hash = "sha256:ee09624f2e1e733a6a6b2a8b360dc347323844eae68215d07d749726d89ab747", size = 13220, upload-time = "2026-12-07T03:53:35.525Z" },
+    { url = "https://files.pythonhosted.org/packages/bd/8b/1826ca3ad813684aaa433b03ebcc67ddf7a75634c58d6fc96e733fdcdb54/livingproof_verifier-9.0.0-py3-none-any.whl", hash = "sha256:7f6cf473987239fec716933586fbd73013bedb323ba361a51ffd2f309ad93d47", size = 13225, upload-time = "2026-12-07T04:40:21.957Z" },
 ]
 
 [[package]]
