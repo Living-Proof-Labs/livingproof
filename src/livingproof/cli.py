@@ -13,7 +13,7 @@ from .plugin_management import plugins
 PLUGIN_GROUP = "livingproof.commands"
 INSTALL_REPORT = (
     "Install explicitly with: livingproof plugins install livingproof-reporter. "
-    "To pin a release, append --version 1.1.0. The installer targets the same Python environment or Debian package "
+    "To pin a release, append --version 2.0.0. The installer targets the same Python environment or Debian package "
     "context as livingproof. No packages are installed automatically."
 )
 INSTALL_VERIFIER = (

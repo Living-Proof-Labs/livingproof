@@ -284,8 +284,8 @@ or PyPI availability is assumed. Runtime commands never download or install depe
 ```sh
 livingproof plugins versions livingproof-reporter
 livingproof plugins versions livingproof-reporter --limit 120
-livingproof plugins install livingproof-reporter --version 1.1.0 --dry-run
-livingproof plugins install livingproof-reporter --version 1.1.0
+livingproof plugins install livingproof-reporter --version 2.0.0 --dry-run
+livingproof plugins install livingproof-reporter --version 2.0.0
 livingproof plugins status
 livingproof plugins status livingproof-reporter
 ```
@@ -357,7 +357,7 @@ after building and exercising the candidate images to browse
 In the dedicated virtualenv running Living Proof (with pip installed), run:
 
 ```sh
-livingproof install livingproof-reporter=1.1.0 livingproof-common=1.0.86
+livingproof install livingproof-reporter=2.0.0 livingproof-common=1.0.86
 livingproof install more-itertools
 ```
 
