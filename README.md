@@ -4,7 +4,7 @@
 **[Start here: documentation](https://docs.livingprooflabs.com/livingproof/)**
 
 LivingProof is the thin, installable umbrella command for discovering and using
-explicitly installed capability plugins. It contains no reporting,
+explicitly installed plugins. It contains no reporting,
 grading, robot execution or provider integration implementation.
 
 ## From a claim to a portable report
@@ -370,7 +370,7 @@ use `NAME=VERSION`; this keeps the exact versions behind a report unambiguous.
 After installing, the command prints the exact version installed for each package
 (a bare name reports the version it resolved to); add `--json` for
 `{"installed": [{"name": ..., "version": ...}]}`. Libraries need no
-registration; installed capability entry points are
+registration; installed plugin entry points are
 still discovered automatically. The command resolves wheels from canonical PyPI, preserves unrelated
 installed versions, and checks the active base requirements of all retained
 packages (including Living Proof) before changing the environment. If a request

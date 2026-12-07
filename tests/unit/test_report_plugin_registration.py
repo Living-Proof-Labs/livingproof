@@ -3,7 +3,6 @@
 
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import zipfile
@@ -41,7 +40,8 @@ def test_root_only_reporter_guidance_offline(monkeypatch):
 
 
 def _write_reporter_wheel(wheel_path: Path, version: str = "1.1.0",
-                          name: str = "livingproof-reporter") -> Path:
+                          name: str = "livingproof-reporter",
+                          group: str = "livingproof.commands") -> Path:
     package = name.replace("-", "_")
     dist_info = f"{package}-{version}.dist-info"
     with zipfile.ZipFile(wheel_path, "w") as archive:
@@ -74,7 +74,7 @@ def _write_reporter_wheel(wheel_path: Path, version: str = "1.1.0",
         )
         archive.writestr(
             f"{dist_info}/entry_points.txt",
-            f"[livingproof.capability.commands]\nreport = {package}.cli:report\n",
+            f"[{group}]\nreport = {package}.cli:report\n",
         )
         archive.writestr(
             f"{dist_info}/WHEEL",
@@ -120,26 +120,25 @@ def _cli_runner(site: Path):
 
 def test_switch_from_capability_report_to_reporter(tmp_path):
     site = tmp_path / "site"
+    # The archived provider registered `report` in the old entry point group.
     _install_wheel(_write_reporter_wheel(
         tmp_path / "livingproof_capability_report-5.0.12-py3-none-any.whl",
-        version="5.0.12", name="livingproof-capability-report"), site)
-    _install_wheel(_write_reporter_wheel(
-        tmp_path / "livingproof_reporter-1.1.0-py3-none-any.whl"), site)
+        version="5.0.12", name="livingproof-capability-report",
+        group="livingproof.capability.commands"), site)
     run_cli = _cli_runner(site)
 
-    both = run_cli("report", "--help")
-    assert both.returncode == 1
-    assert "Multiple installed plugins provide 'report'" in both.stderr
-    status = run_cli("plugins", "status")
-    assert status.returncode == 1
-    assert "livingproof-reporter: unusable (1.1.0)" in status.stdout
+    old_only = run_cli("report", "--help")
+    assert old_only.returncode == 1
+    assert "livingproof plugins install livingproof-reporter" in old_only.stderr
 
-    for old in site.glob("livingproof_capability_report*"):
-        shutil.rmtree(old)
+    _install_wheel(_write_reporter_wheel(
+        tmp_path / "livingproof_reporter-1.1.0-py3-none-any.whl"), site)
     switched = run_cli("report", "--help")
     assert switched.returncode == 0, switched.stdout + switched.stderr
     assert "serve" in switched.stdout
-    assert "livingproof-reporter: installed (1.1.0)" in run_cli("plugins", "status").stdout
+    status = run_cli("plugins", "status")
+    assert status.returncode == 0, status.stdout + status.stderr
+    assert "livingproof-reporter: installed (1.1.0)" in status.stdout
 
 
 def test_installed_reporter_wheel_discovers_report_and_status(tmp_path):

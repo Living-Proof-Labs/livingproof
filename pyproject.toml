@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "livingproof"
 dynamic = ["version"]
-description = "Living Proof Labs command home for installed capability plugins"
+description = "Living Proof Labs command home for installed plugins"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

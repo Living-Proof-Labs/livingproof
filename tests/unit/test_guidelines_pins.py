@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check collaboration-guidelines release tags and the shared release interface.
 
-Proposed by Vera in the capability-verifier#72 review (guidelines bump checklist items 2, 3 and 6),
+Proposed by Vera in the archived Verifier repository's #72 review (guidelines bump checklist items 2, 3 and 6),
 adapted for this repository. Offline: the shared release interface is recorded here and checked
 against the workflow call when this repo has one. When a guidelines release changes
 `semantic-release.yml` inputs or outputs, update SHARED_RELEASE_* in the same PR, after reading

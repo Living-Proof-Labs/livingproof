@@ -7,7 +7,7 @@ import sys
 
 
 def check_plugin(command, package, expected):
-    group = "livingproof.capability.commands"
+    group = "livingproof.commands"
     entries = metadata.entry_points(group=group, name=command)
     owners = [(ep.dist.metadata["Name"], ep.dist.version) for ep in entries]
     if owners != [(package, expected)]:

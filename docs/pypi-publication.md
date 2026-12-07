@@ -11,7 +11,7 @@ after activation cannot queue a backfill.
 
 The read-only preparation job checks the release, GitHub's asset digests,
 `SHA256SUMS`, the embedded wheel provenance, and the clean standalone wheel
-and source installation. The optional Capability Report remains outside the
+and source installation. The optional Reporter remains outside the
 standalone distribution. The isolated upload job rechecks the exact original
 wheel and source archive from the same run. It calls PyPA directly using
 only the `pypi` environment's Trusted Publisher for

@@ -10,7 +10,7 @@ from .python_install import install
 from .completion import completion
 from .plugin_management import plugins
 
-PLUGIN_GROUP = "livingproof.capability.commands"
+PLUGIN_GROUP = "livingproof.commands"
 INSTALL_REPORT = (
     "Install explicitly with: livingproof plugins install livingproof-reporter. "
     "To pin a release, append --version 1.1.0. The installer targets the same Python environment or Debian package "

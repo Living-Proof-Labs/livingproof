@@ -300,7 +300,7 @@ def inspect_plugin(name):
     version = _distribution_version(dist)
     version_text = version if version is not None else 'version unavailable'
     try:
-        all_entries = metadata.entry_points(group='livingproof.capability.commands')
+        all_entries = metadata.entry_points(group='livingproof.commands')
         entries = [e for e in all_entries if e.name == entry_name]
         owner = entries[0].dist if len(entries) == 1 else None
         owner_name = None

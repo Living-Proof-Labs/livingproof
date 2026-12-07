@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-# Installed capability plugins
+# Installed plugins
 
 A distribution registers a Click Command (including Group) directly:
 
 ```toml
-[project.entry-points."livingproof.capability.commands"]
+[project.entry-points."livingproof.commands"]
 report = "livingproof_reporter.cli:report"
 ```
 
@@ -25,5 +25,5 @@ Unknown names retain Click's normal usage error.
 Installed plugin code runs with the user's privileges. Install trusted packages
 explicitly. Discovery performs no network access, installation or arbitrary file
 loading. Dependencies and upgrades remain the user's package-manager decision.
-This first contract provides capability commands only; broader command namespaces
+This first contract provides top-level commands only; broader command namespaces
 and provider orchestration should follow demonstrated needs.
