@@ -150,7 +150,7 @@ def installed_evidence(guide):
         helps += help_text.splitlines()
         helps += ['```', '']
     helps += ['Reporter commands are documented in the '
-              '[Reporter manual](https://docs.livingprooflabs.com/livingproof-capability-report/).', '']
+              '[Reporter manual](https://github.com/Living-Proof-Labs/livingproof-reporter).', '']
     (guide / 'terminal-help.md').write_text('\n'.join(helps))
     # Preserve a small, explicit provenance record alongside the public manual.
     commit = run(['git', 'rev-parse', 'HEAD'], cwd=ROOT).strip()
@@ -188,7 +188,7 @@ from livingproof.cli import main
 import click
 root = Path.cwd() / 'packages'
 assert Path(livingproof.__file__).is_relative_to(root), livingproof.__file__
-assert not metadata.entry_points(group='livingproof.capability.commands'), 'Manual must use root CLI only'
+assert not metadata.entry_points(group='livingproof.commands'), 'Manual must use root CLI only'
 def walk(command, name):
     result = [{'command': name, 'options': [opt for p in command.params if isinstance(p, click.Option) and not p.hidden for opt in p.opts]}]
     if isinstance(command, click.Group):

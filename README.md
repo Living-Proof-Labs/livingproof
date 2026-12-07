@@ -4,7 +4,7 @@
 **[Start here: documentation](https://docs.livingprooflabs.com/livingproof/)**
 
 LivingProof is the thin, installable umbrella command for discovering and using
-explicitly installed capability plugins. It contains no reporting,
+explicitly installed plugins. It contains no reporting,
 grading, robot execution or provider integration implementation.
 
 ## From a claim to a portable report
@@ -36,7 +36,7 @@ the root command. Ordinary commands never download or install plugins automatica
 
 | Route | Root command | Reporter plugin |
 | --- | --- | --- |
-| Debian/Ubuntu | Root `all.deb`, installed with apt | Optional compatible Reporter `.deb`, when offered by its release |
+| Debian/Ubuntu | Root `all.deb`, installed with apt | Not offered: Reporter publishes no Debian package; use a virtual environment |
 | Python virtual environment | Root wheel or source distribution | Reporter wheel installed into that same virtual environment |
 | Container | Versioned root image | Included from the image-only PyPI lock |
 
@@ -98,7 +98,7 @@ Use Python 3.11 or newer. Plugins are optional and must be installed explicitly
 into the same Python environment as the root CLI. Before installing one, check
 its own release requirements for compatibility with the selected root and Common
 packages; for Reporter, see the
-[Reporter installation guide](https://docs.livingprooflabs.com/livingproof-capability-report/).
+[Reporter installation guide](https://github.com/Living-Proof-Labs/livingproof-reporter).
 A plugin release is not guaranteed to support every root release. Separate pipx
 or virtual environments cannot discover each other's plugins. For Debian, use a
 compatible plugin `.deb` with `/usr/bin/livingproof`, not a wheel in another environment.
@@ -114,8 +114,7 @@ included (#176). CI stages and verifies
 the wheels before installing them offline into the image. The runtime needs no
 source checkout, Task, network access or automatic plugin installation. There is no
 new `-reporting` variant. Standalone root wheel, source and Debian packages do not
-include Reporter. Reporter Debian packages, where offered, remain independently
-installed from compatible releases.
+include Reporter, and Reporter publishes no Debian package.
 
 Routine releases distribute native amd64/arm64 containers through the public
 registry after anonymous digest-pinned checks pass on both architectures. Release
@@ -126,7 +125,7 @@ not local Docker image IDs. Copy the root image digest from those notes:
 IMAGE=ghcr.io/living-proof-labs/livingproof@sha256:REPLACE_WITH_RELEASE_MANIFEST_DIGEST
 docker pull "$IMAGE"
 docker run --rm "$IMAGE" --help
-docker run --rm "$IMAGE" capability report --help
+docker run --rm "$IMAGE" report --help
 ```
 
 For an explicit offline export, pull the selected digest on the target architecture
@@ -140,7 +139,7 @@ separately. Root-only images give missing-plugin guidance for absent plugins.
 
 ### Produce a report
 
-See the [Reporter manual](https://docs.livingprooflabs.com/livingproof-capability-report/)
+See the [Reporter manual](https://github.com/Living-Proof-Labs/livingproof-reporter)
 for its released container, supported inputs and reporting commands. Reporter owns
 rendering and stored-result semantics. Living Proof discovers explicitly installed
 plugins and preserves their command behavior; its own manual does not install or
@@ -161,7 +160,7 @@ eval "$(livingproof completion bash)"
 complete -p livingproof
 ```
 
-Then try `livingproof cap<TAB>` and `livingproof capability report <TAB>`.
+Then try `livingproof rep<TAB>` and `livingproof report <TAB>`.
 Completion continues into installed plugins, their options, choices and paths.
 It discovers plugins installed later without regenerating the registration and
 does not execute command callbacks or install plugins.
@@ -250,16 +249,15 @@ package metadata and whether identity came from a live checkout or recorded buil
 
 ```sh
 livingproof --version
-livingproof capability report --version
-livingproof-capability-report --version
+livingproof report --version
+livingproof-reporter --version
 ```
 
 Root uses released [livingproof-common](https://github.com/Living-Proof-Labs/livingproof-common/releases)
 with its own package directory. Nested reporting retains the reporter's identity;
-common's library version is never substituted for either consumer. The reporter
-release pin remains explicit in `reporter-release.txt`: its first line is the
-release tag, followed by the reporter image's multi-arch index and per-architecture
-manifest digests (`python tools/fetch_reporter.py --images` checks them).
+common's library version is never substituted for either consumer. A development
+install of the reporter is explicit: `task plugin:install` runs
+`livingproof plugins install livingproof-reporter`.
 
 A clean exact release tag displays X.Y.Z. Development output includes release
 base, commit distance/hash, bounded public branch label and clean/dirty state.
@@ -283,12 +281,12 @@ or PyPI availability is assumed. Runtime commands never download or install depe
 ## Explicit plugin management
 
 ```sh
-livingproof plugins versions livingproof-capability-report
-livingproof plugins versions livingproof-capability-report --limit 120
-livingproof plugins install livingproof-capability-report --version 3.0.1 --dry-run
-livingproof plugins install livingproof-capability-report --version 3.0.1
+livingproof plugins versions livingproof-reporter
+livingproof plugins versions livingproof-reporter --limit 120
+livingproof plugins install livingproof-reporter --version 2.0.0 --dry-run
+livingproof plugins install livingproof-reporter --version 2.0.0
 livingproof plugins status
-livingproof plugins status livingproof-capability-report
+livingproof plugins status livingproof-reporter
 ```
 
 Installation defaults to GitHub's latest published stable release. Version lists
@@ -297,8 +295,8 @@ page for larger limits. A pin selects an exact published `vVERSION` tag and can
 upgrade or downgrade. Repeating an install reconciles the requested packages.
 Existing root and reporter `--version` options still print build identity.
 
-Only the known reporter is accepted. Assets come from the release API for
-`Living-Proof-Labs/livingproof-capability-report`; its declared exact common
+Only recognized plugins are accepted. Assets come from the release API for
+`Living-Proof-Labs/livingproof-reporter`; any declared common
 library dependency comes from `Living-Proof-Labs/livingproof-common`. Every
 selected artifact must have one matching published `SHA256SUMS` entry. Checksums
 protect integrity against the trusted release record, not a compromised publisher.
@@ -339,8 +337,7 @@ immediately. Network failures, rate limits, unavailable assets and checksum
 failures abort before installation. Temporary downloads are removed.
 Package-manager failures can leave partial dependency changes: inspect `plugins
 status`, fix the reported package-manager problem, and explicitly retry. Remove a
-Debian reporter with `apt-get remove livingproof-capability-report`, or a virtual
-environment reporter with `ENV/bin/python -m pip uninstall livingproof-capability-report`.
+virtual environment reporter with `ENV/bin/python -m pip uninstall livingproof-reporter`.
 Keep common while root still requires it. Restart the command after installation;
 plugin discovery and completion use the newly installed entry point.
 
@@ -358,7 +355,7 @@ after building and exercising the candidate images to browse
 In the dedicated virtualenv running Living Proof (with pip installed), run:
 
 ```sh
-livingproof install livingproof-capability-report=5.1.0 livingproof-common=1.0.86
+livingproof install livingproof-reporter=2.0.0 livingproof-common=1.0.86
 livingproof install more-itertools
 ```
 
@@ -371,7 +368,7 @@ use `NAME=VERSION`; this keeps the exact versions behind a report unambiguous.
 After installing, the command prints the exact version installed for each package
 (a bare name reports the version it resolved to); add `--json` for
 `{"installed": [{"name": ..., "version": ...}]}`. Libraries need no
-registration; installed capability entry points are
+registration; installed plugin entry points are
 still discovered automatically. The command resolves wheels from canonical PyPI, preserves unrelated
 installed versions, and checks the active base requirements of all retained
 packages (including Living Proof) before changing the environment. If a request

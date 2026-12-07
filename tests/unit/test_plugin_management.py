@@ -377,6 +377,52 @@ def test_common_unavailable_fails_before_install(monkeypatch, tmp_path):
         pm.install(pm.REPORTER, '1.6.0')
 
 
+def _plan_without_common(monkeypatch, tmp_path, mode='wheel'):
+    monkeypatch.setattr(pm, 'context', lambda: mode)
+    monkeypatch.setattr(pm, 'release', lambda *args: {'tag_name': 'v2.0.0'})
+    monkeypatch.setattr(pm, 'select', lambda *args: {})
+    monkeypatch.setattr(pm, 'verified_asset', lambda *args: tmp_path / 'reporter.whl')
+    monkeypatch.setattr(pm, 'inspect', lambda *args: ('2.0.0', None))
+
+
+def test_install_uses_uv_when_the_environment_has_no_pip(monkeypatch, tmp_path):
+    _plan_without_common(monkeypatch, tmp_path)
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        return SimpleNamespace(returncode=1 if args[1:3] == ['-m', 'pip'] else 0)
+
+    monkeypatch.setattr(pm.subprocess, 'run', fake_run)
+    monkeypatch.setattr(pm.shutil, 'which', lambda name: '/opt/bin/uv' if name == 'uv' else None)
+    monkeypatch.setattr(pm, 'run', lambda args: '2.0.0')
+    pm.install(pm.REPORTER, '2.0.0')
+    assert calls[-1] == ['/opt/bin/uv', 'pip', 'install', '--python', pm.sys.executable,
+                         '--only-binary=:all:', str(tmp_path / 'reporter.whl')]
+
+
+def test_install_without_pip_or_uv_fails_before_installing(monkeypatch, tmp_path):
+    _plan_without_common(monkeypatch, tmp_path)
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        return SimpleNamespace(returncode=1)
+
+    monkeypatch.setattr(pm.subprocess, 'run', fake_run)
+    monkeypatch.setattr(pm.shutil, 'which', lambda name: None)
+    with pytest.raises(Exception, match='Neither pip nor uv'):
+        pm.install(pm.REPORTER, '2.0.0')
+    assert all(args[1:3] == ['-m', 'pip'] and 'install' not in args for args in calls)
+
+
+def test_reporter_has_no_debian_install(monkeypatch):
+    monkeypatch.setattr(pm, 'context', lambda: 'deb')
+    monkeypatch.setattr(pm, 'release', lambda *args: pytest.fail('unexpected network'))
+    with pytest.raises(Exception, match='publishes no Debian package'):
+        pm.install(pm.REPORTER, None)
+
+
 def test_missing_asset():
     with pytest.raises(Exception, match='compatible wheel asset'):
         pm.select(pm.REPORTER, {'tag_name': 'v1', 'assets': []}, 'wheel')
@@ -414,8 +460,8 @@ def test_optional_api_token_never_sent_to_assets(monkeypatch):
 
 def test_debian_asset_architecture_selection(monkeypatch):
     monkeypatch.setattr(pm, 'run', lambda args: 'arm64')
-    assets = [{'name': f'{pm.REPORTER}_1.6.0_{arch}.deb'} for arch in ('amd64', 'arm64')]
-    selected = pm.select(pm.REPORTER, {'tag_name': 'v1.6.0', 'assets': assets}, 'deb')
+    assets = [{'name': f'python3-livingproof-common_1.6.0_{arch}.deb'} for arch in ('amd64', 'arm64')]
+    selected = pm.select(pm.COMMON, {'tag_name': 'v1.6.0', 'assets': assets}, 'deb')
     assert selected['name'].endswith('_arm64.deb')
 
 

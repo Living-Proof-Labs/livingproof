@@ -70,16 +70,16 @@ def test_image_wheelhouse_replaces_stale_copies_with_locked_wheels(tmp_path):
 
 def test_image_group_does_not_change_standalone_requirements():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    assert not any("livingproof-capability-report" in r for r in project["project"]["dependencies"])
+    assert not any("livingproof-reporter" in r for r in project["project"]["dependencies"])
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     names = {p["name"] for p in _distributions().registry_runtime_packages(lock)}
-    assert {"livingproof-capability-report", "jsonschema", "rpds-py", "defusedxml"} <= names
+    assert {"livingproof-reporter", "jsonschema", "rpds-py"} <= names
     assert "pytest" not in names and "colorama" not in names
 
 
 def test_reporter_image_pin_uses_exact_pypi_distributions():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    name = "livingproof-capability-report"
+    name = "livingproof-reporter"
     assert name not in project.get("tool", {}).get("uv", {}).get("sources", {})
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     package, = [p for p in _distributions().registry_runtime_packages(lock) if p["name"] == name]
@@ -88,7 +88,7 @@ def test_reporter_image_pin_uses_exact_pypi_distributions():
     wheel, = package["wheels"]
     for dist, suffix in ((wheel, "-py3-none-any.whl"), (package["sdist"], ".tar.gz")):
         url = urlsplit(dist["url"])
-        expected = "livingproof_capability_report-" + version + suffix
+        expected = "livingproof_reporter-" + version + suffix
         assert (url.scheme, url.netloc) == ("https", "files.pythonhosted.org")
         assert url.path.startswith("/packages/") and url.path.rsplit("/", 1)[-1] == expected
         assert not url.query and not url.fragment

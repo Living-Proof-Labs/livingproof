@@ -7,7 +7,7 @@ import sys
 
 
 def check_plugin(command, package, expected):
-    group = "livingproof.capability.commands"
+    group = "livingproof.commands"
     entries = metadata.entry_points(group=group, name=command)
     owners = [(ep.dist.metadata["Name"], ep.dist.version) for ep in entries]
     if owners != [(package, expected)]:
@@ -17,6 +17,6 @@ def check_plugin(command, package, expected):
 
 
 if __name__ == "__main__":
-    check_plugin("report", "livingproof-capability-report", os.environ["EXPECTED_REPORTER_VERSION"])
+    check_plugin("report", "livingproof-reporter", os.environ["EXPECTED_REPORTER_VERSION"])
     check_plugin("verifier", "livingproof-verifier", os.environ["EXPECTED_VERIFIER_VERSION"])
     subprocess.run([sys.executable, "-m", "pip", "check"], check=True)

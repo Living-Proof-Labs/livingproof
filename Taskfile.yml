@@ -79,10 +79,9 @@ tasks:
     cmds:
       - task: smoke
   plugin:install:
-    desc: Explicitly install the pinned reporter into the development Python environment
+    desc: Explicitly install the reporter into the development Python environment
     cmds:
-      - uv run --locked --no-sync python tools/fetch_reporter.py
-      - uv run --locked --no-sync python tools/install_plugin.py
+      - uv run --locked --no-sync livingproof plugins install livingproof-reporter
   images:
     desc: Build the native root image from verified wheels
     cmds:
@@ -137,7 +136,3 @@ tasks:
         docker run --rm -i --pull never --network none --user 65534:65534 \
           -e EXPECTED_REPORTER_VERSION -e EXPECTED_VERIFIER_VERSION \
           --entrypoint python "$candidate_id" -I - < tools/shared_runtime_probe.py
-  test:action-site-runtime:
-    desc: Opt-in offline synthetic Action site proof in the published native runtime (no pull/install)
-    cmds:
-      - python3 -B tools/action_site_runtime_smoke.py {{.CLI_ARGS}}

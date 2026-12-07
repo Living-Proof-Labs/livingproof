@@ -36,7 +36,7 @@ Feature: Use the installed Living Proof Labs command home
     When I run "livingproof plugins status"
     Then the exit status is 0
     And the overview reports the locked Reporter version
-    When I run "livingproof plugins status livingproof-capability-report"
+    When I run "livingproof plugins status livingproof-reporter"
     Then the exit status is 0
     And the named status reports the locked Reporter version
 
@@ -61,7 +61,7 @@ Feature: Use the installed Living Proof Labs command home
     When I import every module of each of these distributions
       | distribution                   |
       | livingproof-common             |
-      | livingproof-capability-report  |
+      | livingproof-reporter           |
       | livingproof-verifier           |
       | livingproof-evaluator          |
       | livingproof-evaluator-run      |

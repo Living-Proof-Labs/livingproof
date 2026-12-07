@@ -27,19 +27,18 @@ interactive terminal. It is separate from system Python.
 ```sh
 livingproof --help
 task verify
-livingproof capability report --help  # useful missing-plugin guidance
+livingproof report --help  # useful missing-plugin guidance
 ```
 
 Reporter installation is an explicit opt-in:
 
 ```sh
 task plugin:install
-livingproof capability report --help
-livingproof capability report validate artifacts/reporter/source/examples/bundle/manifest.json
+livingproof report --help
 ```
 
-This contributor task downloads and checksum-verifies the reporter release pinned
-in `reporter-release.txt`, then installs its wheel into the same development
+This contributor task runs `livingproof plugins install livingproof-reporter`,
+which installs the latest published reporter release into the same development
 environment. It never runs implicitly when the CLI starts. `task setup` locks
 root/tool dependencies while retaining
 explicitly installed plugins (`uv sync --inexact`); rebuilding a fresh container
@@ -71,7 +70,7 @@ using PyPA installer and native `dpkg-deb`. No custom wheel installer or vendore
 virtual environment is shipped. `task images` is a host/CI command requiring Docker: it
 stages native wheels from the lock, including the image-only Reporter PyPI wheel,
 checks their hashes and installs them offline into the single runtime image.
-This does not select a Reporter Debian package or change standalone dependencies.
+This does not change standalone dependencies.
 Version selection comes from Git tags or `SETUPTOOLS_SCM_PRETEND_VERSION` in release CI.
 
 ```sh

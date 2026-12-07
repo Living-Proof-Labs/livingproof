@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Discover installed Click commands without importing plugins during root help."""
-from importlib.metadata import entry_points
+from importlib.metadata import PackageNotFoundError, distribution, entry_points
 import re
 
 import click
@@ -10,12 +10,11 @@ from .python_install import install
 from .completion import completion
 from .plugin_management import plugins
 
-PLUGIN_GROUP = "livingproof.capability.commands"
+PLUGIN_GROUP = "livingproof.commands"
 INSTALL_REPORT = (
-    "Install explicitly with: livingproof plugins install livingproof-capability-report. "
-    "To pin a release, append --version 3.0.1. The installer targets the same Python environment or Debian package "
-    "context as livingproof and verifies the required common dependency. "
-    "No packages are installed automatically."
+    "Install explicitly with: livingproof plugins install livingproof-reporter. "
+    "To pin a release, append --version 2.0.0. The installer targets the same Python environment or Debian package "
+    "context as livingproof. No packages are installed automatically."
 )
 INSTALL_VERIFIER = (
     "Install explicitly with: livingproof plugins install livingproof-verifier. "
@@ -23,6 +22,18 @@ INSTALL_VERIFIER = (
     "context as livingproof and verifies any required common dependency. "
     "No packages are installed automatically."
 )
+
+
+ARCHIVED_REPORTER = "livingproof-capability-report"
+
+
+def report_guidance():
+    try:
+        distribution(ARCHIVED_REPORTER)
+    except PackageNotFoundError:
+        return INSTALL_REPORT
+    return (f"An installed archived {ARCHIVED_REPORTER} is ignored; it is no longer read. "
+            + INSTALL_REPORT)
 
 
 class Unavailable(click.Command):
@@ -82,7 +93,7 @@ class Plugins(click.Group):
         entries = self.candidates().get(name, [])
         if not entries:
             if name == "report":
-                return Unavailable(name, INSTALL_REPORT)
+                return Unavailable(name, report_guidance())
             if name == "verifier":
                 return Unavailable(name, INSTALL_VERIFIER)
             return None
