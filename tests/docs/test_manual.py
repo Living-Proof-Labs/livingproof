@@ -159,7 +159,7 @@ def test_navigation_and_internal_guide_links(browser, server, output, width):
     page.get_by_role('link', name='Commands', exact=True).first.click()
     expect(article(page)).to_contain_text('livingproof plugins install')
     expect(article(page).get_by_role('link', name='Reporter manual', exact=True)).to_have_attribute(
-        'href', 'https://docs.livingprooflabs.com/livingproof-capability-report/')
+        'href', 'https://github.com/Living-Proof-Labs/livingproof-reporter')
     page.goto(f'{server}/guides/development.html')
     article(page).get_by_role('link', name='installed-user pilot and generated documentation').click()
     expect(page).to_have_url(re.compile('/guides/verification.html$'))

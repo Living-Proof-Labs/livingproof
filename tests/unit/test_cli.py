@@ -130,4 +130,3 @@ def test_nested_completion_never_invokes_callbacks(entries):
         "COMP_WORDS": "livingproof report render --format h", "COMP_CWORD": "4"})
     assert result.exit_code == 0
     assert result.output == "plain,html\n"
-

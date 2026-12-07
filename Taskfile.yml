@@ -79,10 +79,9 @@ tasks:
     cmds:
       - task: smoke
   plugin:install:
-    desc: Explicitly install the pinned reporter into the development Python environment
+    desc: Explicitly install the reporter into the development Python environment
     cmds:
-      - uv run --locked --no-sync python tools/fetch_reporter.py
-      - uv run --locked --no-sync python tools/install_plugin.py
+      - uv run --locked --no-sync livingproof plugins install livingproof-reporter
   images:
     desc: Build the native root image from verified wheels
     cmds:

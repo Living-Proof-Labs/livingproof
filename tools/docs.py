@@ -150,7 +150,7 @@ def installed_evidence(guide):
         helps += help_text.splitlines()
         helps += ['```', '']
     helps += ['Reporter commands are documented in the '
-              '[Reporter manual](https://docs.livingprooflabs.com/livingproof-capability-report/).', '']
+              '[Reporter manual](https://github.com/Living-Proof-Labs/livingproof-reporter).', '']
     (guide / 'terminal-help.md').write_text('\n'.join(helps))
     # Preserve a small, explicit provenance record alongside the public manual.
     commit = run(['git', 'rev-parse', 'HEAD'], cwd=ROOT).strip()

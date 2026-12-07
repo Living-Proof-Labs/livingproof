@@ -98,7 +98,7 @@ Use Python 3.11 or newer. Plugins are optional and must be installed explicitly
 into the same Python environment as the root CLI. Before installing one, check
 its own release requirements for compatibility with the selected root and Common
 packages; for Reporter, see the
-[Reporter installation guide](https://docs.livingprooflabs.com/livingproof-capability-report/).
+[Reporter installation guide](https://github.com/Living-Proof-Labs/livingproof-reporter).
 A plugin release is not guaranteed to support every root release. Separate pipx
 or virtual environments cannot discover each other's plugins. For Debian, use a
 compatible plugin `.deb` with `/usr/bin/livingproof`, not a wheel in another environment.
@@ -140,7 +140,7 @@ separately. Root-only images give missing-plugin guidance for absent plugins.
 
 ### Produce a report
 
-See the [Reporter manual](https://docs.livingprooflabs.com/livingproof-capability-report/)
+See the [Reporter manual](https://github.com/Living-Proof-Labs/livingproof-reporter)
 for its released container, supported inputs and reporting commands. Reporter owns
 rendering and stored-result semantics. Living Proof discovers explicitly installed
 plugins and preserves their command behavior; its own manual does not install or
@@ -161,7 +161,7 @@ eval "$(livingproof completion bash)"
 complete -p livingproof
 ```
 
-Then try `livingproof cap<TAB>` and `livingproof capability report <TAB>`.
+Then try `livingproof rep<TAB>` and `livingproof report <TAB>`.
 Completion continues into installed plugins, their options, choices and paths.
 It discovers plugins installed later without regenerating the registration and
 does not execute command callbacks or install plugins.
@@ -250,16 +250,15 @@ package metadata and whether identity came from a live checkout or recorded buil
 
 ```sh
 livingproof --version
-livingproof report --help
-livingproof-reporter --help
+livingproof report --version
+livingproof-reporter --version
 ```
 
 Root uses released [livingproof-common](https://github.com/Living-Proof-Labs/livingproof-common/releases)
 with its own package directory. Nested reporting retains the reporter's identity;
-common's library version is never substituted for either consumer. The reporter
-release pin remains explicit in `reporter-release.txt`: its first line is the
-release tag, followed by the reporter image's multi-arch index and per-architecture
-manifest digests (`python tools/fetch_reporter.py --images` checks them).
+common's library version is never substituted for either consumer. A development
+install of the reporter is explicit: `task plugin:install` runs
+`livingproof plugins install livingproof-reporter`.
 
 A clean exact release tag displays X.Y.Z. Development output includes release
 base, commit distance/hash, bounded public branch label and clean/dirty state.
