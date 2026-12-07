@@ -18,7 +18,7 @@ def check(mode, directory):
     assert mode in ('wheel', 'deb')
     directory = Path(directory)
     root_identity = run('livingproof', '--version')
-    assert 'fixture' not in run('livingproof', 'capability', '--help')
+    assert 'fixture' not in run('livingproof', '--help')
     rows = artifacts(directory, mode)
     for (name, version), package in (rows[0], rows[1], rows[0]):
         if mode == 'wheel':
@@ -27,10 +27,10 @@ def check(mode, directory):
         else:
             run('apt-get', 'install', '--yes', '--allow-downgrades',
                 str(package))
-        assert 'fixture' in run('livingproof', 'capability', '--help')
-        assert run('livingproof', 'capability', 'fixture', '--mode', 'beta').strip() == f'{version} beta'
-        for words, index, expected in [('livingproof capability fi', '2', 'plain,fixture'),
-                                       ('livingproof capability fixture --mode a', '4', 'plain,alpha')]:
+        assert 'fixture' in run('livingproof', '--help')
+        assert run('livingproof', 'fixture', '--mode', 'beta').strip() == f'{version} beta'
+        for words, index, expected in [('livingproof fi', '1', 'plain,fixture'),
+                                       ('livingproof fixture --mode a', '3', 'plain,alpha')]:
             output = run('livingproof', env={**os.environ, '_LIVINGPROOF_COMPLETE': 'bash_complete',
                                             'COMP_WORDS': words, 'COMP_CWORD': index})
             assert expected in output, output
@@ -40,8 +40,8 @@ def check(mode, directory):
         run(sys.executable, '-m', 'pip', 'uninstall', '-y', name)
     else:
         run('apt-get', 'remove', '--yes', name)
-    assert 'fixture' not in run('livingproof', 'capability', '--help')
-    run('livingproof', 'capability', 'fixture', expected=2)
+    assert 'fixture' not in run('livingproof', '--help')
+    run('livingproof', 'fixture', expected=2)
     assert run('livingproof', '--version') == root_identity
     # This fixture deliberately does not claim support by the release installer.
     run('livingproof', 'plugins', 'install', artifacts(directory, 'wheel')[0][0][0], expected=2)

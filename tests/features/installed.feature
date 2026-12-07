@@ -7,25 +7,26 @@ Feature: Use the installed Living Proof Labs command home
     Given the runtime installed image
     When I run "livingproof --help"
     Then the exit status is 0
-    And the output contains "capability"
+    And the output contains "report"
+    And the output contains "verifier"
     And the output contains "plugins"
     And the output contains "livingproof completion status"
 
   Scenario: Installed reporting plugin exposes its normal command
     Given the runtime installed image
-    When I run "livingproof capability report --help"
+    When I run "livingproof report --help"
     Then the exit status is 0
     And the output contains "Usage:"
 
   Scenario: Installed root discovers a neutral packaged plugin
     Given the fixture installed image
-    When I run "livingproof capability fixture --mode beta"
+    When I run "livingproof fixture --mode beta"
     Then the exit status is 0
     And the output contains "beta"
 
   Scenario: Invalid plugin choice fails with useful command usage
     Given the fixture installed image
-    When I run "livingproof capability fixture --mode invalid"
+    When I run "livingproof fixture --mode invalid"
     Then the exit status is 2
     And the output contains "Invalid value"
     And the output contains "--help"
@@ -41,10 +42,13 @@ Feature: Use the installed Living Proof Labs command home
 
   Scenario: Installed verifier exposes its normal command
     Given the runtime installed image
-    When I run "livingproof capability verify --help"
+    When I run "livingproof verifier --help"
     Then the exit status is 0
-    And the output contains "usage: livingproof capability verify"
-    And the output contains "run the locked verification locally"
+    And the output contains "Usage: livingproof verifier"
+    And the output contains "run"
+    When I run "livingproof plugins status livingproof-verifier"
+    Then the exit status is 0
+    And the named status reports the locked Verifier version
 
   Scenario: The simulator renders a MuJoCo scene offscreen without a display
     Given the runtime installed image

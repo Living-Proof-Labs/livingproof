@@ -27,12 +27,14 @@ from packaging.utils import canonicalize_name, parse_wheel_filename
 from packaging.version import Version, InvalidVersion
 
 REPORTER = 'livingproof-capability-report'
+VERIFIER = 'livingproof-verifier'
 COMMON = 'livingproof-common'
 REGISTRY = {REPORTER: ('Living-Proof-Labs/livingproof-capability-report', REPORTER),
+            VERIFIER: ('Living-Proof-Labs/livingproof-verifier', VERIFIER),
             COMMON: ('Living-Proof-Labs/livingproof-common', 'python3-livingproof-common')}
 # Recognized CLI plugins and their expected entry-point name; excludes non-plugin
 # downloadable dependencies such as livingproof-common.
-RECOGNIZED_PLUGINS = {REPORTER: 'report'}
+RECOGNIZED_PLUGINS = {REPORTER: 'report', VERIFIER: 'verifier'}
 # Gateway responses and dropped connections only. Four attempts; delays double
 # from the base, each delay is capped, and the waits stay under the total cap.
 TRANSIENT_STATUS = frozenset({502, 503, 504})
@@ -425,7 +427,7 @@ def install(name, version, dry_run=False):
                       f'print(installed({name!r}))'])
         if result != selected:
             fail(f'Installed version {result} differs from requested {selected}. Check environment paths.')
-        click.echo(f'Installed {name} {result}. Try: livingproof capability report --help')
+        click.echo(f'Installed {name} {result}. Try: livingproof {RECOGNIZED_PLUGINS[name]} --help')
 
 
 @click.group()

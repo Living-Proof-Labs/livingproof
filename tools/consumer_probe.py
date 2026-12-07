@@ -31,9 +31,13 @@ def root_version():
 
 
 def root_only():
-    assert "capability" in run(["livingproof", "--help"])
+    root_help = run(["livingproof", "--help"])
+    assert "report" in root_help
+    assert "verifier" in root_help
     assert "No packages are installed automatically" in run(
-        ["livingproof", "capability", "report"], expected=1)
+        ["livingproof", "report"], expected=1)
+    assert "No packages are installed automatically" in run(
+        ["livingproof", "verifier"], expected=1)
 
 
 def probe(args):
@@ -43,7 +47,7 @@ def probe(args):
     if args.mode == "root":
         versions["livingproof-capability-report"] = metadata.version("livingproof-capability-report")
         assert versions["livingproof-capability-report"] == os.environ["EXPECTED_REPORTER_VERSION"]
-        assert "Usage:" in run(["livingproof", "capability", "report", "--help"])
+        assert "Usage:" in run(["livingproof", "report", "--help"])
     if args.mode == "debian":
         root_only()
     if args.mode == "debian":

@@ -77,7 +77,9 @@ def test_saved_container(variant, mode):
         run(["docker", "load", "-i", str(ROOT / f"dist/{filename}-{ARCH}.tar")])
         version = next((ROOT / "dist").glob("livingproof-*.whl")).name.split("-")[1]
         image = f"ghcr.io/living-proof-labs/livingproof:{version}{variant}-{ARCH}"
-    assert "capability" in run([*docker(), image, "--help"])
+    help_output = run([*docker(), image, "--help"])
+    assert "report" in help_output
+    assert "verifier" in help_output
     run([*docker(), "--user", f"{os.getuid()}:{os.getgid()}",
          *root_probe_arguments(ROOT),
          "--entrypoint", "python", image, "/probe.py", mode,

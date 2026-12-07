@@ -143,7 +143,7 @@ def installed_evidence(guide):
     image = f'ghcr.io/living-proof-labs/livingproof:{version}-{arch}'
     identity = run(['docker', 'image', 'inspect', '--format', '{{.Id}}', image]).strip()
     helps += [f'Installed image: `{image}` (`{identity}`).', '']
-    for command in [[], ['capability'], ['plugins'], ['completion']]:
+    for command in [[], ['plugins'], ['completion']]:
         help_text = run(['docker', 'run', '--rm', '--network=none', '--read-only',
                          image, *command, '--help'])
         helps += ['```text', '$ livingproof ' + ' '.join([*command, '--help'])]

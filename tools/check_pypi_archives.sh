@@ -20,7 +20,7 @@ for archive in "livingproof-$RELEASE_VERSION-py3-none-any.whl" \
   "$env_dir/bin/livingproof" --help
   "$env_dir/bin/livingproof" plugins status |
     grep -F 'livingproof-capability-report: not installed'
-  if "$env_dir/bin/livingproof" capability report --help > "$env_dir/missing-report" 2>&1; then
+  if "$env_dir/bin/livingproof" report --help > "$env_dir/missing-report" 2>&1; then
     echo 'Capability Report was unexpectedly available in a standalone install'
     exit 1
   fi

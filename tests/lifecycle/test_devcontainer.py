@@ -33,10 +33,10 @@ def test_devcontainer_lifecycle():
              "uv run --locked --no-sync python tools/build_test_plugin.py && "
              "uv pip install --python /opt/livingproof-dev/venv/bin/python --no-index "
              "$(uv run --locked --no-sync python tools/plugin_fixture.py wheel artifacts/test-plugin) && "
-             "livingproof capability fixture --mode beta"])
+             "livingproof fixture --mode beta"])
         run(["docker", "restart", container])
         run([executable, "exec", *options, "bash", "-lc",
-             "livingproof capability fixture --help && "
+             "livingproof fixture --help && "
              "_LIVINGPROOF_COMPLETE=bash_source livingproof > /tmp/livingproof-completion.bash && "
              ". /tmp/livingproof-completion.bash"])
     finally:

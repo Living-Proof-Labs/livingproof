@@ -324,7 +324,7 @@ image = [
     { name = "livingproof-evaluator-run", marker = "python_full_version == '3.12.*'", specifier = ">=1.14.7" },
     { name = "livingproof-evaluator-scenario", marker = "python_full_version == '3.12.*'", specifier = ">=1.11.4" },
     { name = "livingproof-sim-mujoco", marker = "python_full_version == '3.12.*'", specifier = ">=3.10.11" },
-    { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'", specifier = ">=6.4.9" },
+    { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'", specifier = ">=9.0.0" },
 ]
 
 [[package]]
@@ -414,17 +414,14 @@ wheels = [
 
 [[package]]
 name = "livingproof-verifier"
-version = "6.5.0"
+version = "9.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "jsonschema" },
-    { name = "livingproof-evaluator" },
-    { name = "livingproof-sim-mujoco" },
-    { name = "pyyaml", version = "6.0.4", source = { registry = "https://pypi.org/simple" } },
+    { name = "click" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1f/db/d885b96bd0791f22f458c2449ced7e74b6b23af682aa3b39e286a9a47f49/livingproof_verifier-6.5.0.tar.gz", hash = "sha256:b3b28ce3317ded566f9dc732ec8686f853f06c945db17d36564f2099fa17f76c", size = 214278, upload-time = "2026-12-06T10:48:13.185Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/34/40/2ad0392bf58632acf421354561c1cc159958dd98f332a33b5fb2e5a19609/livingproof_verifier-9.0.0.tar.gz", hash = "sha256:a1b0069386110f77bcdae15cba5bc706bd929701864c13bbd727c33d8136f63d", size = 29301, upload-time = "2026-12-07T04:40:23.306Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9f/e9/eeb966c6608d19fec716ce44948794827eb1958f7aff4cd268690673768f/livingproof_verifier-6.5.0-py3-none-any.whl", hash = "sha256:3b8fbe276a7f5f9a98bc8e7b7a2a2abfe666f39c7d2d9480c9ff7972a58903a1", size = 73441, upload-time = "2026-12-06T10:48:12.077Z" },
+    { url = "https://files.pythonhosted.org/packages/bd/8b/1826ca3ad813684aaa433b03ebcc67ddf7a75634c58d6fc96e733fdcdb54/livingproof_verifier-9.0.0-py3-none-any.whl", hash = "sha256:7f6cf473987239fec716933586fbd73013bedb323ba361a51ffd2f309ad93d47", size = 13225, upload-time = "2026-12-07T04:40:21.957Z" },
 ]
 
 [[package]]

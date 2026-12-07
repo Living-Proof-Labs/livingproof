@@ -7,4 +7,4 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 wheel, = (root / "artifacts/reporter").glob("*.whl")
 subprocess.run(["uv", "pip", "install", "--python", sys.executable, str(wheel)], check=True)
-print("Reporter installed explicitly; use livingproof capability report --help")
+print("Reporter installed explicitly; use livingproof report --help")

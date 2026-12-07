@@ -42,7 +42,7 @@ Enable completion in your CURRENT Bash shell (also works without bash-completion
   {ACTIVATE}
 Check the registration in that same shell:
   complete -p livingproof
-Try typing: livingproof capability <TAB>
+Try typing: livingproof <TAB>
 
 For automatic loading in NEW shells on Debian/Ubuntu:
   apt install bash-completion

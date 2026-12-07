@@ -48,18 +48,18 @@ def probe(state, setup="source /usr/share/bash-completion/bash_completion"):
         work = Path(temporary)
         (work / "manifest sample.json").write_text("not a valid manifest")
         cases = [("livingproof --ver", "livingproof --version "),
-                 ("livingproof cap", "livingproof capability "),
-                 ("livingproof capability rep", "livingproof capability report ")]
+                 ("livingproof rep", "livingproof report "),
+                 ("livingproof ver", "livingproof verifier ")]
         if state == "installed":
             cases += [
-                ("livingproof capability fi", "livingproof capability fixture "),
-                ("livingproof capability fixture --mo", "livingproof capability fixture --mode "),
-                ("livingproof capability fixture --mode al", "livingproof capability fixture --mode alpha "),
-                ("livingproof capability fixture --input mani", "livingproof capability fixture --input manifest\\ sample.json "),
-                ("livingproof capability fixture --output mani", "livingproof capability fixture --output manifest\\ sample.json "),
+                ("livingproof fi", "livingproof fixture "),
+                ("livingproof fixture --mo", "livingproof fixture --mode "),
+                ("livingproof fixture --mode al", "livingproof fixture --mode alpha "),
+                ("livingproof fixture --input mani", "livingproof fixture --input manifest\\ sample.json "),
+                ("livingproof fixture --output mani", "livingproof fixture --output manifest\\ sample.json "),
             ]
         else:
-            cases += [("livingproof capability report re", "livingproof capability report re")]
+            cases += [("livingproof report re", "livingproof report re")]
         for line, expected in cases:
             actual = complete(line, setup, work)
             assert actual == expected, (state, line, actual, expected)
