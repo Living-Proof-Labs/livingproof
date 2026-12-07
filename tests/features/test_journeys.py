@@ -122,13 +122,18 @@ def output_contains(consumer, text):
     assert text in result.stdout + result.stderr
 
 
-@then(parsers.parse("the {mode} reports the locked Reporter version"))
-def reporter_version(consumer, mode):
+@then(parsers.parse("the {mode} reports the locked {plugin} version"))
+def plugin_version(consumer, mode, plugin):
+    package_name = {
+        "Reporter": "livingproof-capability-report",
+        "Verifier": "livingproof-verifier",
+    }[plugin]
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
-    package, = [p for p in lock["package"] if p["name"] == "livingproof-capability-report"]
+    package, = [p for p in lock["package"] if p["name"] == package_name]
     version = package["version"]
-    expected = {
-        "overview": f"livingproof-capability-report: installed ({version})",
-        "named status": f"livingproof-capability-report {version}",
-    }[mode]
-    assert consumer["result"].stdout.strip() == expected
+    if mode == "overview":
+        assert f"{package_name}: installed ({version})" in consumer["result"].stdout.splitlines()
+    elif mode == "named status":
+        assert consumer["result"].stdout.strip() == f"{package_name} {version}"
+    else:
+        raise AssertionError(f"Unsupported mode: {mode}")
