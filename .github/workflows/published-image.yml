@@ -1,0 +1,172 @@
+# SPDX-License-Identifier: Apache-2.0
+# Runs after verify.yml completes. A failure here cannot fail or delay that
+# workflow, so it cannot block or hold the PyPI handoff.
+name: Published image integration
+run-name: >-
+  Published image integration @ ${{ github.event.workflow_run.head_sha }}
+  (release verification ${{ github.event.workflow_run.id }} attempt ${{ github.event.workflow_run.run_attempt }})
+on:
+  workflow_run:
+    workflows: ["Verify, package and release"]
+    types: [completed]
+    branches: [main]
+permissions: {}
+concurrency:
+  group: livingproof-published-image-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+jobs:
+  resolve:
+    name: Resolve the published release image
+    # Fail closed unless this verify run's release job succeeded and the published
+    # release names one root manifest digest. A skipped release publishes nothing.
+    if: >-
+      github.repository == 'Living-Proof-Labs/livingproof' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.event.workflow_run.path == '.github/workflows/verify.yml' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      image: ${{ steps.resolve.outputs.image }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      # Protected-main receiver code, never the triggering workflow's workspace.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Resolve the published release image by digest
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFY_RUN_ID: ${{ github.event.workflow_run.id }}
+          VERIFY_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python3 -m tools.published_image resolve
+  published-image:
+    name: Published image integration
+    # The host runs the actions. A container job leaves github.action_path on the
+    # host, so composite actions cannot start. The shared shim runs the image.
+    needs: resolve
+    if: "needs.resolve.result == 'success' && needs.resolve.outputs.image != ''"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    env:
+      IMAGE: ${{ needs.resolve.outputs.image }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Pull the published image by digest
+        run: |
+          set -euo pipefail
+          case "$IMAGE" in
+            ghcr.io/living-proof-labs/livingproof@sha256:*) ;;
+            *)
+              echo "Refusing to pull a tag: ${IMAGE}" >&2
+              exit 1
+              ;;
+          esac
+          digest="${IMAGE#ghcr.io/living-proof-labs/livingproof@sha256:}"
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          docker pull "$IMAGE"
+      - name: Put the published image command first on PATH
+        run: bash tools/image_cli_shim.sh
+      - name: Resolve the mock pass evaluator descriptor
+        id: descriptor
+        run: |
+          set -euo pipefail
+          path=$(docker run --rm --entrypoint python "$IMAGE" -c 'from livingproof_evaluator_mock import DESCRIPTORS_ROOT; print(DESCRIPTORS_ROOT / "mock-evaluator-pass.json")')
+          echo "path=$path" >> "$GITHUB_OUTPUT"
+      - name: Run verify-action on the published image
+        id: verify
+        uses: Living-Proof-Labs/verify-action@a998c2d552b9716b64e3972c5255a054c5d3d719 # v1.1.1
+        with:
+          config: tests/fixtures/integration/config.json
+          output: ${{ runner.temp }}/published-image-results
+          evaluators: ${{ steps.descriptor.outputs.path }}
+          robot: mock
+      - name: Require a recorded PASS
+        env:
+          VERDICT: ${{ steps.verify.outputs.verdict }}
+          RUN_ID: ${{ steps.verify.outputs.run_id }}
+          RUN_JSON: ${{ steps.verify.outputs.run_json }}
+        run: |
+          set -euo pipefail
+          if [[ "$VERDICT" != PASS || -z "$RUN_ID" || ! -f "$RUN_JSON" ]]; then
+            printf 'Expected verdict PASS, a non-empty run_id, and an existing run_json file; got verdict=%s run_id=%s run_json=%s\n' \
+              "${VERDICT:-}" "${RUN_ID:-}" "${RUN_JSON:-}" >&2
+            exit 1
+          fi
+      - name: Stage the verification results
+        id: stage
+        uses: Living-Proof-Labs/livingproof-results-github-actions@2babfd4d96698fe796030079c162fd8943422d4f # v2.0.8
+        with:
+          source: ${{ runner.temp }}/published-image-results
+          artifact-name: published-image-results-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: '14'
+      # report-action v1.1.1 always uploads livingproof-report-<run>-<attempt>
+      # and does not set overwrite. Assemble with the same command the action
+      # runs, and upload a distinct artifact.
+      - name: Assemble the report
+        run: |
+          set -euo pipefail
+          livingproof report assemble \
+            --results-dir "$RUNNER_TEMP/published-image-results" \
+            --output "$RUNNER_TEMP/published-image-report"
+      - name: Upload the report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: livingproof-report-published-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/published-image-report
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+      - name: Check the publish folder
+        env:
+          PUBLISH: ${{ runner.temp }}/published-image-report
+          RUN_ID: ${{ steps.verify.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          test -s "$PUBLISH/index.html"
+          test -s "$PUBLISH/index.json"
+          test -f "$PUBLISH/.nojekyll"
+          test -n "$RUN_ID"
+          test -s "$PUBLISH/runs/$RUN_ID/run.json"
+      - name: Record the published image
+        env:
+          VERDICT: ${{ steps.verify.outputs.verdict }}
+          RUN_ID: ${{ steps.verify.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          case "$IMAGE" in
+            ghcr.io/living-proof-labs/livingproof@sha256:*) ;;
+            *)
+              echo "IMAGE is not the digest that was pulled: ${IMAGE}" >&2
+              exit 1
+              ;;
+          esac
+          {
+            echo "### Published image integration"
+            echo
+            echo "- Version: \`$VERSION\`"
+            echo "- Image: \`$IMAGE\`"
+            echo "- Image digest: \`$IMAGE\`"
+            echo "- Run id: \`$RUN_ID\`"
+            echo "- Verdict: $VERDICT"
+            echo "- Results artifact: \`published-image-results-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\`"
+            echo "- Report artifact: \`livingproof-report-published-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
