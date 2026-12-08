@@ -236,3 +236,22 @@ def test_renovate_uses_the_shared_image_batch():
     batching = {"schedule", "groupName", "groupSlug", "updateNotScheduled"}
     assert not batching.intersection(config)
     assert all(not batching.intersection(rule) for rule in config["packageRules"])
+
+
+def test_python_version_matches_image_group_markers():
+    """Local uv runs must select the Python version targeted by the image group (#264)."""
+    python_version_file = ROOT / ".python-version"
+    assert python_version_file.is_file(), ".python-version is missing"
+    python_version = python_version_file.read_text().strip()
+    assert re.fullmatch(r"\d+\.\d+", python_version), (
+        f".python-version must be a major.minor version, got {python_version!r}"
+    )
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    marked = [Requirement(line) for line in project["dependency-groups"]["image"]
+              if Requirement(line).marker is not None]
+    assert marked, "expected python_version markers in [dependency-groups].image"
+    for req in marked:
+        assert req.marker.evaluate({"python_version": python_version}), (
+            f".python-version {python_version!r} disagrees with image group marker {req.marker}"
+        )
+
