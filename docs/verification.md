@@ -173,3 +173,22 @@ Leave the candidate unbuilt until those inputs exist and resolve together with R
    from that same run and attempt, check its manifest against the bytes, and
    compare its report, grade and evidence links with the reference run.
    Keep both native results and exact artifact links with the migration review.
+
+## Integration run
+
+The `integration` job on the
+[verify workflow](https://github.com/Living-Proof-Labs/livingproof/actions/workflows/verify.yml)
+loads the runtime image that the `verify` job built in the same run
+(`ghcr.io/living-proof-labs/livingproof:0.0.0-amd64` from the
+`packages-0.0.0-amd64` artifact). A `livingproof` command on `PATH` runs that
+image. The released verify-action then runs the mock robot and the mock pass
+evaluator against `tests/fixtures/integration/`. The released report-action
+assembles a report from the staged results and uploads it.
+
+Download `livingproof-report-<run id>-<attempt>` from that workflow run. The
+artifact contains `index.html`, `index.json`, `.nojekyll`, and
+`runs/<run id>/run.json`. The staged results are the separate artifact
+`integration-results-<run id>-<attempt>`. Retention is 14 days. The job summary
+lists the image id, the installed livingproof, verifier, results, robot,
+evaluator and reporter versions, the run id, the verdict, and both artifact
+names.
