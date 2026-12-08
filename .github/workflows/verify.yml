@@ -110,18 +110,46 @@ jobs:
           output: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
           evaluators: ${{ steps.descriptor.outputs.path }}
           robot: mock
-      - name: Require a recorded PASS
+      - name: Require the expected verdict
         env:
           VERDICT: ${{ steps.verify.outputs.verdict }}
           EXPECTED: ${{ matrix.verdict }}
           RUN_ID: ${{ steps.verify.outputs.run_id }}
           RUN_JSON: ${{ steps.verify.outputs.run_json }}
+          MOCK: ${{ matrix.mock }}
         run: |
           set -euo pipefail
           if [[ "$VERDICT" != "$EXPECTED" || -z "$RUN_ID" || ! -f "$RUN_JSON" ]]; then
             printf 'Expected verdict %s, a non-empty run_id, and an existing run_json file; got verdict=%s run_id=%s run_json=%s\n' \
               "$EXPECTED" "${VERDICT:-}" "${RUN_ID:-}" "${RUN_JSON:-}" >&2
             exit 1
+          fi
+          # INCONCLUSIVE is also the fallback for a result with no recognised verdict.
+          # The advisory cell has to carry the advisory evaluator's own output.
+          if [[ "$MOCK" == advisory ]]; then
+            python - "$RUN_JSON" <<'PY'
+          import json
+          import os
+          import sys
+
+          path = sys.argv[1]
+          run = json.load(open(path))
+          results = [
+              item for item in run.get("artifacts") or []
+              if isinstance(item, dict) and item.get("role") == "evaluator-result"
+          ]
+          if len(results) != 1:
+              raise SystemExit(
+                  f"advisory cell expected one evaluator result, found {len(results)}"
+              )
+          relative = results[0].get("path")
+          if not isinstance(relative, str) or not relative:
+              raise SystemExit("advisory evaluator result has no path")
+          payload = json.load(open(os.path.join(os.path.dirname(path), relative)))
+          advisory = payload.get("advisory") if isinstance(payload, dict) else None
+          if not isinstance(advisory, dict) or not advisory:
+              raise SystemExit("advisory evaluator result has no advisory key")
+          PY
           fi
       - name: Stage the verification results
         id: stage
