@@ -3,6 +3,7 @@
 
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import zipfile
@@ -15,6 +16,17 @@ from livingproof.cli import main
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_VERSION = "0.0.4"
+
+
+def _block_outbound_network(monkeypatch):
+    def blocked(*args, **kwargs):
+        pytest.fail("unexpected network")
+
+    monkeypatch.setattr(pm, "request", blocked)
+    monkeypatch.setattr(socket, "create_connection", blocked)
+    monkeypatch.setattr(socket, "getaddrinfo", blocked)
+    monkeypatch.setattr(socket.socket, "connect", blocked)
+    monkeypatch.setattr(socket.socket, "connect_ex", blocked)
 
 
 def test_robot_and_sim_plugins_are_registered_in_plugin_management():
@@ -33,7 +45,7 @@ def test_root_only_robot_and_sim_guidance_offline(monkeypatch):
 
     monkeypatch.setattr(pm.metadata, "distribution", absent)
     monkeypatch.setattr("livingproof.cli.entry_points", lambda *, group: [])
-    monkeypatch.setattr(pm, "request", lambda url: pytest.fail("unexpected network"))
+    _block_outbound_network(monkeypatch)
 
     runner = CliRunner()
     root_help = runner.invoke(main, ["--help"])
@@ -47,7 +59,7 @@ def test_root_only_robot_and_sim_guidance_offline(monkeypatch):
     ):
         help_res = runner.invoke(main, [cmd, "--help"])
         assert help_res.exit_code == 1
-        assert f"livingproof plugins install {pkg}" in help_res.output
+        assert f"Install explicitly with: livingproof plugins install {pkg}." in help_res.output
         assert "No packages are installed automatically" in help_res.output
 
         status = runner.invoke(main, ["plugins", "status", pkg])

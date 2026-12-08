@@ -70,7 +70,7 @@ def test_root_only_results_guidance_offline(monkeypatch):
     ):
         help_res = runner.invoke(main, [cmd, "--help"])
         assert help_res.exit_code == 1
-        assert f"livingproof plugins install {pkg}" in help_res.output
+        assert f"Install explicitly with: livingproof plugins install {pkg}." in help_res.output
         assert "No packages are installed automatically" in help_res.output
 
         status = runner.invoke(main, ["plugins", "status", pkg])
