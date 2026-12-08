@@ -252,6 +252,32 @@ def test_only_the_pass_cell_sets_outputs_stable_manual_consumes(tmp_path):
         assert "verdict=" not in text, mock
 
 
+def test_integration_stages_with_the_image_adapter():
+    text = _job_text("integration")
+    assert "uses: Living-Proof-Labs/livingproof-results-github-actions@" not in text
+    assert "livingproof results-github-actions stage" in text
+    assert '--source "$RUNNER_TEMP/integration-results-${MOCK}"' in text
+    assert '--output "$RUNNER_TEMP/integration-stage-${MOCK}"' in text
+    steps = _integration()["steps"]
+    upload = next(step for step in steps if step.get("id") == "upload-results")
+    report = next(
+        step for step in steps
+        if step.get("uses", "").startswith("Living-Proof-Labs/report-action@"))
+    assert report["with"]["target"] == (
+        "${{ github.repository }}#${{ steps." + upload["id"] + ".outputs.artifact-id }}")
+    summaries = [
+        step for step in steps
+        if step.get("name") == "Record the image results adapter version"
+    ]
+    assert len(summaries) == 1
+    assert "livingproof results-github-actions --version" in summaries[0]["run"]
+    assert "GITHUB_STEP_SUMMARY" in summaries[0]["run"]
+    stage = next(step for step in steps if step.get("name") == "Stage the verification results")
+    assert "continue-on-error" not in stage
+    assert "|| true" not in stage["run"]
+    assert upload["with"]["if-no-files-found"] == "error"
+
+
 def test_integration_matrix_artifacts_are_unique_per_case():
     job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["integration"]
     matrix = job["strategy"]["matrix"]
@@ -260,14 +286,14 @@ def test_integration_matrix_artifacts_are_unique_per_case():
         "pass": "PASS", "fail": "FAIL", "advisory": "INCONCLUSIVE"}
     steps = job["steps"]
     verify = next(step for step in steps if step.get("id") == "verify")
-    stage = next(step for step in steps if step.get("id") == "stage")
+    results = next(step for step in steps if step.get("id") == "upload-results")
     report = next(
         step for step in steps
         if step.get("uses", "").startswith("Living-Proof-Labs/report-action@"))
     upload = next(step for step in steps if step.get("name") == "Upload the case report")
     assert verify["with"]["output"] == "${{ runner.temp }}/integration-results-${{ matrix.mock }}"
-    assert stage["with"]["source"] == "${{ runner.temp }}/integration-results-${{ matrix.mock }}"
-    assert stage["with"]["artifact-name"] == (
+    assert results["with"]["path"] == "${{ runner.temp }}/integration-stage-${{ matrix.mock }}"
+    assert results["with"]["name"] == (
         "integration-results-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}")
     assert report["if"] == "matrix.mock == 'pass'"
     assert report["with"]["output"] == "${{ runner.temp }}/integration-report-${{ matrix.mock }}"

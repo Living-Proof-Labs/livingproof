@@ -152,17 +152,35 @@ jobs:
           PY
           fi
       - name: Stage the verification results
-        id: stage
-        uses: Living-Proof-Labs/livingproof-results-github-actions@2babfd4d96698fe796030079c162fd8943422d4f # v2.0.8
+        env:
+          MOCK: ${{ matrix.mock }}
+        run: |
+          set -euo pipefail
+          livingproof results-github-actions stage \
+            --source "$RUNNER_TEMP/integration-results-${MOCK}" \
+            --output "$RUNNER_TEMP/integration-stage-${MOCK}"
+      - name: Record the image results adapter version
+        run: |
+          set -euo pipefail
+          version=$(livingproof results-github-actions --version)
+          {
+            echo "### Image results adapter"
+            echo
+            echo "- \`$version\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the staged results
+        id: upload-results
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          source: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
-          artifact-name: integration-results-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}
-          retention-days: '14'
+          name: integration-results-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/integration-stage-${{ matrix.mock }}
+          if-no-files-found: error
+          retention-days: 14
       - name: Assemble and upload the pass report
         if: matrix.mock == 'pass'
         uses: Living-Proof-Labs/report-action@e1a6df141d8cfc2be868532e7a6137ff672e17c7 # v1.1.1
         with:
-          target: ${{ github.repository }}#${{ steps.stage.outputs.artifact-id }}
+          target: ${{ github.repository }}#${{ steps.upload-results.outputs.artifact-id }}
           output: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
       - name: Assemble the fail or advisory report in the image
         if: matrix.mock != 'pass'
