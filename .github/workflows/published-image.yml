@@ -113,7 +113,7 @@ jobs:
           fi
       - name: Stage the verification results
         id: stage
-        uses: Living-Proof-Labs/livingproof-results-github-actions@1484f20c6e078281384b71b542ca188df3e4c808 # v2.0.7
+        uses: Living-Proof-Labs/livingproof-results-github-actions@2babfd4d96698fe796030079c162fd8943422d4f # v2.0.8
         with:
           source: ${{ runner.temp }}/published-image-results
           artifact-name: published-image-results-${{ github.run_id }}-${{ github.run_attempt }}
