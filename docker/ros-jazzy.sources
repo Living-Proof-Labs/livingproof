@@ -1,0 +1,11 @@
+# ROS 2 Jazzy packages mirrored from OSRF's Ubuntu Noble feed.
+# This declaration is disabled by default so the Debian-based runtime image can carry
+# the same metadata without attempting to use Ubuntu packages. The development image
+# enables it after disabling the upstream packages.ros.org source.
+Types: deb
+URIs: https://dl.cloudsmith.io/public/living-proof-labs/ros-jazzy/deb/ubuntu
+Suites: noble
+Components: main
+Architectures: amd64 arm64
+Signed-By: /usr/share/keyrings/living-proof-labs-ros-jazzy.asc
+Enabled: no
