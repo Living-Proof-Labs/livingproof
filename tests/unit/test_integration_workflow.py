@@ -1,16 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The integration job runs pinned actions through the in-run image and does not gate release."""
+"""The integration job runs pinned actions through the in-run image and does not gate release.
+
+The published-image workflow starts after that verification succeeds. It is not part of
+verify.yml, so it cannot fail or delay the PyPI handoff.
+"""
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 
+import pytest
 from packaging.version import Version
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+import tools.published_image as published_image  # noqa: E402
+
 WORKFLOW = ROOT / ".github/workflows" / "verify.yml"
+PUBLISHED = ROOT / ".github/workflows" / "published-image.yml"
+DISPATCH = ROOT / ".github/workflows" / "dispatch-pypi.yml"
 USES = re.compile(
     r"^\s*-?\s*uses:\s*(?P<action>[\w.-]+/[\w./-]+)@(?P<ref>\S+)(?:\s+#\s*(?P<tag>\S+))?\s*$",
     re.MULTILINE,
@@ -36,8 +47,8 @@ RELEASE_CLOSURE = (
 )
 
 
-def _job_text(name):
-    text = WORKFLOW.read_text()
+def _job_text(name, path=WORKFLOW):
+    text = path.read_text()
     rest = text.split(f"\n  {name}:\n", 1)[1]
     lines = rest.splitlines()
     body = []
@@ -264,6 +275,350 @@ def test_integration_matrix_artifacts_are_unique_per_case():
     assert upload["with"]["path"] == "${{ runner.temp }}/integration-report-${{ matrix.mock }}"
     assert upload["with"]["name"] == (
         "livingproof-report-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}")
+
+
+ROOT_DIGEST = "ab" * 32
+DEV_DIGEST = "cd" * 32
+TAG = "v9.8.7"
+VERSION = "9.8.7"
+IMAGE = f"ghcr.io/living-proof-labs/livingproof@sha256:{ROOT_DIGEST}"
+RUN_ID = "456"
+ATTEMPT = "1"
+SHA = "a" * 40
+REPO_ID = "1463868453"
+
+
+def _on(text):
+    loaded = yaml.safe_load(text)
+    return loaded[True] if True in loaded else loaded["on"]
+
+
+def _notes(reference):
+    parts = []
+    for arch in ("amd64", "arm64"):
+        parts.append(
+            f"## Verified containers: linux/{arch}\n\n"
+            "These are registry manifest digests, not local image IDs.\n\n"
+            "### development\n\n"
+            "```sh\n"
+            f"docker pull --platform linux/{arch} "
+            f"ghcr.io/living-proof-labs/livingproof@sha256:{DEV_DIGEST}\n"
+            "```\n\n"
+            "### root\n\n"
+            "```sh\n"
+            f"docker pull --platform linux/{arch} {reference}\n"
+            f"docker run --rm --platform linux/{arch} {reference} --help\n"
+            "```\n"
+        )
+    return "\n".join(parts)
+
+
+def _workflow_job(name, conclusion, **extra):
+    return {
+        "name": name,
+        "status": "completed",
+        "conclusion": conclusion,
+        "run_id": int(RUN_ID),
+        "run_attempt": int(ATTEMPT),
+        "head_sha": SHA,
+        **extra,
+    }
+
+
+def _release_jobs(release="success", publish="success"):
+    return [
+        _workflow_job("release / release", release),
+        _workflow_job("manifest", "success"),
+        _workflow_job("registry-consumption (amd64, ubuntu-24.04)", "success"),
+        _workflow_job("registry-consumption (arm64, ubuntu-24.04-arm)", "success"),
+        _workflow_job("publish", publish, steps=[{
+            "name": published_image.PUBLIC_ASSETS,
+            "status": "completed",
+            "conclusion": "success" if publish == "success" else publish,
+        }]),
+    ]
+
+
+def _git(*args):
+    if args == ("merge-base", "--is-ancestor", SHA, "HEAD"):
+        return ""
+    if args == ("tag", "--points-at", SHA):
+        return TAG
+    if args == ("rev-parse", "--verify", f"refs/tags/{TAG}^{{commit}}"):
+        return SHA
+    raise AssertionError(args)
+
+
+def _resolve(jobs, body=None, conclusion="success", command=_git, draft=False, total=None):
+    if body is None:
+        body = _notes(IMAGE)
+    run = {
+        "id": int(RUN_ID),
+        "head_sha": SHA,
+        "head_branch": "main",
+        "head_repository": {"full_name": published_image.REPO, "id": int(REPO_ID)},
+        "path": published_image.VERIFY,
+        "event": "push",
+        "status": "completed",
+        "conclusion": conclusion,
+        "run_attempt": int(ATTEMPT),
+    }
+    record = {"tag_name": TAG, "draft": draft, "prerelease": False, "body": body}
+
+    def request(path):
+        run_path = f"actions/runs/{RUN_ID}/attempts/{ATTEMPT}"
+        jobs_path = f"{run_path}/jobs?per_page=100"
+        if path == run_path:
+            return run
+        if path == jobs_path:
+            return {"total_count": len(jobs) if total is None else total, "jobs": jobs}
+        if path == f"releases/tags/{TAG}":
+            return record
+        raise AssertionError(path)
+
+    return published_image.resolve(RUN_ID, ATTEMPT, SHA, REPO_ID, request, command)
+
+
+def _gate_program():
+    job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["verification-gate"]
+    script = next(
+        step["run"] for step in job["steps"]
+        if step.get("name") == "Require complete successful verification evidence")
+    return script.split("<<'PYTHON'\n", 1)[1].rsplit("\nPYTHON", 1)[0]
+
+
+def _gate(event, skips, integration="success"):
+    needs = {
+        "verify": {"result": "success"},
+        "development": {"result": "success"},
+        "integration": {"result": integration},
+    }
+    return subprocess.run(
+        ["python3", "-c", _gate_program()],
+        capture_output=True, text=True,
+        env={
+            "NEEDS_JSON": json.dumps(needs),
+            "ALLOWED_SKIPS": skips,
+            "GITHUB_EVENT_NAME": event,
+        },
+    )
+
+
+def test_published_image_follows_release_without_gating_it():
+    text = PUBLISHED.read_text()
+    loaded = yaml.safe_load(text)
+    jobs = loaded["jobs"]
+    trigger = _on(text)
+    assert trigger["workflow_run"]["workflows"] == ["Verify, package and release"]
+    assert trigger["workflow_run"]["types"] == ["completed"]
+    assert trigger["workflow_run"]["branches"] == ["main"]
+    assert set(trigger) == {"workflow_run"}
+    resolve = jobs["resolve"]
+    assert "github.event.workflow_run.conclusion == 'success'" in resolve["if"]
+    assert "github.event.workflow_run.path == '.github/workflows/verify.yml'" in resolve["if"]
+    step = next(item for item in resolve["steps"] if item.get("id") == "resolve")
+    assert step["run"].strip() == "python3 -m tools.published_image resolve"
+    assert step["env"]["VERIFY_RUN_ID"] == "${{ github.event.workflow_run.id }}"
+    assert step["env"]["VERIFY_RUN_ATTEMPT"] == "${{ github.event.workflow_run.run_attempt }}"
+    assert step["env"]["SOURCE_SHA"] == "${{ github.event.workflow_run.head_sha }}"
+    assert "||" not in step["env"]["SOURCE_SHA"]
+    checkout = next(
+        item for item in resolve["steps"]
+        if str(item.get("uses", "")).startswith("actions/checkout@"))
+    assert checkout["with"]["fetch-tags"] is True
+    assert checkout["with"]["fetch-depth"] == 0
+    assert "ref" not in checkout["with"]
+    job = jobs["published-image"]
+    assert _needs(job) == ["resolve"]
+    assert job["if"] == "needs.resolve.result == 'success' && needs.resolve.outputs.image != ''"
+    assert job["env"]["IMAGE"] == "${{ needs.resolve.outputs.image }}"
+    assert job["env"]["VERSION"] == "${{ needs.resolve.outputs.version }}"
+    assert "||" not in job["env"]["IMAGE"]
+    assert "||" not in job["env"]["VERSION"]
+    assert "container" not in job
+    image_checkout = next(
+        item for item in job["steps"] if str(item.get("uses", "")).startswith("actions/checkout@"))
+    assert image_checkout["with"]["ref"] == "${{ github.event.workflow_run.head_sha }}"
+    verify_jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+    assert "published-image" not in verify_jobs
+    assert "published-image" not in _needs(verify_jobs["publish"])
+    assert "published-image" not in _needs(verify_jobs["consume-public"])
+    for name in RELEASE_CLOSURE:
+        assert "published-image" not in _needs(verify_jobs[name])
+    assert "published-image" not in _needs(verify_jobs["verification-gate"])
+    assert loaded["permissions"] == {}
+    for item in jobs.values():
+        assert item["permissions"]["contents"] == "read"
+        assert item["permissions"]["actions"] == "read"
+        assert set(item["permissions"]) == {"contents", "actions"}
+    for name in ("resolve", "published-image"):
+        matches = list(USES.finditer(_job_text(name, PUBLISHED)))
+        assert matches
+        for match in matches:
+            assert re.fullmatch(r"[0-9a-f]{40}", match["ref"]), match.group(0)
+            assert re.fullmatch(r"v\d+\.\d+\.\d+", match["tag"] or ""), match.group(0)
+
+
+def test_published_image_runs_the_shared_shim_by_digest():
+    text = _job_text("published-image", PUBLISHED)
+    assert "bash tools/image_cli_shim.sh" in text
+    assert "bash tools/image_cli_shim.sh" in _job_text("integration")
+    assert list(ROOT.rglob("*cli_shim.sh")) == [ROOT / "tools" / "image_cli_shim.sh"]
+    assert "IMAGE=ghcr.io/living-proof-labs/livingproof:${{" not in text
+    assert "livingproof:$VERSION" not in text
+    shim = (ROOT / "tools" / "image_cli_shim.sh").read_text()
+    assert '-v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro"' in shim
+    assert "-e GH_TOKEN" in shim
+    assert "GITHUB_TOKEN" not in shim
+    job = yaml.safe_load(PUBLISHED.read_text())["jobs"]["published-image"]
+    assert "GITHUB_TOKEN" not in job.get("env", {})
+
+
+def test_published_image_pins_the_pull_to_a_sha256_digest():
+    job = yaml.safe_load(PUBLISHED.read_text())["jobs"]["published-image"]
+    pull = next(
+        step for step in job["steps"]
+        if step.get("name") == "Pull the published image by digest")
+    script = pull["run"]
+    assert 'docker pull "$IMAGE"' in script
+    assert "ghcr.io/living-proof-labs/livingproof@sha256:*)" in script
+    assert '[[ "$digest" =~ ^[0-9a-f]{64}$ ]]' in script
+    record = next(step for step in job["steps"] if step.get("name") == "Record the published image")
+    assert "ghcr.io/living-proof-labs/livingproof@sha256:*)" in record["run"]
+
+
+def test_published_image_never_pulls_latest():
+    for name in ("resolve", "published-image"):
+        text = _job_text(name, PUBLISHED)
+        assert ":latest" not in text
+        pulls = [line.strip() for line in text.splitlines() if "docker pull" in line]
+        assert all(line == 'docker pull "$IMAGE"' for line in pulls)
+    assert [line.strip() for line in _job_text("published-image", PUBLISHED).splitlines()
+            if "docker pull" in line] == ['docker pull "$IMAGE"']
+
+
+def test_pypi_handoff_does_not_depend_on_published_image():
+    verify = WORKFLOW.read_text()
+    assert "published-image" not in verify
+    dispatch = DISPATCH.read_text()
+    assert "published-image" not in dispatch
+    assert 'workflows: ["Verify, package and release"]' in dispatch
+    assert "github.event.workflow_run.conclusion == 'success'" in dispatch
+    handoff = (ROOT / "tools/pypi_handoff.py").read_text()
+    assert "published-image" not in handoff
+    assert "sleep" not in handoff
+    assert "sleep" not in dispatch
+    for path in (ROOT / ".github/workflows").glob("*.yml"):
+        document = yaml.safe_load(path.read_text())
+        for job in document["jobs"].values():
+            assert "published-image" not in _needs(job)
+
+
+def test_verification_gate_stays_fail_closed_without_published_image():
+    gate = yaml.safe_load(WORKFLOW.read_text())["jobs"]["verification-gate"]
+    assert _needs(gate) == ["verify", "development", "integration"]
+    assert gate["env"]["ALLOWED_SKIPS"] == "{}"
+    assert "published-image" not in _gate_program()
+    skips = gate["env"]["ALLOWED_SKIPS"]
+    assert _gate("push", skips).returncode == 0
+    failed = _gate("push", skips, integration="failure")
+    assert failed.returncode != 0
+    assert "integration" in failed.stderr
+    cancelled = _gate("push", skips, integration="cancelled")
+    assert cancelled.returncode != 0
+    assert "integration" in cancelled.stderr
+
+
+def test_missing_release_job_fails_closed():
+    jobs = [job for job in _release_jobs() if job["name"] != "release / release"]
+    with pytest.raises(ValueError, match="exactly one release job"):
+        _resolve(jobs)
+
+
+def test_release_job_from_another_commit_fails_closed():
+    jobs = _release_jobs()
+    jobs[0]["head_sha"] = "b" * 40
+    with pytest.raises(ValueError, match="does not belong"):
+        _resolve(jobs)
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "cancelled"])
+def test_release_failure_or_cancellation_fails_closed(conclusion):
+    with pytest.raises(ValueError, match="Release job did not succeed"):
+        _resolve(_release_jobs(release=conclusion))
+
+
+def test_skipped_release_does_not_resolve_an_image():
+    def command(*args):
+        raise AssertionError(args)
+
+    assert _resolve(_release_jobs(release="skipped"), command=command) == ("", "")
+
+
+def test_publish_skipped_does_not_resolve_an_image():
+    def command(*args):
+        raise AssertionError(args)
+
+    assert _resolve(_release_jobs(publish="skipped"), command=command) == ("", "")
+
+
+def test_published_release_uses_the_root_manifest_digest():
+    assert _resolve(_release_jobs()) == (IMAGE, VERSION)
+
+
+def test_unsuccessful_verify_run_fails_closed():
+    with pytest.raises(ValueError, match="must have succeeded"):
+        _resolve(_release_jobs(), conclusion="failure")
+
+
+def test_incomplete_job_list_fails_closed():
+    jobs = _release_jobs()
+    with pytest.raises(ValueError, match="Incomplete workflow job response"):
+        _resolve(jobs, total=len(jobs) + 1)
+
+
+def test_draft_release_fails_closed():
+    with pytest.raises(ValueError, match="draft"):
+        _resolve(_release_jobs(), draft=True)
+
+
+@pytest.mark.parametrize("reference", [
+    "ghcr.io/living-proof-labs/livingproof:latest",
+    "ghcr.io/living-proof-labs/livingproof:9.8.7",
+])
+def test_root_digest_rejects_a_tag_or_latest(reference):
+    with pytest.raises(ValueError, match="not pinned by manifest digest"):
+        published_image.root_image(_notes(reference))
+
+
+def test_root_digests_must_agree():
+    other = "ghcr.io/living-proof-labs/livingproof@sha256:" + "ef" * 32
+    body = _notes(IMAGE).replace(f"linux/arm64 {IMAGE}", f"linux/arm64 {other}")
+    with pytest.raises(ValueError, match="Root manifest digests disagree"):
+        published_image.root_image(body)
+
+
+def test_development_digest_is_not_the_root_image():
+    body = _notes(IMAGE).replace("### root", "### extra")
+    with pytest.raises(ValueError, match="both root manifest digests"):
+        published_image.root_image(body)
+
+
+def test_published_image_rerun_does_not_touch_the_pypi_handoff():
+    for path in (ROOT / "docs/verification.md", ROOT / ".github/PAGES.md"):
+        text = path.read_text()
+        assert "Re-run all jobs" in text
+        assert "PyPI handoff" in text
+
+
+def test_verification_report_nav_link_is_relative():
+    page = (ROOT / "docs/site/verification-report.md").read_text()
+    guide = (ROOT / "docs/verification.md").read_text()
+    absolute = "https://docs.livingprooflabs.com/livingproof/verification-report"
+    assert absolute not in page
+    assert absolute not in guide
+    assert "](verification-report/index.html)" in page
+    assert "](../verification-report/index.html)" in guide
 
 
 def test_shim_runs_image_with_same_path_mounts(tmp_path):
