@@ -11,6 +11,11 @@ The separate `documentation` deployment job retains only `pages: write` and
 `id-token: write`. It never checks out or executes repository code, installs
 dependencies, runs containers or starts a browser.
 
+Re-run a red or cancelled post-release integration from the Actions tab: open
+that Published image integration run and choose Re-run all jobs. The re-run
+keeps the original verification event, so it does not re-run verify and does
+not queue, delay, or block the PyPI handoff.
+
 The release tag must resolve to the same commit as the verified workflow. Its
 published stable release record must be immutable and match the selected version.
 Inside the deployment concurrency lock, the job reads the public repository's

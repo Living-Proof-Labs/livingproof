@@ -197,10 +197,20 @@ case's job summary lists the image id, the installed livingproof, verifier,
 results, robot, evaluator and reporter versions, the run id, the verdict, and
 both artifact names.
 
-After a release, the `published-image` job runs the same mock pass case
-through the shared image command. It pulls
-`ghcr.io/living-proof-labs/livingproof:<version>` and runs the digest
-`docker image inspect` recorded for that pull. The summary names that digest.
+After a release, the Published image integration workflow runs the same mock
+pass case through the shared image command. It starts when
+Verify, package and release completes successfully on main. It reads that
+run's release tag and the root manifest digest from the published GitHub
+release, then pulls
+`ghcr.io/living-proof-labs/livingproof@sha256:<digest>`. It is not a job in
+that workflow, so a failure or cancellation turns this check red and does not
+queue, delay, or block the PyPI handoff.
+
+Re-run a red or cancelled post-release integration from the Actions tab: open
+that Published image integration run and choose Re-run all jobs. The re-run
+keeps the original verification event. It does not re-run verify and does not
+affect the PyPI handoff.
+
 The in-run
 report above is the one published with the manual at
 [verification-report/](../verification-report/index.html).
