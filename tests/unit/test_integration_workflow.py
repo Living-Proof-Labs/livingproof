@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The integration job runs pinned actions through the in-run image and does not gate release."""
+import json
 import os
 from pathlib import Path
 import re
@@ -106,12 +107,124 @@ def test_stable_manual_publishes_the_integration_report():
     assert jobs["integration"]["outputs"]["report-name"] == "${{ steps.record.outputs.report-name }}"
 
 
-def test_recorded_verdict_gate_fails_the_job():
-    steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["integration"]["steps"]
-    matches = [step for step in steps if step.get("name") == "Require a recorded PASS"]
+def _integration():
+    return yaml.safe_load(WORKFLOW.read_text())["jobs"]["integration"]
+
+
+def _verdict_gate():
+    matches = [
+        step for step in _integration()["steps"]
+        if step.get("name") == "Require the expected verdict"
+    ]
     assert len(matches) == 1
-    assert "continue-on-error" not in matches[0]
-    assert matches[0]["env"]["EXPECTED"] == "${{ matrix.verdict }}"
+    return matches[0]
+
+
+def test_recorded_verdict_gate_fails_the_job():
+    job = _integration()
+    step = _verdict_gate()
+    assert "continue-on-error" not in job
+    assert "if" not in job
+    assert "continue-on-error" not in step
+    assert "if" not in step
+    assert step["env"]["EXPECTED"] == "${{ matrix.verdict }}"
+    assert step["env"]["MOCK"] == "${{ matrix.mock }}"
+    assert "exit 0" not in step["run"]
+
+
+def _run_gate(verdict, expected, run_json, mock="pass"):
+    return subprocess.run(
+        ["bash", "-c", _verdict_gate()["run"]],
+        capture_output=True,
+        text=True,
+        env={
+            **os.environ,
+            "VERDICT": verdict,
+            "EXPECTED": expected,
+            "RUN_ID": "run-1",
+            "RUN_JSON": str(run_json),
+            "MOCK": mock,
+        },
+    )
+
+
+def test_verdict_gate_rejects_a_recorded_mismatch(tmp_path):
+    run_json = tmp_path / "run.json"
+    run_json.write_text('{"verdict": "FAIL"}\n')
+    matched = _run_gate("PASS", "PASS", run_json)
+    assert matched.returncode == 0, matched.stderr
+    mismatched = _run_gate("FAIL", "PASS", run_json)
+    assert mismatched.returncode != 0
+    assert "PASS" in mismatched.stderr
+
+
+def test_advisory_cell_requires_the_advisory_key(tmp_path):
+    def run_case(name, payload):
+        folder = tmp_path / name
+        relative = "evaluators/mock-evaluator-advisory/result.json"
+        result = folder / relative
+        result.parent.mkdir(parents=True)
+        result.write_text(json.dumps(payload))
+        run_json = folder / "run.json"
+        run_json.write_text(json.dumps({
+            "verdict": "INCONCLUSIVE",
+            "artifacts": [{"role": "evaluator-result", "path": relative}],
+        }))
+        return _run_gate("INCONCLUSIVE", "INCONCLUSIVE", run_json, mock="advisory")
+
+    recorded = run_case("recorded", {"advisory": {"summary": "fixture", "details": "fixture"}})
+    assert recorded.returncode == 0, recorded.stderr
+    for name, payload in (
+        ("empty", {}),
+        ("unrecognised", {"scenario": {"verdict": "MAYBE"}}),
+    ):
+        rejected = run_case(name, payload)
+        assert rejected.returncode != 0, payload
+        assert "advisory" in rejected.stderr
+
+
+def test_only_the_pass_cell_sets_outputs_stable_manual_consumes(tmp_path):
+    record = next(step for step in _integration()["steps"] if step.get("id") == "record")
+    manual = yaml.safe_load(WORKFLOW.read_text())["jobs"]["stable-manual"]
+    download = next(
+        step for step in manual["steps"]
+        if step.get("name") == "Download the integration report"
+    )
+    copy = next(
+        step for step in manual["steps"]
+        if step.get("name") == "Copy the integration report into the manual"
+    )
+    assert download["with"]["name"] == "${{ needs.integration.outputs.report-name }}"
+    assert copy["env"]["EXPECTED_VERDICT"] == "${{ needs.integration.outputs.verdict }}"
+
+    def recorded(mock, verdict):
+        output = tmp_path / f"{mock}.out"
+        subprocess.run(
+            ["bash", "-c", record["run"]],
+            capture_output=True,
+            text=True,
+            env={
+                **os.environ,
+                "MOCK": mock,
+                "VERDICT": verdict,
+                "RUN_ID": "run-1",
+                "GITHUB_OUTPUT": str(output),
+                "GITHUB_RUN_ID": "100",
+                "GITHUB_RUN_ATTEMPT": "1",
+                "GITHUB_STEP_SUMMARY": str(tmp_path / f"{mock}.summary"),
+                "IMAGE": "unused",
+                "RESULTS_ARTIFACT": "results",
+            },
+        )
+        return output.read_text() if output.exists() else ""
+
+    passed = recorded("pass", "PASS")
+    assert "report-name=livingproof-report-100-1" in passed
+    assert "verdict=PASS" in passed
+    for mock, verdict in (("fail", "FAIL"), ("advisory", "INCONCLUSIVE")):
+        text = recorded(mock, verdict)
+        assert "report-name=" not in text, mock
+        assert "verdict=" not in text, mock
 
 
 def test_integration_matrix_artifacts_are_unique_per_case():
