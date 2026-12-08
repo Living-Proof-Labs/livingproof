@@ -63,6 +63,7 @@ Feature: Use the installed Living Proof Labs command home
       | livingproof-common             |
       | livingproof-reporter           |
       | livingproof-verifier           |
+      | livingproof-results            |
       | livingproof-evaluator          |
       | livingproof-evaluator-run      |
       | livingproof-evaluator-scenario |
