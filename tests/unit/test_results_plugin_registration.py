@@ -3,8 +3,11 @@
 
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
+from types import SimpleNamespace
+import urllib.request
 import zipfile
 
 from click.testing import CliRunner
@@ -14,6 +17,25 @@ from livingproof import plugin_management as pm
 from livingproof.cli import main
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def _block_outbound_network(monkeypatch):
+    def blocked(*args, **kwargs):
+        pytest.fail("unexpected network")
+
+    monkeypatch.setattr(pm, "request", blocked)
+    monkeypatch.setattr(socket, "create_connection", blocked)
+    monkeypatch.setattr(socket, "getaddrinfo", blocked)
+    monkeypatch.setattr(socket.socket, "connect", blocked)
+    monkeypatch.setattr(socket.socket, "connect_ex", blocked)
+
+
+def test_offline_network_guard_blocks_socket_and_urllib(monkeypatch):
+    _block_outbound_network(monkeypatch)
+    with pytest.raises(pytest.fail.Exception, match="unexpected network"):
+        urllib.request.urlopen("https://example.invalid/releases")
+    with pytest.raises(pytest.fail.Exception, match="unexpected network"):
+        socket.create_connection(("example.invalid", 443))
 
 
 def test_results_plugins_are_registered_in_plugin_management():
@@ -34,7 +56,7 @@ def test_root_only_results_guidance_offline(monkeypatch):
 
     monkeypatch.setattr(pm.metadata, "distribution", absent)
     monkeypatch.setattr("livingproof.cli.entry_points", lambda *, group: [])
-    monkeypatch.setattr(pm, "request", lambda url: pytest.fail("unexpected network"))
+    _block_outbound_network(monkeypatch)
 
     runner = CliRunner()
     root_help = runner.invoke(main, ["--help"])
@@ -54,6 +76,28 @@ def test_root_only_results_guidance_offline(monkeypatch):
         status = runner.invoke(main, ["plugins", "status", pkg])
         assert status.exit_code == 1
         assert "not installed" in status.output
+
+
+def test_unusable_recognized_plugin_help_reports_unusable_state(monkeypatch):
+    _block_outbound_network(monkeypatch)
+    monkeypatch.setattr("livingproof.cli.entry_points", lambda *, group: [])
+    monkeypatch.setattr(pm.metadata, "entry_points", lambda *, group: [])
+    monkeypatch.setattr(
+        pm.metadata,
+        "distribution",
+        lambda name: SimpleNamespace(version="1.1.0", name=name),
+    )
+
+    runner = CliRunner()
+    for pkg, cmd in pm.RECOGNIZED_PLUGINS.items():
+        for args in ([cmd, "--help"], [cmd]):
+            res = runner.invoke(main, args)
+            assert res.exit_code == 1
+            assert "unusable" in res.output
+            assert f"{pkg} (1.1.0)" in res.output
+            assert f"{cmd} entry point is missing or ambiguous" in res.output
+            assert f"livingproof plugins status {pkg}" in res.output
+            assert "Install explicitly with:" not in res.output
 
 
 def _write_plugin_wheel(

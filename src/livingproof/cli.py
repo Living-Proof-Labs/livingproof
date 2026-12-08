@@ -8,9 +8,10 @@ from click.shell_completion import CompletionItem
 
 from .python_install import install
 from .completion import completion
-from .plugin_management import plugins
+from .plugin_management import RECOGNIZED_PLUGINS, inspect_plugin, plugins
 
 PLUGIN_GROUP = "livingproof.commands"
+RECOGNIZED_COMMANDS = {command: package for package, command in RECOGNIZED_PLUGINS.items()}
 INSTALL_REPORT = (
     "Install explicitly with: livingproof plugins install livingproof-reporter. "
     "To pin a release, append --version 2.0.0. The installer targets the same Python environment "
@@ -126,6 +127,21 @@ class Plugins(click.Group):
             return self.commands[name]
         entries = self.candidates().get(name, [])
         if not entries:
+            package = RECOGNIZED_COMMANDS.get(name)
+            if package is not None:
+                status = inspect_plugin(package)
+                if status.state == "unusable":
+                    return Unavailable(
+                        name,
+                        f"Plugin '{name}' is unusable: {status.detail} "
+                        f"Inspect with: livingproof plugins status {package}",
+                    )
+                if status.state == "error":
+                    return Unavailable(
+                        name,
+                        f"Cannot inspect plugin '{name}': {status.detail} "
+                        f"Inspect with: livingproof plugins status {package}",
+                    )
             if name == "report":
                 return Unavailable(name, report_guidance())
             if name == "verifier":
