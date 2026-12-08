@@ -88,6 +88,7 @@ def test_results_action_pin_is_at_least_the_retry_release():
         for match in USES.finditer(path.read_text()):
             if match["action"] == RESULTS_ACTION:
                 pins.append((path.name, match))
+    assert pins
     for name, match in pins:
         assert re.fullmatch(r"[0-9a-f]{40}", match["ref"]), f"{name}: {match.group(0)}"
         tag = match["tag"] or ""
