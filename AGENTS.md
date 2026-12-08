@@ -3,7 +3,7 @@
 
 Read and apply
 <!-- renovate: guidelines -->
-[collaboration-guidelines v9.12.0](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v9.12.0/AGENTS.md)
+[collaboration-guidelines v10.0.1](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v10.0.1/AGENTS.md)
 and relevant linked procedures at that version.
 
 Local additions: use isolated checkouts and focused draft PRs. Run `task setup`
@@ -13,8 +13,8 @@ and read-only `plugins versions` are authorized network operations (issue #3);
 installation must remain user-initiated and checksum-verified.
 Use an authorized GitHub identity for repository writes.
 
-Documentation adoption uses v9.12.0 resolved to
-afdfb2929f532551b99996e3fbfb6df61b2bd8df. Current rendered manuals,
+Documentation adoption uses v10.0.1 resolved to
+8a0c1943b554be54a2e865f17bca9e94dac22a62. Current rendered manuals,
 documentation home and source-directory links are reading-navigation exceptions
 only; executable dependencies and release workflows retain their existing pins.
 

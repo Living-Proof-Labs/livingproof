@@ -420,6 +420,7 @@ def test_contribution_baseline_matches_working_agreement(output):
         r'blob/\1/AGENTS\.md)\)', agreement)
     assert len(matches) == 1, 'Expected one matching stable-version shared working agreement'
     version, target = matches[0]
+    assert version == 'v10.0.1'
     published = (output / 'html/maintainers/working-agreement.html').read_text()
     assert f'<a href="{target}">collaboration-guidelines {version}</a>' in published
     for page, link in [('index.html', 'maintainers/working-agreement.html'),
