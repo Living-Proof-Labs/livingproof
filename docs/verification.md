@@ -181,17 +181,21 @@ The `integration` job on the
 loads the runtime image that the `verify` job built in the same run
 (`ghcr.io/living-proof-labs/livingproof:0.0.0-amd64` from the
 `packages-0.0.0-amd64` artifact). A `livingproof` command on `PATH` runs that
-image. The released verify-action then runs the mock robot and the mock pass
-evaluator against `tests/fixtures/integration/`. The released report-action
-assembles a report from the staged results and uploads it.
+image. The released verify-action then runs the mock robot against
+`tests/fixtures/integration/` three times: the mock pass, fail, and advisory
+evaluators. Each case has its own results folder and results artifact. The
+pass case is the one report-action uploads as
+`livingproof-report-<run id>-<attempt>`. Fail and advisory assemble their own
+reports and upload `livingproof-report-fail-<run id>-<attempt>` and
+`livingproof-report-advisory-<run id>-<attempt>`.
 
-Download `livingproof-report-<run id>-<attempt>` from that workflow run. The
+Download `livingproof-report-<run id>-<attempt>` for the pass case. The
 artifact contains `index.html`, `index.json`, `.nojekyll`, and
-`runs/<run id>/run.json`. The staged results are the separate artifact
-`integration-results-<run id>-<attempt>`. Retention is 14 days. The job summary
-lists the image id, the installed livingproof, verifier, results, robot,
-evaluator and reporter versions, the run id, the verdict, and both artifact
-names.
+`runs/<run id>/run.json`. Each case also uploads
+`integration-results-<mock>-<run id>-<attempt>`. Retention is 14 days. Each
+case's job summary lists the image id, the installed livingproof, verifier,
+results, robot, evaluator and reporter versions, the run id, the verdict, and
+both artifact names.
 
 After a release, that same report is published with the manual at
 [verification-report/](https://docs.livingprooflabs.com/livingproof/verification-report/).
