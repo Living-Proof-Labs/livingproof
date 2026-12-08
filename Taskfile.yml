@@ -124,7 +124,7 @@ tasks:
   test:docs:
     desc: Check manual links, command sections and real browser behavior
     cmds:
-      - uv run --locked --no-sync --group docs-test pytest tests/docs --junitxml=artifacts/docs-tests.xml
+      - uv run --locked --no-sync --group docs-test pytest tests/docs -m 'not verification_report' --junitxml=artifacts/docs-tests.xml
   test:shared-runtime:
     desc: Check installed Reporter and Verifier in an explicit local candidate image offline
     cmds:

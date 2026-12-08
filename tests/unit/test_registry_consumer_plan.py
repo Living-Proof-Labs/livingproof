@@ -87,7 +87,8 @@ def test_actual_root_record_consumed_without_combined_lookup(tmp_path, monkeypat
 def test_stable_manual_keeps_release_gates_without_combined_image():
     jobs = yaml.safe_load((ROOT / '.github/workflows/verify.yml').read_text())['jobs']
     manual = jobs['stable-manual']
-    assert manual['needs'] == ['release', 'assets', 'publish', 'consume-public']
+    assert manual['needs'] == [
+        'release', 'assets', 'publish', 'consume-public', 'integration']
     assert "needs.publish.result == 'success'" in manual['if']
     script = '\n'.join(step.get('run', '') for step in manual['steps'])
     assert 'tools/released_manual.py published' in script

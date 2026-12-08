@@ -58,6 +58,9 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      report-name: ${{ steps.record.outputs.report-name }}
+      verdict: ${{ steps.verify.outputs.verdict }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -127,6 +130,7 @@ jobs:
           test -n "$RUN_ID"
           test -s "$PUBLISH/runs/$RUN_ID/run.json"
       - name: Record the integration run
+        id: record
         env:
           RUN_ID: ${{ steps.verify.outputs.run_id }}
           VERDICT: ${{ steps.verify.outputs.verdict }}
@@ -134,6 +138,7 @@ jobs:
           REPORT_ARTIFACT: livingproof-report-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
+          echo "report-name=$REPORT_ARTIFACT" >> "$GITHUB_OUTPUT"
           image_id=$(docker image inspect --format '{{.Id}}' "$IMAGE")
           versions=$(docker run --rm --entrypoint python "$IMAGE" -c '
           import importlib.metadata as m
@@ -201,7 +206,7 @@ jobs:
           print("All verification jobs passed: " + ", ".join(sorted(needs)))
           PYTHON
   stable-manual:
-    needs: [release, assets, publish, consume-public]
+    needs: [release, assets, publish, consume-public, integration]
     if: needs.release.outputs.draft-created == 'true' && needs.publish.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
@@ -253,6 +258,51 @@ jobs:
           task docs
           uv run --locked --no-sync --group docs-test playwright install --with-deps chromium
           task test:docs
+      - name: Download the integration report
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ needs.integration.outputs.report-name }}
+          path: ${{ runner.temp }}/integration-report
+      - name: Copy the integration report into the manual
+        env:
+          EXPECTED_VERDICT: ${{ needs.integration.outputs.verdict }}
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/integration-report"
+          dest="artifacts/docs/html/verification-report"
+          test -s "$src/index.html"
+          test -s "$src/index.json"
+          test -f "$src/.nojekyll"
+          rm -rf "$dest"
+          mkdir -p "$dest"
+          cp -a "$src"/. "$dest"/
+          test -s "$dest/index.html"
+          test -s "$dest/index.json"
+          test -f "$dest/.nojekyll"
+          shopt -s nullglob
+          runs=("$dest"/runs/*/run.json)
+          test "${#runs[@]}" -ge 1
+          for run_json in "${runs[@]}"; do
+            test -s "$run_json"
+          done
+          python - "$EXPECTED_VERDICT" "${runs[@]}" <<'PY'
+          import json
+          import sys
+
+          expected = sys.argv[1]
+          if not expected:
+              raise SystemExit("integration recorded no verdict")
+          for path in sys.argv[2:]:
+              document = json.load(open(path))
+              verdict = document.get("verdict")
+              if verdict != expected:
+                  raise SystemExit(
+                      f"{path} verdict {verdict!r} is not the integration verdict {expected!r}"
+                  )
+          print(f"verification report verdict {expected} matches the integration run")
+          PY
+      - name: Check the verification report in the manual
+        run: uv run --locked --no-sync --group docs-test pytest tests/docs -m verification_report
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: released-manual-${{ needs.release.outputs.version }}-amd64

@@ -192,3 +192,7 @@ artifact contains `index.html`, `index.json`, `.nojekyll`, and
 lists the image id, the installed livingproof, verifier, results, robot,
 evaluator and reporter versions, the run id, the verdict, and both artifact
 names.
+
+After a release, that same report is published with the manual at
+[verification-report/](https://docs.livingprooflabs.com/livingproof/verification-report/).
+It is a test fixture. The mock robot and the mock evaluator check nothing.
