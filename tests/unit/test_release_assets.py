@@ -91,7 +91,7 @@ def test_registry_verification_gates_publication_without_permission_expansion():
     publish_step, = [
         step for step in steps
         if str(step.get('uses', '')).startswith(
-            'Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@'
+            'Living-Proof-Labs/release-action/.github/actions/publish-draft-release@'
         )
     ]
     assert publish_step['with']['asset-policy'] == 'strict'
