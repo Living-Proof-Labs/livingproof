@@ -315,9 +315,9 @@ docs-test = [{ name = "playwright", specifier = ">=1.64.1" }]
 image = [
     { name = "livingproof-common", specifier = ">=1.0.68" },
     { name = "livingproof-evaluator", marker = "python_full_version == '3.12.*'", specifier = ">=4.2.0" },
-    { name = "livingproof-evaluator-run", marker = "python_full_version == '3.12.*'", specifier = ">=1.14.7" },
-    { name = "livingproof-evaluator-scenario", marker = "python_full_version == '3.12.*'", specifier = ">=1.11.4" },
-    { name = "livingproof-reporter", marker = "python_full_version == '3.12.*'", specifier = ">=2.0.0" },
+    { name = "livingproof-evaluator-run", marker = "python_full_version == '3.12.*'", specifier = ">=1.16.5" },
+    { name = "livingproof-evaluator-scenario", marker = "python_full_version == '3.12.*'", specifier = ">=1.15.6" },
+    { name = "livingproof-reporter", marker = "python_full_version == '3.12.*'", specifier = ">=3.3.1" },
     { name = "livingproof-results", marker = "python_full_version == '3.12.*'", specifier = ">=2.5.3" },
     { name = "livingproof-results-github-actions", marker = "python_full_version == '3.12.*'", specifier = ">=2.0.1" },
     { name = "livingproof-robot", marker = "python_full_version == '3.12.*'", specifier = ">=1.2.3" },
