@@ -37,6 +37,8 @@ image = [
     "livingproof-evaluator>=4.2.0; python_version == '3.12'",
     "livingproof-evaluator-run>=1.14.7; python_version == '3.12'",
     "livingproof-evaluator-scenario>=1.11.4; python_version == '3.12'",
+    "livingproof-robot>=1.1.1; python_version == '3.12'",
+    "livingproof-sim>=1.1.1; python_version == '3.12'",
     "livingproof-sim-mujoco>=3.10.11; python_version == '3.12'",
 ]
 dev = [

@@ -127,6 +127,8 @@ def plugin_version(consumer, mode, plugin):
     package_name = {
         "Reporter": "livingproof-reporter",
         "Verifier": "livingproof-verifier",
+        "Robot": "livingproof-robot",
+        "Sim": "livingproof-sim",
     }[plugin]
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     package, = [p for p in lock["package"] if p["name"] == package_name]

@@ -514,6 +514,8 @@ def test_status_overview_all_missing_offline_exits_zero(monkeypatch):
         f'{pm.REPORTER}: not installed',
         f'{pm.RESULTS}: not installed',
         f'{pm.RESULTS_GITHUB_ACTIONS}: not installed',
+        f'{pm.ROBOT}: not installed',
+        f'{pm.SIM}: not installed',
         f'{pm.VERIFIER}: not installed',
     ]
 
@@ -549,7 +551,12 @@ def test_status_overview_and_named_installed_version(monkeypatch):
         SimpleNamespace(name='results-github-actions', dist=dists[pm.RESULTS_GITHUB_ACTIONS], load=lambda: rga_cmd),
         SimpleNamespace(name='verifier', dist=dists[pm.VERIFIER], load=lambda: verify_cmd),
     ]
-    monkeypatch.setattr(pm.metadata, 'distribution', lambda name: dists[name])
+    def distribution(name):
+        if name not in dists:
+            raise pm.metadata.PackageNotFoundError(name)
+        return dists[name]
+
+    monkeypatch.setattr(pm.metadata, 'distribution', distribution)
     monkeypatch.setattr(pm.metadata, 'entry_points', lambda **kw: eps)
     monkeypatch.setattr(pm, 'request', lambda url: pytest.fail('unexpected network'))
 
@@ -559,6 +566,8 @@ def test_status_overview_and_named_installed_version(monkeypatch):
         f'{pm.REPORTER}: installed (3.0.1)',
         f'{pm.RESULTS}: installed (1.1.0)',
         f'{pm.RESULTS_GITHUB_ACTIONS}: installed (1.1.0)',
+        f'{pm.ROBOT}: not installed',
+        f'{pm.SIM}: not installed',
         f'{pm.VERIFIER}: installed (1.0.0)',
     ]
 
