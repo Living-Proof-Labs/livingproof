@@ -195,12 +195,15 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
 
 # Verifier 10 writes the older results layout. The image must keep the floors that
 # produce runs/<id>/run.json (#261). Results, the GitHub Actions adapter, robot,
-# and evaluator use the same guard.
+# evaluator, reporter, and the evaluator run and scenario plugins use the same guard.
 IMAGE_FLOORS = {
     "livingproof-verifier": "11.2.0",
     "livingproof-results": "2.5.3",
     "livingproof-results-github-actions": "2.0.1",
     "livingproof-evaluator": "4.2.0",
+    "livingproof-evaluator-run": "1.16.5",
+    "livingproof-evaluator-scenario": "1.15.6",
+    "livingproof-reporter": "3.3.1",
     "livingproof-robot": "1.2.3",
 }
 
@@ -212,14 +215,20 @@ def _minimum_pin(specifier):
     return max(bounds)
 
 
-def test_image_lock_and_pins_meet_verifier_results_and_evaluator_floors():
+def test_image_lock_and_pins_meet_floors():
     """Fail when the image group would ship an older pinned wheel.
 
     The published image installs the locked wheels named by these pins. Lowering
-    the verifier, results, robot, results-github-actions, or evaluator floor in
-    pyproject.toml, or locking a wheel below that floor, fails this test.
+    a pyproject floor below its minimum, or locking a wheel below that floor,
+    fails this test. Each floor is a minimum, not an exact pin.
     """
-    assert "livingproof-robot" in IMAGE_FLOORS
+    for name in (
+        "livingproof-reporter",
+        "livingproof-evaluator-run",
+        "livingproof-evaluator-scenario",
+        "livingproof-robot",
+    ):
+        assert name in IMAGE_FLOORS
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
     declared = {Requirement(line).name: Requirement(line)
                 for line in project["dependency-groups"]["image"]}
