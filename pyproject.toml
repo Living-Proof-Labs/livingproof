@@ -30,13 +30,13 @@ path = "hatch_build.py"
 [dependency-groups]
 image = [
     "livingproof-common>=1.0.68",
-    "livingproof-reporter>=2.0.0; python_version == '3.12'",
+    "livingproof-reporter>=3.3.1; python_version == '3.12'",
     "livingproof-verifier>=11.2.0; python_version == '3.12'",
     "livingproof-results>=2.5.3; python_version == '3.12'",
     "livingproof-results-github-actions>=2.0.1; python_version == '3.12'",
     "livingproof-evaluator>=4.2.0; python_version == '3.12'",
-    "livingproof-evaluator-run>=1.14.7; python_version == '3.12'",
-    "livingproof-evaluator-scenario>=1.11.4; python_version == '3.12'",
+    "livingproof-evaluator-run>=1.16.5; python_version == '3.12'",
+    "livingproof-evaluator-scenario>=1.15.6; python_version == '3.12'",
     "livingproof-robot>=1.2.3; python_version == '3.12'",
     "livingproof-sim>=1.1.1; python_version == '3.12'",
     "livingproof-sim-mujoco>=3.10.11; python_version == '3.12'",
