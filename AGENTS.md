@@ -13,8 +13,7 @@ and read-only `plugins versions` are authorized network operations (issue #3);
 installation must remain user-initiated and checksum-verified.
 Use an authorized GitHub identity for repository writes.
 
-Documentation adoption uses v10.0.1 resolved to
-8a0c1943b554be54a2e865f17bca9e94dac22a62. Current rendered manuals,
+Documentation adoption uses the version linked above. Current rendered manuals,
 documentation home and source-directory links are reading-navigation exceptions
 only; executable dependencies and release workflows retain their existing pins.
 

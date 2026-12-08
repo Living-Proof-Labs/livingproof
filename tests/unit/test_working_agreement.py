@@ -1,30 +1,42 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The working agreement pins collaboration-guidelines v10.0.1."""
+"""The shared guidance link stays one consistent release across the docs."""
 
 from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[2]
-GUIDELINES_VERSION = 'v10.0.1'
-RESOLVED_COMMIT = '8a0c1943b554be54a2e865f17bca9e94dac22a62'
+# collaboration-guidelines v10.0.1 is the first release whose dependency-update
+# rule this check follows. Later releases stay valid; an older pin does not.
+FLOOR = (10, 0, 1)
+ANNOTATED_LINK = re.compile(
+    r'<!-- renovate: guidelines -->\r?\n'
+    r'\[collaboration-guidelines (v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))\]'
+    r'\(https://github\.com/Living-Proof-Labs/collaboration-guidelines/'
+    r'blob/(v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))/AGENTS\.md\)'
+)
+GUIDELINES_URL = re.compile(
+    r'https://github\.com/Living-Proof-Labs/collaboration-guidelines/'
+    r'(?:blob|tree)/(v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))'
+)
 
 
-def test_agents_md_pins_collaboration_guidelines_v10_0_1():
-    text = (ROOT / 'AGENTS.md').read_text()
-    link = (
-        f'[collaboration-guidelines {GUIDELINES_VERSION}]'
-        f'(https://github.com/Living-Proof-Labs/collaboration-guidelines/'
-        f'blob/{GUIDELINES_VERSION}/AGENTS.md)'
-    )
-    assert link in text
-    versions = set(re.findall(
-        r'https://github\.com/Living-Proof-Labs/collaboration-guidelines/'
-        r'(?:blob|tree)/(v\d+\.\d+\.\d+)/',
-        text,
-    ))
-    assert versions == {GUIDELINES_VERSION}
-    adoption = re.findall(
-        r'Documentation adoption uses (v\d+\.\d+\.\d+) resolved to\n([0-9a-f]{40})',
-        text,
-    )
-    assert adoption == [(GUIDELINES_VERSION, RESOLVED_COMMIT)]
+def _parts(version):
+    major, minor, patch = version[1:].split('.')
+    return int(major), int(minor), int(patch)
+
+
+def _documentation():
+    paths = [ROOT / 'AGENTS.md', ROOT / 'README.md', *sorted((ROOT / 'docs').rglob('*.md'))]
+    return [(path.relative_to(ROOT).as_posix(), path.read_text()) for path in paths]
+
+
+def test_shared_guidance_link_is_one_consistent_release():
+    agreement = (ROOT / 'AGENTS.md').read_text()
+    matches = ANNOTATED_LINK.findall(agreement)
+    assert len(matches) == 1
+    label, url = matches[0]
+    assert label == url
+    assert _parts(label) >= FLOOR
+    for name, text in _documentation():
+        for found in GUIDELINES_URL.findall(text):
+            assert found == label, name
