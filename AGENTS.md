@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Working agreement
 
-Read and apply [collaboration-guidelines v6.0.0](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v6.0.0/AGENTS.md)
+Read and apply
+<!-- renovate: guidelines -->
+[collaboration-guidelines v10.0.1](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v10.0.1/AGENTS.md)
 and relevant linked procedures at that version.
 
 Local additions: use isolated checkouts and focused draft PRs. Run `task setup`
@@ -11,8 +13,7 @@ and read-only `plugins versions` are authorized network operations (issue #3);
 installation must remain user-initiated and checksum-verified.
 Use an authorized GitHub identity for repository writes.
 
-Documentation adoption uses v6.0.0 resolved to
-52a2f274576dab20e96ee1152b6c8d187cfbf377. Current rendered manuals,
+Documentation adoption uses the version linked above. Current rendered manuals,
 documentation home and source-directory links are reading-navigation exceptions
 only; executable dependencies and release workflows retain their existing pins.
 
