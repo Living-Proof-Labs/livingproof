@@ -1,7 +1,4 @@
-# ROS 2 Jazzy packages mirrored from OSRF's Ubuntu Noble feed.
-# This declaration is disabled by default so the Debian-based runtime image can carry
-# the same metadata without attempting to use Ubuntu packages. The development image
-# enables it after disabling the upstream packages.ros.org source.
+# SPDX-License-Identifier: Apache-2.0
 Types: deb
 URIs: https://dl.cloudsmith.io/public/living-proof-labs/ros-jazzy/deb/ubuntu
 Suites: noble

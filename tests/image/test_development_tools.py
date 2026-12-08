@@ -70,20 +70,22 @@ def _update_hosts(prefix=''):
     return {line.split("'")[1].split('/')[2] for line in output.splitlines() if "'" in line}
 
 
-def test_a_plain_apt_update_does_not_fetch_from_packages_ros_org():
-    """#199: consumers run `apt-get update` with errors on; ROS's mirror must not be in it."""
+def test_a_plain_apt_update_does_not_fetch_ros_indexes():
+    """Keep Ubuntu available without a live ROS dependency."""
     hosts = _update_hosts()
     # amd64 reads archive.ubuntu.com and arm64 ports.ubuntu.com.
     assert any(host.endswith('.ubuntu.com') for host in hosts), hosts
-    assert 'packages.ros.org' not in hosts, hosts
+    assert {'packages.ros.org', 'dl.cloudsmith.io'}.isdisjoint(hosts), hosts
 
 
-def test_the_ros_source_stays_configured_and_can_be_switched_back_on():
-    """Deleting the `Enabled: no` line is the documented opt-in for ros-jazzy-* packages."""
+def test_opt_in_uses_only_the_cloudsmith_ros_source():
+    """Enable only the staged cache and compare APT's own fetch plans."""
     hosts = _update_hosts(
         'sources="$(mktemp -d)" && cp -L /etc/apt/sources.list.d/*.sources "$sources" && '
-        "sed -i '/^Enabled: no$/d' \"$sources\"/*.sources && ")
-    assert 'packages.ros.org' in hosts, hosts
+        'test -r /usr/share/keyrings/living-proof-labs-ros-jazzy.asc && '
+        "sed -i 's/^Enabled: no$/Enabled: yes/' "
+        '"$sources/livingproof-ros-jazzy.sources" && ')
+    assert hosts == _update_hosts() | {'dl.cloudsmith.io'}, hosts
 
 
 def test_egl_renders_a_mujoco_scene_offscreen_without_a_gpu():

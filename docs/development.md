@@ -111,8 +111,8 @@ every apt step is bounded, retried and stops on a failed index download.
 The image disables the base image's packages.ros.org source (`Enabled: no` in
 `/etc/apt/sources.list.d/ros2.sources`), so neither its build nor a repository's own
 `apt-get update` (even with `--error-on=any`) depends on that server. ROS 2 Jazzy itself
-is already installed. To install more `ros-jazzy-*` packages with apt, delete that
-`Enabled: no` line as root before `apt-get update`.
+is already installed. For the opt-in package cache demonstration, see
+[the ROS 2 Jazzy apt source](ros-jazzy-apt.md). Keep the original source disabled.
 `task dev:*` and the devcontainer pass `HTTP_PROXY`, `HTTPS_PROXY`,
 `NO_PROXY` and their lowercase forms into the development container when the
 host has set them. To trust a TLS-intercepting proxy, set `DEV_CA_BUNDLE` to a

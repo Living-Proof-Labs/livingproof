@@ -21,15 +21,6 @@ ENTRYPOINT ["/usr/local/bin/dev-entrypoint.sh"]
 
 FROM python-base AS runtime
 ARG VERSION
-# Keep the public ROS 2 Jazzy repository metadata available in the runtime image without
-# enabling an Ubuntu apt source on this Debian-based runtime. The source is enabled only
-# in a compatible Ubuntu Noble environment.
-COPY docker/install-ros-jazzy-source.py /usr/local/bin/install-ros-jazzy-source.py
-COPY docker/ros-jazzy.sources /opt/livingproof/ros-jazzy.sources
-RUN python /usr/local/bin/install-ros-jazzy-source.py \
-      /opt/livingproof/ros-jazzy.sources \
-      /etc/apt/sources.list.d/livingproof-ros-jazzy.sources \
-      /usr/share/keyrings/living-proof-labs-ros-jazzy.asc
 LABEL org.opencontainers.image.source="https://github.com/Living-Proof-Labs/livingproof"
 LABEL org.opencontainers.image.version="${VERSION}"
 # OSMesa lets the verifier's MuJoCo simulator render offscreen with no display or GPU,
@@ -37,6 +28,10 @@ LABEL org.opencontainers.image.version="${VERSION}"
 # the build CA secret: the published runtime stage carries no CA or secret handling.
 ARG APT_MIRROR=
 RUN --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh libosmesa6
+# The source stays disabled on Debian; the Ubuntu Noble packages are incompatible.
+# Stage the opt-in ROS cache after apt tooling setup; no build-time fetch.
+COPY --chmod=644 docker/ros-jazzy.sources /etc/apt/sources.list.d/livingproof-ros-jazzy.sources
+COPY --chmod=644 docker/ros-jazzy.asc /usr/share/keyrings/living-proof-labs-ros-jazzy.asc
 ENV MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa
 COPY dist/wheels/ /tmp/wheels/
 # Reuse the pinned build tool without adding it to the runtime package set.
@@ -74,14 +69,6 @@ ARG APT_MIRROR=
 # security updates, at most once a month.
 ARG TOOLS_EPOCH=
 RUN --mount=type=bind,source=docker/disable-ros-apt.sh,target=/tmp/disable-ros-apt.sh sh /tmp/disable-ros-apt.sh
-# Carry the same public Cloudsmith declaration and dedicated keyring in the
-# development image. It remains opt-in so ordinary apt updates stay bounded.
-COPY docker/install-ros-jazzy-source.py /usr/local/bin/install-ros-jazzy-source.py
-COPY docker/ros-jazzy.sources /opt/livingproof/ros-jazzy.sources
-RUN python3 /usr/local/bin/install-ros-jazzy-source.py \
-      /opt/livingproof/ros-jazzy.sources \
-      /etc/apt/sources.list.d/livingproof-ros-jazzy.sources \
-      /usr/share/keyrings/living-proof-labs-ros-jazzy.asc
 # Base tools and EGL. OSMesa stays the default MuJoCo renderer, as in the runtime image;
 # MUJOCO_GL=egl selects EGL (Mesa's software device when there is no GPU).
 RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh bash ca-certificates curl git dpkg-dev python3-venv libegl1 libegl-mesa0 libgl1 libgl1-mesa-dri libopengl0 libgbm1 libosmesa6
@@ -121,6 +108,9 @@ RUN mkdir -p /opt/livingproof-dev /run/livingproof \
  && chmod 1777 /opt/livingproof-dev && chmod 755 /run/livingproof
 ENV UV_PROJECT_ENVIRONMENT=/opt/livingproof-dev/venv UV_CACHE_DIR=/tmp/livingproof-uv-cache
 WORKDIR /workspace/livingproof
+# Stage the opt-in ROS cache after apt tooling setup; no build-time fetch.
+COPY --chmod=644 docker/ros-jazzy.sources /etc/apt/sources.list.d/livingproof-ros-jazzy.sources
+COPY --chmod=644 docker/ros-jazzy.asc /usr/share/keyrings/living-proof-labs-ros-jazzy.asc
 # Living Proof libraries last: the same staged wheel set as the runtime image, in their own
 # virtualenv on the image's Python. Bind-mounted, so the wheels add no layer of their own.
 # Keep pip in the venv for the explicit plugin-management commands.
