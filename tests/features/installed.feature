@@ -50,6 +50,26 @@ Feature: Use the installed Living Proof Labs command home
     Then the exit status is 0
     And the named status reports the locked Verifier version
 
+  Scenario: Installed robot exposes its normal command
+    Given the runtime installed image
+    When I run "livingproof robot --help"
+    Then the exit status is 0
+    And the output contains "Usage: livingproof robot"
+    And the output contains "probe-fake"
+    When I run "livingproof plugins status livingproof-robot"
+    Then the exit status is 0
+    And the named status reports the locked Robot version
+
+  Scenario: Installed sim exposes its normal command
+    Given the runtime installed image
+    When I run "livingproof sim --help"
+    Then the exit status is 0
+    And the output contains "Usage: livingproof sim"
+    And the output contains "probe-fake"
+    When I run "livingproof plugins status livingproof-sim"
+    Then the exit status is 0
+    And the named status reports the locked Sim version
+
   Scenario: The simulator renders a MuJoCo scene offscreen without a display
     Given the runtime installed image
     When I render a small MuJoCo scene offscreen
@@ -65,6 +85,8 @@ Feature: Use the installed Living Proof Labs command home
       | livingproof-verifier           |
       | livingproof-results            |
       | livingproof-results-github-actions |
+      | livingproof-robot              |
+      | livingproof-sim                |
       | livingproof-evaluator          |
       | livingproof-evaluator-run      |
       | livingproof-evaluator-scenario |
