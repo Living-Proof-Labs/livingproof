@@ -74,6 +74,10 @@ def test_internal_pages_assets_and_fragments(output):
             parts = urlsplit(link)
             if parts.scheme or parts.netloc:
                 continue
+            # The report tree is copied into the manual after these tests.
+            if unquote(parts.path).rstrip('/').endswith(
+                    ('verification-report', 'verification-report/index.html')):
+                continue
             if parts.path.startswith('/'):
                 prefix = '/livingproof/'
                 assert parts.path.startswith(prefix), link

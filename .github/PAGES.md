@@ -3,12 +3,18 @@
 
 The read-only `stable-manual` builder in `verify.yml` runs only after successful verification,
 package/image finalization, immutable release publication and public consumption on
-`main`. Pull requests and pre-publication package jobs build development previews;
+`main`. A red `integration` job skips `stable-manual` and `documentation`, so the
+manual is not deployed for that release. Pull requests and pre-publication package jobs build development previews;
 they cannot deploy. No additional token or permission grant is introduced. The
 builder uses only `contents: read` to check the release and build/test its manual.
 The separate `documentation` deployment job retains only `pages: write` and
 `id-token: write`. It never checks out or executes repository code, installs
 dependencies, runs containers or starts a browser.
+
+Re-run a red or cancelled post-release integration from the Actions tab: open
+that Published image integration run and choose Re-run all jobs. The re-run
+keeps the original verification event, so it does not re-run verify and does
+not queue, delay, or block the PyPI handoff.
 
 The release tag must resolve to the same commit as the verified workflow. Its
 published stable release record must be immutable and match the selected version.
