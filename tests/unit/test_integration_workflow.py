@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 
+from packaging.version import Version
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -15,12 +16,11 @@ USES = re.compile(
 )
 ACTION_PINS = {
     "Living-Proof-Labs/verify-action": ("a998c2d552b9716b64e3972c5255a054c5d3d719", "v1.1.1"),
-    "Living-Proof-Labs/livingproof-results-github-actions": (
-        "1484f20c6e078281384b71b542ca188df3e4c808",
-        "v2.0.7",
-    ),
     "Living-Proof-Labs/report-action": ("e1a6df141d8cfc2be868532e7a6137ff672e17c7", "v1.1.1"),
 }
+RESULTS_ACTION = "Living-Proof-Labs/livingproof-results-github-actions"
+# v2.0.8 retries the artifact zip GET. Later releases still pass.
+RESULTS_ACTION_FLOOR = Version("2.0.8")
 RELEASE_CLOSURE = (
     "release-boundary",
     "release",
@@ -65,9 +65,23 @@ def test_actions_use_pinned_shas():
     found = {
         match["action"]: (match["ref"], match["tag"])
         for match in matches
-        if match["action"].startswith("Living-Proof-Labs/")
+        if match["action"].startswith("Living-Proof-Labs/") and match["action"] != RESULTS_ACTION
     }
     assert found == ACTION_PINS
+
+
+def test_results_action_pin_is_at_least_the_retry_release():
+    pins = []
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")):
+        for match in USES.finditer(path.read_text()):
+            if match["action"] == RESULTS_ACTION:
+                pins.append((path.name, match))
+    assert pins
+    for name, match in pins:
+        assert re.fullmatch(r"[0-9a-f]{40}", match["ref"]), f"{name}: {match.group(0)}"
+        tag = match["tag"] or ""
+        assert re.fullmatch(r"v\d+\.\d+\.\d+", tag), f"{name}: {match.group(0)}"
+        assert Version(tag[1:]) >= RESULTS_ACTION_FLOOR, f"{name} comment {tag} is below v2.0.8"
 
 
 def test_integration_does_not_gate_release():
