@@ -222,13 +222,13 @@ jobs:
     # Only the skips listed per event in ALLOWED_SKIPS pass; every other job must succeed.
     # Adding a verification job to this workflow requires adding it to `needs` here.
     if: always()
-    needs: [verify, development, integration]
+    needs: [verify, development, integration, published-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {}
     env:
       NEEDS_JSON: ${{ toJSON(needs) }}
-      ALLOWED_SKIPS: '{}'
+      ALLOWED_SKIPS: '{"pull_request":["published-image"],"merge_group":["published-image"]}'
     steps:
       - name: Require complete successful verification evidence
         run: |
@@ -795,3 +795,118 @@ jobs:
         with:
           name: registry-tests-${{ matrix.runner }}
           path: artifacts/registry-tests.xml
+  published-image:
+    name: Published image integration
+    needs: [release, manifest, registry-consumption]
+    if: needs.release.outputs.draft-created == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    container:
+      image: ghcr.io/living-proof-labs/livingproof:${{ needs.release.outputs.version }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Resolve the mock pass evaluator descriptor
+        id: descriptor
+        run: |
+          set -euo pipefail
+          path=$(python -c 'from livingproof_evaluator_mock import DESCRIPTORS_ROOT; print(DESCRIPTORS_ROOT / "mock-evaluator-pass.json")')
+          test -f "$path"
+          echo "path=$path" >> "$GITHUB_OUTPUT"
+      - name: Run verify-action on the published image
+        id: verify
+        uses: Living-Proof-Labs/verify-action@a998c2d552b9716b64e3972c5255a054c5d3d719 # v1.1.1
+        with:
+          config: tests/fixtures/integration/config.json
+          output: ${{ runner.temp }}/published-image-results
+          evaluators: ${{ steps.descriptor.outputs.path }}
+          robot: mock
+      - name: Require a recorded PASS
+        env:
+          VERDICT: ${{ steps.verify.outputs.verdict }}
+          RUN_ID: ${{ steps.verify.outputs.run_id }}
+          RUN_JSON: ${{ steps.verify.outputs.run_json }}
+        run: |
+          set -euo pipefail
+          if [[ "$VERDICT" != PASS || -z "$RUN_ID" || ! -f "$RUN_JSON" ]]; then
+            printf 'Expected verdict PASS, a non-empty run_id, and an existing run_json file; got verdict=%s run_id=%s run_json=%s\n' \
+              "${VERDICT:-}" "${RUN_ID:-}" "${RUN_JSON:-}" >&2
+            exit 1
+          fi
+      - name: Stage the verification results
+        id: stage
+        uses: Living-Proof-Labs/livingproof-results-github-actions@1484f20c6e078281384b71b542ca188df3e4c808 # v2.0.7
+        with:
+          source: ${{ runner.temp }}/published-image-results
+          artifact-name: published-image-results-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: '14'
+      - name: Assemble and upload the report
+        uses: Living-Proof-Labs/report-action@e1a6df141d8cfc2be868532e7a6137ff672e17c7 # v1.1.1
+        with:
+          target: ${{ github.repository }}#${{ steps.stage.outputs.artifact-id }}
+          output: ${{ runner.temp }}/published-image-report
+      - name: Check the publish folder
+        env:
+          PUBLISH: ${{ runner.temp }}/published-image-report
+          RUN_ID: ${{ steps.verify.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          test -s "$PUBLISH/index.html"
+          test -s "$PUBLISH/index.json"
+          test -f "$PUBLISH/.nojekyll"
+          test -n "$RUN_ID"
+          test -s "$PUBLISH/runs/$RUN_ID/run.json"
+      - name: Record the published image
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          VERDICT: ${{ steps.verify.outputs.verdict }}
+          RUN_ID: ${{ steps.verify.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/living-proof-labs/livingproof:${VERSION}"
+          digest=$(python - "$VERSION" <<'PY'
+          import json
+          import sys
+          import urllib.request
+          version = sys.argv[1]
+          token_url = (
+              "https://ghcr.io/token?service=ghcr.io"
+              "&scope=repository:living-proof-labs/livingproof:pull"
+          )
+          with urllib.request.urlopen(token_url, timeout=30) as response:
+              token = json.load(response)["token"]
+          request = urllib.request.Request(
+              f"https://ghcr.io/v2/living-proof-labs/livingproof/manifests/{version}",
+              headers={
+                  "Authorization": f"Bearer {token}",
+                  "Accept": (
+                      "application/vnd.oci.image.index.v1+json, "
+                      "application/vnd.docker.distribution.manifest.list.v2+json"
+                  ),
+              },
+          )
+          with urllib.request.urlopen(request, timeout=30) as response:
+              digest = response.headers["Docker-Content-Digest"]
+          if not digest.startswith("sha256:"):
+              raise SystemExit(f"registry digest is not a sha256: {digest}")
+          print(digest)
+          PY
+          )
+          {
+            echo "### Published image integration"
+            echo
+            echo "- Image: \`$image\`"
+            echo "- Image digest: \`$digest\`"
+            echo "- Run id: \`$RUN_ID\`"
+            echo "- Verdict: $VERDICT"
+            echo "- Results artifact: \`published-image-results-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\`"
+            echo "- Report artifact: \`livingproof-report-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

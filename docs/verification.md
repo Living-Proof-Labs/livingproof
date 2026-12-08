@@ -197,6 +197,9 @@ case's job summary lists the image id, the installed livingproof, verifier,
 results, robot, evaluator and reporter versions, the run id, the verdict, and
 both artifact names.
 
-After a release, that same report is published with the manual at
+After a release, the `published-image` job runs the same mock pass case inside
+`ghcr.io/living-proof-labs/livingproof:<version>`, the image that was just
+published. Its summary records that image's registry digest. The in-run
+report above is the one published with the manual at
 [verification-report/](https://docs.livingprooflabs.com/livingproof/verification-report/).
 It is a test fixture. The mock robot and the mock evaluator check nothing.

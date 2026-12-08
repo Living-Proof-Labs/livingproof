@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The integration job runs pinned actions through the in-run image and does not gate release."""
+import json
 import os
 from pathlib import Path
 import re
@@ -137,6 +138,63 @@ def test_integration_matrix_artifacts_are_unique_per_case():
     assert upload["with"]["path"] == "${{ runner.temp }}/integration-report-${{ matrix.mock }}"
     assert upload["with"]["name"] == (
         "livingproof-report-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}")
+
+
+def _gate_program():
+    job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["verification-gate"]
+    script = next(
+        step["run"] for step in job["steps"]
+        if step.get("name") == "Require complete successful verification evidence")
+    return script.split("<<'PYTHON'\n", 1)[1].rsplit("\nPYTHON", 1)[0]
+
+
+def _gate(event, published_result, skips):
+    needs = {
+        "verify": {"result": "success"},
+        "development": {"result": "success"},
+        "integration": {"result": "success"},
+        "published-image": {"result": published_result},
+    }
+    return subprocess.run(
+        ["python3", "-c", _gate_program()],
+        capture_output=True, text=True,
+        env={
+            "NEEDS_JSON": json.dumps(needs),
+            "ALLOWED_SKIPS": skips,
+            "GITHUB_EVENT_NAME": event,
+        },
+    )
+
+
+def test_published_image_follows_release_without_gating_it():
+    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+    job = jobs["published-image"]
+    assert _needs(job) == ["release", "manifest", "registry-consumption"]
+    assert job["if"] == "needs.release.outputs.draft-created == 'true'"
+    assert job["container"]["image"] == (
+        "ghcr.io/living-proof-labs/livingproof:${{ needs.release.outputs.version }}")
+    assert "published-image" not in _needs(jobs["publish"])
+    assert "published-image" not in _needs(jobs["consume-public"])
+    for name in RELEASE_CLOSURE:
+        assert "published-image" not in _needs(jobs[name])
+    assert "published-image" in _needs(jobs["verification-gate"])
+    matches = list(USES.finditer(_job_text("published-image")))
+    assert matches
+    for match in matches:
+        assert re.fullmatch(r"[0-9a-f]{40}", match["ref"]), match.group(0)
+        assert re.fullmatch(r"v\d+\.\d+\.\d+", match["tag"] or ""), match.group(0)
+
+
+def test_published_image_skip_is_allowed_on_pull_requests_only():
+    skips = yaml.safe_load(WORKFLOW.read_text())["jobs"]["verification-gate"]["env"]["ALLOWED_SKIPS"]
+    allowed = json.loads(skips)
+    assert "published-image" in allowed.get("pull_request", [])
+    assert "published-image" in allowed.get("merge_group", [])
+    assert "published-image" not in allowed.get("push", [])
+    assert _gate("pull_request", "skipped", skips).returncode == 0
+    failed = _gate("push", "failure", skips)
+    assert failed.returncode != 0
+    assert "published-image" in failed.stderr
 
 
 def test_shim_runs_image_with_same_path_mounts(tmp_path):
