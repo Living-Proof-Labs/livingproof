@@ -1,0 +1,12 @@
+{
+  "format": "livingproof-verifier-config/1.0.0",
+  "trial": {
+    "name": "livingproof-integration-fixture",
+    "evidence_manifest": "manifest.json"
+  },
+  "evaluators": [
+    {
+      "descriptor": "replaced-by-the-evaluators-input.json"
+    }
+  ]
+}
