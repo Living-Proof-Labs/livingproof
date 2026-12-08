@@ -64,6 +64,7 @@ Feature: Use the installed Living Proof Labs command home
       | livingproof-reporter           |
       | livingproof-verifier           |
       | livingproof-results            |
+      | livingproof-results-github-actions |
       | livingproof-evaluator          |
       | livingproof-evaluator-run      |
       | livingproof-evaluator-scenario |

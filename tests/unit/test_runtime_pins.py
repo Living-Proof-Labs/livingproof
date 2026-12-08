@@ -173,10 +173,12 @@ def test_image_requirements_name_every_group_package_at_its_locked_version():
 
 
 # Verifier 10 writes the older results layout. The image must keep the floors that
-# produce runs/<id>/run.json (#261). Results and evaluator use the same guard.
+# produce runs/<id>/run.json (#261). Results, the GitHub Actions adapter, and
+# evaluator use the same guard.
 IMAGE_FLOORS = {
     "livingproof-verifier": "11.0.2",
     "livingproof-results": "2.1.0",
+    "livingproof-results-github-actions": "2.0.1",
     "livingproof-evaluator": "4.2.0",
 }
 
@@ -189,10 +191,11 @@ def _minimum_pin(specifier):
 
 
 def test_image_lock_and_pins_meet_verifier_results_and_evaluator_floors():
-    """Fail when the image group would ship an older verifier, results, or evaluator.
+    """Fail when the image group would ship an older pinned wheel.
 
-    The published image installs the locked wheels named by these pins. Lowering a
-    floor in pyproject.toml, or locking a wheel below that floor, fails this test.
+    The published image installs the locked wheels named by these pins. Lowering
+    the verifier, results, results-github-actions, or evaluator floor in
+    pyproject.toml, or locking a wheel below that floor, fails this test.
     """
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
     declared = {Requirement(line).name: Requirement(line)

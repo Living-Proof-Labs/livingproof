@@ -28,13 +28,22 @@ from packaging.version import Version, InvalidVersion
 
 REPORTER = 'livingproof-reporter'
 VERIFIER = 'livingproof-verifier'
+RESULTS = 'livingproof-results'
+RESULTS_GITHUB_ACTIONS = 'livingproof-results-github-actions'
 COMMON = 'livingproof-common'
 REGISTRY = {REPORTER: 'Living-Proof-Labs/livingproof-reporter',
             VERIFIER: 'Living-Proof-Labs/livingproof-verifier',
+            RESULTS: 'Living-Proof-Labs/livingproof-results',
+            RESULTS_GITHUB_ACTIONS: 'Living-Proof-Labs/livingproof-results-github-actions',
             COMMON: 'Living-Proof-Labs/livingproof-common'}
 # Recognized CLI plugins and their expected entry-point name; excludes non-plugin
 # downloadable dependencies such as livingproof-common.
-RECOGNIZED_PLUGINS = {REPORTER: 'report', VERIFIER: 'verifier'}
+RECOGNIZED_PLUGINS = {
+    REPORTER: 'report',
+    VERIFIER: 'verifier',
+    RESULTS: 'results',
+    RESULTS_GITHUB_ACTIONS: 'results-github-actions',
+}
 # Gateway responses and dropped connections only. Four attempts; delays double
 # from the base, each delay is capped, and the waits stay under the total cap.
 TRANSIENT_STATUS = frozenset({502, 503, 504})
