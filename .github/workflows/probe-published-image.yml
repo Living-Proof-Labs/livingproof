@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+# Temporary probe for issue 278. Removed before the implementation commit.
+name: Probe published image
+on:
+  push:
+    branches: [cursor/published-image-integration-f7c2]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/living-proof-labs/livingproof@sha256:f02935af0fb976b7bfca7a02ed7dcd6b59bbfaed45e23953e0681667a0989881
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Container tools
+        run: |
+          set +e
+          echo "id=$(id)"
+          echo "HOME=$HOME"
+          echo "PWD=$PWD"
+          echo "PATH=$PATH"
+          for b in bash git tar uv node livingproof curl; do
+            printf '%s ' "$b"
+            command -v "$b" || echo MISSING
+          done
+          livingproof --version || true
+          echo probe > "$GITHUB_WORKSPACE/probe.txt"
+          echo probe > "$HOME/probe.txt"
+          echo writes_ok
+      - name: Checkout
+        id: checkout
+        continue-on-error: true
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up uv
+        id: uv
+        continue-on-error: true
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: '0.13.13'
+      - name: Upload a file
+        id: upload
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: container-probe-${{ github.run_id }}
+          path: ${{ github.workspace }}/probe.txt
+          if-no-files-found: error
+      - name: Record outcomes
+        run: |
+          echo "checkout=${{ steps.checkout.outcome }}"
+          echo "uv=${{ steps.uv.outcome }}"
+          echo "upload=${{ steps.upload.outcome }}"
+          test "${{ steps.checkout.outcome }}" = success
+          test "${{ steps.uv.outcome }}" = success
+          test "${{ steps.upload.outcome }}" = success
