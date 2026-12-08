@@ -514,6 +514,8 @@ def test_status_overview_all_missing_offline_exits_zero(monkeypatch):
         f'{pm.REPORTER}: not installed',
         f'{pm.RESULTS}: not installed',
         f'{pm.RESULTS_GITHUB_ACTIONS}: not installed',
+        f'{pm.ROBOT}: not installed',
+        f'{pm.SIM}: not installed',
         f'{pm.VERIFIER}: not installed',
     ]
 
@@ -534,6 +536,14 @@ def test_status_overview_and_named_installed_version(monkeypatch):
         pass
 
     @click.command()
+    def robot_cmd():
+        pass
+
+    @click.command()
+    def sim_cmd():
+        pass
+
+    @click.command()
     def verify_cmd():
         pass
 
@@ -541,12 +551,16 @@ def test_status_overview_and_named_installed_version(monkeypatch):
         pm.REPORTER: SimpleNamespace(version='3.0.1', name=pm.REPORTER),
         pm.RESULTS: SimpleNamespace(version='1.1.0', name=pm.RESULTS),
         pm.RESULTS_GITHUB_ACTIONS: SimpleNamespace(version='1.1.0', name=pm.RESULTS_GITHUB_ACTIONS),
+        pm.ROBOT: SimpleNamespace(version='0.0.4', name=pm.ROBOT),
+        pm.SIM: SimpleNamespace(version='0.0.5', name=pm.SIM),
         pm.VERIFIER: SimpleNamespace(version='1.0.0', name=pm.VERIFIER),
     }
     eps = [
         SimpleNamespace(name='report', dist=dists[pm.REPORTER], load=lambda: report_cmd),
         SimpleNamespace(name='results', dist=dists[pm.RESULTS], load=lambda: results_cmd),
         SimpleNamespace(name='results-github-actions', dist=dists[pm.RESULTS_GITHUB_ACTIONS], load=lambda: rga_cmd),
+        SimpleNamespace(name='robot', dist=dists[pm.ROBOT], load=lambda: robot_cmd),
+        SimpleNamespace(name='sim', dist=dists[pm.SIM], load=lambda: sim_cmd),
         SimpleNamespace(name='verifier', dist=dists[pm.VERIFIER], load=lambda: verify_cmd),
     ]
     monkeypatch.setattr(pm.metadata, 'distribution', lambda name: dists[name])
@@ -559,6 +573,8 @@ def test_status_overview_and_named_installed_version(monkeypatch):
         f'{pm.REPORTER}: installed (3.0.1)',
         f'{pm.RESULTS}: installed (1.1.0)',
         f'{pm.RESULTS_GITHUB_ACTIONS}: installed (1.1.0)',
+        f'{pm.ROBOT}: installed (0.0.4)',
+        f'{pm.SIM}: installed (0.0.5)',
         f'{pm.VERIFIER}: installed (1.0.0)',
     ]
 

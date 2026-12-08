@@ -33,6 +33,16 @@ INSTALL_RESULTS_GITHUB_ACTIONS = (
     "The installer targets the same Python environment as livingproof. "
     "No packages are installed automatically."
 )
+INSTALL_ROBOT = (
+    "Install explicitly with: livingproof plugins install livingproof-robot. "
+    "The installer targets the same Python environment as livingproof. "
+    "No packages are installed automatically."
+)
+INSTALL_SIM = (
+    "Install explicitly with: livingproof plugins install livingproof-sim. "
+    "The installer targets the same Python environment as livingproof. "
+    "No packages are installed automatically."
+)
 
 
 ARCHIVED_REPORTER = "livingproof-capability-report"
@@ -76,6 +86,8 @@ class Plugins(click.Group):
             "verifier",
             "results",
             "results-github-actions",
+            "robot",
+            "sim",
             *self.candidates(),
         })
 
@@ -95,6 +107,8 @@ class Plugins(click.Group):
             "verifier": "Optional verification plugin (install required)",
             "results": "Optional results storage plugin (install required)",
             "results-github-actions": "Optional GitHub Actions results plugin (install required)",
+            "robot": "Optional robot contract plugin (install required)",
+            "sim": "Optional simulator contract plugin (install required)",
         }
         rows = []
         for name in self.list_commands(ctx):
@@ -120,6 +134,10 @@ class Plugins(click.Group):
                 return Unavailable(name, INSTALL_RESULTS)
             if name == "results-github-actions":
                 return Unavailable(name, INSTALL_RESULTS_GITHUB_ACTIONS)
+            if name == "robot":
+                return Unavailable(name, INSTALL_ROBOT)
+            if name == "sim":
+                return Unavailable(name, INSTALL_SIM)
             return None
         if len(entries) != 1:
             return Unavailable(name, f"Multiple installed plugins provide '{name}'. "

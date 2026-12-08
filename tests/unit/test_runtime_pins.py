@@ -172,6 +172,27 @@ def test_image_requirements_name_every_group_package_at_its_locked_version():
         p["version"] for p in lock["package"] if p["name"] == "livingproof-common")
 
 
+def test_image_group_ships_robot_and_sim_at_locked_versions():
+    """The runtime image group includes the robot and sim contract plugins (#265).
+
+    Names and versions are read from the lock. Removing either package from the
+    image group and re-locking drops it from image requirements.
+    """
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    declared = {Requirement(line).name for line in project["dependency-groups"]["image"]}
+    root, = [package for package in lock["package"] if package["name"] == "livingproof"]
+    locked_group = {item["name"] for item in root["dev-dependencies"]["image"]}
+    requirements = dict(line.split("==", 1)
+                        for line in _distributions().image_requirements(lock).splitlines())
+    for name in ("livingproof-robot", "livingproof-sim"):
+        assert name in declared
+        assert name in locked_group
+        versions = {package["version"] for package in lock["package"] if package["name"] == name}
+        assert len(versions) == 1, name
+        assert requirements[name] == versions.pop()
+
+
 # Verifier 10 writes the older results layout. The image must keep the floors that
 # produce runs/<id>/run.json (#261). Results, the GitHub Actions adapter, and
 # evaluator use the same guard.

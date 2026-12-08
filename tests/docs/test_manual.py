@@ -108,6 +108,8 @@ def test_installed_command_contract_rendered(output):
         'livingproof verifier',
         'livingproof results',
         'livingproof results-github-actions',
+        'livingproof robot',
+        'livingproof sim',
     }
     assert set(sections) == {row['command'] for row in contract} - missing_plugins
     assert missing_plugins <= {row['command'] for row in contract}
