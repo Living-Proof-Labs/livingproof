@@ -196,10 +196,12 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
 # Verifier 10 writes the older results layout. The image must keep the floors that
 # produce runs/<id>/run.json (#261). Results, the GitHub Actions adapter, robot,
 # evaluator, reporter, and the evaluator run and scenario plugins use the same guard.
+# livingproof-results-github-actions 2.0.8 is the release that retries the artifact
+# zip download. The floor is that release, not an exact pin.
 IMAGE_FLOORS = {
     "livingproof-verifier": "11.2.0",
     "livingproof-results": "2.5.3",
-    "livingproof-results-github-actions": "2.0.1",
+    "livingproof-results-github-actions": "2.0.8",
     "livingproof-evaluator": "4.2.0",
     "livingproof-evaluator-run": "1.16.5",
     "livingproof-evaluator-scenario": "1.15.6",
