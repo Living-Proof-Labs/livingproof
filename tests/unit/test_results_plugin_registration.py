@@ -18,16 +18,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def test_results_plugins_are_registered_in_plugin_management():
     assert pm.RESULTS == "livingproof-results"
-    assert pm.REGISTRY[pm.RESULTS] == (
-        "Living-Proof-Labs/livingproof-results",
-        "livingproof-results",
-    )
+    assert pm.REGISTRY[pm.RESULTS] == "Living-Proof-Labs/livingproof-results"
     assert pm.RECOGNIZED_PLUGINS[pm.RESULTS] == "results"
 
     assert pm.RESULTS_GITHUB_ACTIONS == "livingproof-results-github-actions"
     assert pm.REGISTRY[pm.RESULTS_GITHUB_ACTIONS] == (
-        "Living-Proof-Labs/livingproof-results-github-actions",
-        "livingproof-results-github-actions",
+        "Living-Proof-Labs/livingproof-results-github-actions"
     )
     assert pm.RECOGNIZED_PLUGINS[pm.RESULTS_GITHUB_ACTIONS] == "results-github-actions"
 
@@ -96,7 +92,7 @@ def _write_plugin_wheel(
         )
         archive.writestr(
             f"{dist_info}/entry_points.txt",
-            f"[livingproof.capability.commands]\n{entry_name} = {pkg_name}.cli:cmd\n",
+            f"[livingproof.commands]\n{entry_name} = {pkg_name}.cli:cmd\n",
         )
         archive.writestr(
             f"{dist_info}/WHEEL",

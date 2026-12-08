@@ -82,6 +82,12 @@ def pip(args):
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(('PIP_', 'PYTHON'))}
     env['PIP_CONFIG_FILE'] = os.devnull
+    # livingproof install plans with pip's --report, which uv does not provide.
+    probe = subprocess.run([sys.executable, '-I', '-m', 'pip', '--version'], env=env,
+                           capture_output=True, text=True)
+    if probe.returncode:
+        raise ValueError(f'livingproof install needs pip, which is not available for '
+                         f'{sys.executable}. Install pip into this virtualenv, then retry.')
     result = subprocess.run(
         [sys.executable, '-I', '-m', 'pip', '--isolated', '--disable-pip-version-check',
          '--no-input', '--no-cache-dir', *args], env=env,

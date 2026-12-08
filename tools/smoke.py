@@ -42,13 +42,13 @@ def smoke():
         assert "verifier" in run([command], work)
         missing = run([command, "report", "--help"], work, 1)
         assert "same Python environment" in missing
-        assert "livingproof plugins install livingproof-capability-report" in missing
+        assert "livingproof plugins install livingproof-reporter" in missing
         assert "No packages are installed automatically" in missing
         assert "--version" in run([command, "plugins", "install", "--help"], work)
-        assert "livingproof-capability-report: not installed" in run(
+        assert "livingproof-reporter: not installed" in run(
             [command, "plugins", "status"], work)
         assert "not installed" in run(
-            [command, "plugins", "status", "livingproof-capability-report"], work, 1)
+            [command, "plugins", "status", "livingproof-reporter"], work, 1)
         completion_setup = 'eval "$(livingproof completion bash)"'
         user_env = {**os.environ, "XDG_DATA_HOME": str(work / "user-data"),
                     "BASH_COMPLETION_USER_DIR": ""}

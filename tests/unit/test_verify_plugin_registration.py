@@ -18,10 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def test_verifier_is_registered_in_plugin_management():
     assert pm.VERIFIER == "livingproof-verifier"
-    assert pm.REGISTRY[pm.VERIFIER] == (
-        "Living-Proof-Labs/livingproof-verifier",
-        "livingproof-verifier",
-    )
+    assert pm.REGISTRY[pm.VERIFIER] == "Living-Proof-Labs/livingproof-verifier"
     assert pm.RECOGNIZED_PLUGINS[pm.VERIFIER] == "verifier"
 
 
@@ -37,7 +34,6 @@ def test_root_only_verifier_guidance_offline(monkeypatch):
     root_help = runner.invoke(main, ["--help"])
     assert root_help.exit_code == 0
     assert "verifier" in root_help.output
-    assert "capability" not in root_help.output
 
     verifier_help = runner.invoke(main, ["verifier", "--help"])
     assert verifier_help.exit_code == 1
@@ -82,7 +78,7 @@ def _write_verifier_wheel(wheel_path: Path, version: str = "1.0.0") -> Path:
         )
         archive.writestr(
             f"{dist_info}/entry_points.txt",
-            "[livingproof.capability.commands]\nverifier = livingproof_verifier.cli:verify\n",
+            "[livingproof.commands]\nverifier = livingproof_verifier.cli:verify\n",
         )
         archive.writestr(
             f"{dist_info}/WHEEL",

@@ -13,6 +13,9 @@ import tomllib
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from packaging.requirements import Requirement
+from packaging.version import Version
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -70,16 +73,16 @@ def test_image_wheelhouse_replaces_stale_copies_with_locked_wheels(tmp_path):
 
 def test_image_group_does_not_change_standalone_requirements():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    assert not any("livingproof-capability-report" in r for r in project["project"]["dependencies"])
+    assert not any("livingproof-reporter" in r for r in project["project"]["dependencies"])
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     names = {p["name"] for p in _distributions().registry_runtime_packages(lock)}
-    assert {"livingproof-capability-report", "jsonschema", "rpds-py", "defusedxml"} <= names
+    assert {"livingproof-reporter", "jsonschema", "rpds-py"} <= names
     assert "pytest" not in names and "colorama" not in names
 
 
 def test_reporter_image_pin_uses_exact_pypi_distributions():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    name = "livingproof-capability-report"
+    name = "livingproof-reporter"
     assert name not in project.get("tool", {}).get("uv", {}).get("sources", {})
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     package, = [p for p in _distributions().registry_runtime_packages(lock) if p["name"] == name]
@@ -88,7 +91,7 @@ def test_reporter_image_pin_uses_exact_pypi_distributions():
     wheel, = package["wheels"]
     for dist, suffix in ((wheel, "-py3-none-any.whl"), (package["sdist"], ".tar.gz")):
         url = urlsplit(dist["url"])
-        expected = "livingproof_capability_report-" + version + suffix
+        expected = "livingproof_reporter-" + version + suffix
         assert (url.scheme, url.netloc) == ("https", "files.pythonhosted.org")
         assert url.path.startswith("/packages/") and url.path.rsplit("/", 1)[-1] == expected
         assert not url.query and not url.fragment
@@ -167,6 +170,53 @@ def test_image_requirements_name_every_group_package_at_its_locked_version():
         assert version in {p["version"] for p in lock["package"] if p["name"] == name}
     assert requirements["livingproof-common"] == next(
         p["version"] for p in lock["package"] if p["name"] == "livingproof-common")
+
+
+# Verifier 10 writes the older results layout. The image must keep the floors that
+# produce runs/<id>/run.json (#261). Results and evaluator use the same guard.
+IMAGE_FLOORS = {
+    "livingproof-verifier": "11.0.2",
+    "livingproof-results": "2.1.0",
+    "livingproof-evaluator": "4.2.0",
+}
+
+
+def _minimum_pin(specifier):
+    """Highest >= or == bound: the oldest release that pin can still select."""
+    bounds = [Version(spec.version) for spec in specifier if spec.operator in {">=", "=="}]
+    assert bounds, f"{specifier} does not set a >= or == floor"
+    return max(bounds)
+
+
+def test_image_lock_and_pins_meet_verifier_results_and_evaluator_floors():
+    """Fail when the image group would ship an older verifier, results, or evaluator.
+
+    The published image installs the locked wheels named by these pins. Lowering a
+    floor in pyproject.toml, or locking a wheel below that floor, fails this test.
+    """
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    declared = {Requirement(line).name: Requirement(line)
+                for line in project["dependency-groups"]["image"]}
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    root, = [package for package in lock["package"] if package["name"] == "livingproof"]
+    locked_specifiers = {item["name"]: item["specifier"]
+                         for item in root["metadata"]["requires-dev"]["image"]}
+    shipped = dict(line.split("==", 1)
+                   for line in _distributions().image_requirements(lock).splitlines())
+    for name, floor in IMAGE_FLOORS.items():
+        required = Version(floor)
+        pin = declared[name]
+        assert _minimum_pin(pin.specifier) >= required, (
+            f"{name} image pin {pin.specifier} is below {floor}")
+        assert _minimum_pin(Requirement(name + locked_specifiers[name]).specifier) >= required, (
+            f"{name} lock pin {locked_specifiers[name]} is below {floor}")
+        versions = [Version(package["version"]) for package in lock["package"]
+                    if package["name"] == name]
+        assert versions and all(version >= required for version in versions), (
+            f"{name} lock would ship {[str(version) for version in versions]}, "
+            f"older than {floor}")
+        assert Version(shipped[name]) >= required, (
+            f"image requirements would install {name}=={shipped.get(name)}, older than {floor}")
 
 
 def test_renovate_uses_the_shared_image_batch():

@@ -125,7 +125,7 @@ def output_contains(consumer, text):
 @then(parsers.parse("the {mode} reports the locked {plugin} version"))
 def plugin_version(consumer, mode, plugin):
     package_name = {
-        "Reporter": "livingproof-capability-report",
+        "Reporter": "livingproof-reporter",
         "Verifier": "livingproof-verifier",
     }[plugin]
     lock = tomllib.loads((ROOT / "uv.lock").read_text())

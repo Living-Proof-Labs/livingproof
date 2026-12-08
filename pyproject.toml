@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "livingproof"
 dynamic = ["version"]
-description = "Living Proof Labs command home for installed capability plugins"
+description = "Living Proof Labs command home for installed plugins"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -30,11 +30,11 @@ path = "hatch_build.py"
 [dependency-groups]
 image = [
     "livingproof-common>=1.0.68",
-    "livingproof-capability-report>=5.0.35",
-    "livingproof-verifier>=9.0.0; python_version == '3.12'",
-    "livingproof-results>=1.1.0; python_version == '3.12'",
+    "livingproof-reporter>=2.0.0; python_version == '3.12'",
+    "livingproof-verifier>=11.0.2; python_version == '3.12'",
+    "livingproof-results>=2.1.0; python_version == '3.12'",
     "livingproof-results-github-actions>=1.1.0; python_version == '3.12'",
-    "livingproof-evaluator>=1.17.0; python_version == '3.12'",
+    "livingproof-evaluator>=4.2.0; python_version == '3.12'",
     "livingproof-evaluator-run>=1.14.7; python_version == '3.12'",
     "livingproof-evaluator-scenario>=1.11.4; python_version == '3.12'",
     "livingproof-sim-mujoco>=3.10.11; python_version == '3.12'",

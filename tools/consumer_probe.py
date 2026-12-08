@@ -45,8 +45,8 @@ def probe(args):
     root_identity = root_version()
     versions = {"livingproof-common": metadata.version("livingproof-common"), "livingproof": metadata.version("livingproof"), "click": metadata.version("click")}
     if args.mode == "root":
-        versions["livingproof-capability-report"] = metadata.version("livingproof-capability-report")
-        assert versions["livingproof-capability-report"] == os.environ["EXPECTED_REPORTER_VERSION"]
+        versions["livingproof-reporter"] = metadata.version("livingproof-reporter")
+        assert versions["livingproof-reporter"] == os.environ["EXPECTED_REPORTER_VERSION"]
         assert "Usage:" in run(["livingproof", "report", "--help"])
     if args.mode == "debian":
         root_only()

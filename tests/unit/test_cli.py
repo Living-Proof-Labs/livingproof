@@ -31,6 +31,7 @@ def test_empty_startup_and_missing_plugins(entries):
     for args in [("report",), ("report", "--help")]:
         result = run(*args)
         assert result.exit_code == 1
+        assert "livingproof plugins install livingproof-reporter" in result.output
         assert "same Python environment" in result.output
         assert "No packages are installed automatically" in result.output
     for args in [("verifier",), ("verifier", "--help")]:
@@ -39,7 +40,6 @@ def test_empty_startup_and_missing_plugins(entries):
         assert "livingproof plugins install livingproof-verifier" in result.output
         assert "No packages are installed automatically" in result.output
     assert run("unknown").exit_code == 2
-    assert run("capability").exit_code == 2
 
 
 def test_delegates_command_and_error(entries):
