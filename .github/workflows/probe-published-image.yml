@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Temporary probe for issue 278. Removed after the container steps are green.
+# Temporary probe for issue 278. Removed after the host steps are green.
 name: Probe published image steps
 on:
   push:
@@ -9,25 +9,38 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-24.04
-    container:
-      image: ghcr.io/living-proof-labs/livingproof@sha256:f02935af0fb976b7bfca7a02ed7dcd6b59bbfaed45e23953e0681667a0989881
     permissions:
       contents: read
       actions: read
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Pull the published image and pin it by digest
+        env:
+          VERSION: "4.2.5"
+        run: |
+          set -euo pipefail
+          tag="ghcr.io/living-proof-labs/livingproof:${VERSION}"
+          docker pull "$tag"
+          pinned=$(docker image inspect --format '{{index .RepoDigests 0}}' "$tag")
+          case "$pinned" in
+            ghcr.io/living-proof-labs/livingproof@sha256:*) ;;
+            *)
+              echo "Refusing to run a tag; inspect did not return a digest: ${pinned}" >&2
+              exit 1
+              ;;
+          esac
+          echo "pinned image: $pinned"
+          echo "IMAGE=$pinned" >> "$GITHUB_ENV"
+      - name: Put the published image command first on PATH
+        run: bash tools/image_cli_shim.sh
       - name: Resolve the mock pass evaluator descriptor
         id: descriptor
         run: |
           set -euo pipefail
-          path=$(python -c 'from livingproof_evaluator_mock import DESCRIPTORS_ROOT; print(DESCRIPTORS_ROOT / "mock-evaluator-pass.json")')
-          test -f "$path"
+          path=$(docker run --rm --entrypoint python "$IMAGE" -c 'from livingproof_evaluator_mock import DESCRIPTORS_ROOT; print(DESCRIPTORS_ROOT / "mock-evaluator-pass.json")')
           echo "path=$path" >> "$GITHUB_OUTPUT"
       - name: Run verify-action on the published image
         id: verify
