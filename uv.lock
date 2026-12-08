@@ -317,7 +317,7 @@ image = [
     { name = "livingproof-evaluator-scenario", marker = "python_full_version == '3.12.*'", specifier = ">=1.11.4" },
     { name = "livingproof-reporter", marker = "python_full_version == '3.12.*'", specifier = ">=2.0.0" },
     { name = "livingproof-results", marker = "python_full_version == '3.12.*'", specifier = ">=2.1.0" },
-    { name = "livingproof-results-github-actions", marker = "python_full_version == '3.12.*'", specifier = ">=1.1.0" },
+    { name = "livingproof-results-github-actions", marker = "python_full_version == '3.12.*'", specifier = ">=2.0.1" },
     { name = "livingproof-sim-mujoco", marker = "python_full_version == '3.12.*'", specifier = ">=3.10.11" },
     { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'", specifier = ">=11.0.2" },
 ]
