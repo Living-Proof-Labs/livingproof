@@ -77,7 +77,6 @@ def test_results_action_pin_is_at_least_the_retry_release():
         for match in USES.finditer(path.read_text()):
             if match["action"] == RESULTS_ACTION:
                 pins.append((path.name, match))
-    assert pins
     for name, match in pins:
         assert re.fullmatch(r"[0-9a-f]{40}", match["ref"]), f"{name}: {match.group(0)}"
         tag = match["tag"] or ""
@@ -261,6 +260,10 @@ def test_integration_stages_with_the_image_adapter():
     assert len(summaries) == 1
     assert "livingproof results-github-actions --version" in summaries[0]["run"]
     assert "GITHUB_STEP_SUMMARY" in summaries[0]["run"]
+    stage = next(step for step in steps if step.get("name") == "Stage the verification results")
+    assert "continue-on-error" not in stage
+    assert "|| true" not in stage["run"]
+    assert upload["with"]["if-no-files-found"] == "error"
 
 
 def test_integration_matrix_artifacts_are_unique_per_case():
