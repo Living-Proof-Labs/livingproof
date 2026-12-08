@@ -175,8 +175,7 @@ def test_published_image_follows_release_without_gating_it():
     job = jobs["published-image"]
     assert _needs(job) == ["release", "manifest", "registry-consumption"]
     assert job["if"] == "needs.release.outputs.draft-created == 'true'"
-    assert job["container"]["image"] == (
-        "ghcr.io/living-proof-labs/livingproof:${{ needs.release.outputs.version }}")
+    assert "container" not in job
     assert "published-image" not in _needs(jobs["publish"])
     assert "published-image" not in _needs(jobs["consume-public"])
     for name in RELEASE_CLOSURE:
@@ -187,6 +186,21 @@ def test_published_image_follows_release_without_gating_it():
     for match in matches:
         assert re.fullmatch(r"[0-9a-f]{40}", match["ref"]), match.group(0)
         assert re.fullmatch(r"v\d+\.\d+\.\d+", match["tag"] or ""), match.group(0)
+
+
+def test_published_image_runs_the_shared_shim_by_digest():
+    text = _job_text("published-image")
+    assert "bash tools/image_cli_shim.sh" in text
+    assert "bash tools/image_cli_shim.sh" in _job_text("integration")
+    assert list(ROOT.rglob("*cli_shim.sh")) == [ROOT / "tools" / "image_cli_shim.sh"]
+    assert "docker pull" in text
+    assert "docker image inspect --format '{{index .RepoDigests 0}}'" in text
+    assert 'echo "IMAGE=$pinned" >> "$GITHUB_ENV"' in text
+    assert "IMAGE=ghcr.io/living-proof-labs/livingproof:${{" not in text
+    shim = (ROOT / "tools" / "image_cli_shim.sh").read_text()
+    assert '-v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro"' in shim
+    assert "-e GH_TOKEN" in shim
+    assert "GITHUB_TOKEN" not in shim
 
 
 def test_published_image_skip_is_allowed_on_pull_requests_only():
