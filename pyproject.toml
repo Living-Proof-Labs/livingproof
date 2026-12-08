@@ -31,8 +31,9 @@ path = "hatch_build.py"
 image = [
     "livingproof-common>=1.0.68",
     "livingproof-reporter>=2.0.0; python_version == '3.12'",
-    "livingproof-verifier>=10.0.0; python_version == '3.12'",
-    "livingproof-evaluator>=1.17.0; python_version == '3.12'",
+    "livingproof-verifier>=11.0.2; python_version == '3.12'",
+    "livingproof-results>=2.1.0; python_version == '3.12'",
+    "livingproof-evaluator>=4.2.0; python_version == '3.12'",
     "livingproof-evaluator-run>=1.14.7; python_version == '3.12'",
     "livingproof-evaluator-scenario>=1.11.4; python_version == '3.12'",
     "livingproof-sim-mujoco>=3.10.11; python_version == '3.12'",
