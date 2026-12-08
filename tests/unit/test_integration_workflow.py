@@ -148,12 +148,16 @@ def _gate_program():
     return script.split("<<'PYTHON'\n", 1)[1].rsplit("\nPYTHON", 1)[0]
 
 
-def _gate(event, published_result, skips):
+def _gate(event, published_result, skips, draft=""):
     needs = {
         "verify": {"result": "success"},
         "development": {"result": "success"},
         "integration": {"result": "success"},
         "published-image": {"result": published_result},
+        "release": {
+            "result": "success" if draft == "true" else "skipped",
+            "outputs": {"draft-created": draft},
+        },
     }
     return subprocess.run(
         ["python3", "-c", _gate_program()],
@@ -192,9 +196,19 @@ def test_published_image_skip_is_allowed_on_pull_requests_only():
     assert "published-image" in allowed.get("merge_group", [])
     assert "published-image" not in allowed.get("push", [])
     assert _gate("pull_request", "skipped", skips).returncode == 0
-    failed = _gate("push", "failure", skips)
+    failed = _gate("push", "failure", skips, draft="true")
     assert failed.returncode != 0
     assert "published-image" in failed.stderr
+
+
+def test_non_release_push_skip_passes_and_release_failure_does_not():
+    skips = yaml.safe_load(WORKFLOW.read_text())["jobs"]["verification-gate"]["env"]["ALLOWED_SKIPS"]
+    skipped = _gate("push", "skipped", skips, draft="false")
+    assert skipped.returncode == 0, skipped.stderr
+    for result in ("failure", "cancelled"):
+        failed = _gate("push", result, skips, draft="true")
+        assert failed.returncode != 0, result
+        assert "published-image" in failed.stderr
 
 
 def test_verification_report_nav_link_is_relative():

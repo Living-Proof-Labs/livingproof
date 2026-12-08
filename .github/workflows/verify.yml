@@ -220,9 +220,12 @@ jobs:
     name: Repository verification gate
     # Always runs, so a failed or cancelled job still reports this required check.
     # Only the skips listed per event in ALLOWED_SKIPS pass; every other job must succeed.
+    # published-image is skipped when no release draft was created. That skip passes.
+    # A failure or cancellation on a releasing push still fails this gate.
+    # release is needed only so the script can read draft-created. Its own result is not a check.
     # Adding a verification job to this workflow requires adding it to `needs` here.
     if: always()
-    needs: [verify, development, integration, published-image]
+    needs: [verify, development, integration, published-image, release]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {}
@@ -242,10 +245,16 @@ jobs:
           if event not in {"pull_request", "merge_group", "push", "workflow_dispatch", "schedule"}:
               sys.exit("Unsupported verification event: " + event)
           allowed = set(json.loads(os.environ["ALLOWED_SKIPS"]).get(event, []))
+          release = needs.get("release") or {}
+          draft_created = str((release.get("outputs") or {}).get("draft-created") or "") == "true"
           problems = []
           for job, data in sorted(needs.items()):
+              if job == "release":
+                  continue
               result = data.get("result")
               if result == "success" or (result == "skipped" and job in allowed):
+                  continue
+              if job == "published-image" and result == "skipped" and not draft_created:
                   continue
               problems.append(job + ": " + str(result))
           if not needs:
