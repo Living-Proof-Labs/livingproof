@@ -848,11 +848,24 @@ jobs:
           source: ${{ runner.temp }}/published-image-results
           artifact-name: published-image-results-${{ github.run_id }}-${{ github.run_attempt }}
           retention-days: '14'
-      - name: Assemble and upload the report
-        uses: Living-Proof-Labs/report-action@e1a6df141d8cfc2be868532e7a6137ff672e17c7 # v1.1.1
+      # report-action v1.1.1 always uploads livingproof-report-<run>-<attempt>.
+      # The in-run pass case already uploads that name in this workflow, and the
+      # action does not set overwrite, so a second call fails. Assemble with the
+      # same command the action runs, and upload a distinct artifact.
+      - name: Assemble the report
+        run: |
+          set -euo pipefail
+          livingproof report assemble \
+            --results-dir "$RUNNER_TEMP/published-image-results" \
+            --output "$RUNNER_TEMP/published-image-report"
+      - name: Upload the report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          target: ${{ github.repository }}#${{ steps.stage.outputs.artifact-id }}
-          output: ${{ runner.temp }}/published-image-report
+          name: livingproof-report-published-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/published-image-report
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
       - name: Check the publish folder
         env:
           PUBLISH: ${{ runner.temp }}/published-image-report
@@ -908,5 +921,5 @@ jobs:
             echo "- Run id: \`$RUN_ID\`"
             echo "- Verdict: $VERDICT"
             echo "- Results artifact: \`published-image-results-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\`"
-            echo "- Report artifact: \`livingproof-report-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\`"
+            echo "- Report artifact: \`livingproof-report-published-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\`"
           } >> "$GITHUB_STEP_SUMMARY"
