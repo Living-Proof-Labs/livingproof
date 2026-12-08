@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: Apache-2.0
+# Temporary probe for issue 278. Removed after the container steps are green.
+name: Probe published image steps
+on:
+  push:
+    branches: [cursor/published-image-integration-f7c2]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/living-proof-labs/livingproof@sha256:f02935af0fb976b7bfca7a02ed7dcd6b59bbfaed45e23953e0681667a0989881
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Resolve the mock pass evaluator descriptor
+        id: descriptor
+        run: |
+          set -euo pipefail
+          path=$(python -c 'from livingproof_evaluator_mock import DESCRIPTORS_ROOT; print(DESCRIPTORS_ROOT / "mock-evaluator-pass.json")')
+          test -f "$path"
+          echo "path=$path" >> "$GITHUB_OUTPUT"
+      - name: Run verify-action on the published image
+        id: verify
+        uses: Living-Proof-Labs/verify-action@a998c2d552b9716b64e3972c5255a054c5d3d719 # v1.1.1
+        with:
+          config: tests/fixtures/integration/config.json
+          output: ${{ runner.temp }}/published-image-results
+          evaluators: ${{ steps.descriptor.outputs.path }}
+          robot: mock
+      - name: Require a recorded PASS
+        env:
+          VERDICT: ${{ steps.verify.outputs.verdict }}
+          RUN_ID: ${{ steps.verify.outputs.run_id }}
+          RUN_JSON: ${{ steps.verify.outputs.run_json }}
+        run: |
+          set -euo pipefail
+          echo "verdict=$VERDICT run_id=$RUN_ID run_json=$RUN_JSON"
+          if [[ "$VERDICT" != PASS || -z "$RUN_ID" || ! -f "$RUN_JSON" ]]; then
+            printf 'Expected verdict PASS; got verdict=%s run_id=%s run_json=%s\n' \
+              "${VERDICT:-}" "${RUN_ID:-}" "${RUN_JSON:-}" >&2
+            exit 1
+          fi
+      - name: Stage the verification results
+        id: stage
+        uses: Living-Proof-Labs/livingproof-results-github-actions@1484f20c6e078281384b71b542ca188df3e4c808 # v2.0.7
+        with:
+          source: ${{ runner.temp }}/published-image-results
+          artifact-name: published-image-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: '1'
+      - name: Assemble the report
+        env:
+          RUN_ID: ${{ steps.verify.outputs.run_id }}
+        run: |
+          set -euo pipefail
+          livingproof report assemble \
+            --results-dir "$RUNNER_TEMP/published-image-results" \
+            --output "$RUNNER_TEMP/published-image-report"
+          test -s "$RUNNER_TEMP/published-image-report/index.html"
+          test -s "$RUNNER_TEMP/published-image-report/runs/$RUN_ID/run.json"
+          echo "assembled run $RUN_ID"
+      - name: Upload the report
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: livingproof-report-probe-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/published-image-report
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
