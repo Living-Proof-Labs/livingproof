@@ -58,6 +58,9 @@ docs-test = [
 addopts = "-ra"
 testpaths = ["tests/unit"]
 junit_logging = "all"
-markers = ["debian: optional Debian package or distro compatibility check"]
+markers = [
+    "debian: optional Debian package or distro compatibility check",
+    "verification_report: browser check of the published mock integration report",
+]
 [tool.ruff]
 line-length = 100

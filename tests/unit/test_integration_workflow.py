@@ -31,7 +31,6 @@ RELEASE_CLOSURE = (
     "consume-public",
     "consume-public-debian",
     "registry-consumption",
-    "stable-manual",
     "documentation",
 )
 
@@ -78,6 +77,33 @@ def test_integration_does_not_gate_release():
     for name in RELEASE_CLOSURE:
         assert "integration" not in _needs(jobs[name])
     assert "integration" in _needs(jobs["verification-gate"])
+
+
+def test_stable_manual_publishes_the_integration_report():
+    text = WORKFLOW.read_text()
+    jobs = yaml.safe_load(text)["jobs"]
+    manual = jobs["stable-manual"]
+    assert "integration" in _needs(manual)
+    assert manual["if"] == (
+        "needs.release.outputs.draft-created == 'true' && needs.publish.result == 'success'"
+    )
+    steps = manual["steps"]
+    download = next(
+        step for step in steps
+        if step.get("with", {}).get("name") == "${{ needs.integration.outputs.report-name }}"
+    )
+    assert download["with"]["name"] == "${{ needs.integration.outputs.report-name }}"
+    copy_at = next(
+        index for index, step in enumerate(steps)
+        if step.get("name") == "Copy the integration report into the manual"
+    )
+    package_at = next(index for index, step in enumerate(steps) if step.get("id") == "package")
+    assert copy_at < package_at
+    assert "artifacts/docs/html/verification-report" in steps[copy_at]["run"]
+    assert "-C artifacts/docs/html" in steps[package_at]["run"]
+    assert text.count("uses: actions/deploy-pages@") == 1
+    assert _needs(jobs["documentation"]) == ["stable-manual"]
+    assert jobs["integration"]["outputs"]["report-name"] == "${{ steps.record.outputs.report-name }}"
 
 
 def test_shim_runs_image_with_same_path_mounts(tmp_path):

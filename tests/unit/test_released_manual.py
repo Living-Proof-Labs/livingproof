@@ -77,7 +77,8 @@ def test_workflow_preserves_finalizers_and_separates_manual():
     assert jobs['verify']['with'] == {'version': '0.0.0'}
     assert jobs['release']['needs'] == ['verify', 'development', 'release-boundary']
     assert jobs['publish']['needs'] == ['release', 'assets', 'registry-consumption']
-    assert jobs['stable-manual']['needs'] == ['release', 'assets', 'publish', 'consume-public']
+    assert jobs['stable-manual']['needs'] == [
+        'release', 'assets', 'publish', 'consume-public', 'integration']
     assert 'always()' not in jobs['stable-manual']['if']
     assert jobs['assets']['with']['release-tag'] == '${{ needs.release.outputs.git-tag }}'
     steps = jobs['stable-manual']['steps']
