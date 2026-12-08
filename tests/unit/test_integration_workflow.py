@@ -197,6 +197,16 @@ def test_published_image_skip_is_allowed_on_pull_requests_only():
     assert "published-image" in failed.stderr
 
 
+def test_verification_report_nav_link_is_relative():
+    page = (ROOT / "docs/site/verification-report.md").read_text()
+    guide = (ROOT / "docs/verification.md").read_text()
+    absolute = "https://docs.livingprooflabs.com/livingproof/verification-report"
+    assert absolute not in page
+    assert absolute not in guide
+    assert "](verification-report/index.html)" in page
+    assert "](../verification-report/index.html)" in guide
+
+
 def test_shim_runs_image_with_same_path_mounts(tmp_path):
     workspace = tmp_path / "workspace"
     runner = tmp_path / "runner"

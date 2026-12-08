@@ -3,7 +3,8 @@
 
 The read-only `stable-manual` builder in `verify.yml` runs only after successful verification,
 package/image finalization, immutable release publication and public consumption on
-`main`. Pull requests and pre-publication package jobs build development previews;
+`main`. A red `integration` job skips `stable-manual` and `documentation`, so the
+manual is not deployed for that release. Pull requests and pre-publication package jobs build development previews;
 they cannot deploy. No additional token or permission grant is introduced. The
 builder uses only `contents: read` to check the release and build/test its manual.
 The separate `documentation` deployment job retains only `pages: write` and

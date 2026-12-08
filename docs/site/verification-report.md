@@ -2,6 +2,6 @@
 # Mock integration report
 
 The release manual includes the integration run at
-[verification-report/](https://docs.livingprooflabs.com/livingproof/verification-report/).
+[verification-report/](verification-report/index.html).
 
 This is a test fixture. The mock robot and the mock evaluator check nothing.
