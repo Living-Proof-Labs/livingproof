@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Pinned runtime dependencies must match the lock and the offline image wheels.
+"""The offline image wheels and requirements follow uv.lock.
 
 The runtime image installs with ``pip --no-index`` from ``dist/wheels``. That
-directory starts as the reporter wheelhouse; ``tools/distributions.py`` then
-stages locked root wheels on top. A ``pyproject.toml`` pin that ``uv.lock``
-resolved differently, or that this staging leaves out, fails here.
+directory may contain stale copies; ``tools/distributions.py`` then
+stages locked root wheels on top. ``pyproject.toml`` declares ``>=`` floors (#218);
+the exact versions come from ``uv.lock``.
 """
 import hashlib
 import importlib.util
+import re
 import tomllib
 from pathlib import Path
+from urllib.parse import urlsplit
+
+from packaging.requirements import Requirement
+from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -22,41 +27,7 @@ def _distributions():
     return module
 
 
-def exact_runtime_pins(text):
-    pins = {}
-    for requirement in tomllib.loads(text)["project"]["dependencies"]:
-        name, separator, version = requirement.partition("==")
-        if separator != "==" or not name or not version or any(
-                token in version for token in " ,;<>!"):
-            continue
-        pins[name] = version
-    return pins
-
-
-def resolved_versions(lock):
-    return {package["name"]: package["version"]
-            for package in lock["package"] if "version" in package}
-
-
-def registry_names(lock):
-    return {package["name"] for package in lock["package"]
-            if "registry" in package.get("source", {})}
-
-
-def test_pinned_runtime_dependencies_match_the_lock_and_image_wheels():
-    lock = tomllib.loads((ROOT / "uv.lock").read_text())
-    pins = exact_runtime_pins((ROOT / "pyproject.toml").read_text())
-    resolved = resolved_versions(lock)
-    assert pins, "expected exact runtime pins in pyproject.toml"
-    assert {name: resolved[name] for name in pins} == pins
-    staged = {package["name"]: package["version"]
-              for package in _distributions().registry_runtime_packages(lock)}
-    registry_pins = {name: version for name, version in pins.items()
-                     if name in registry_names(lock)}
-    assert staged == registry_pins
-
-
-def test_image_wheelhouse_replaces_reporter_copies_with_locked_wheels(tmp_path):
+def test_image_wheelhouse_replaces_stale_copies_with_locked_wheels(tmp_path):
     click = b"locked-click"
     packaging = b"locked-packaging"
     lock = {"package": [
@@ -77,8 +48,8 @@ def test_image_wheelhouse_replaces_reporter_copies_with_locked_wheels(tmp_path):
     ]}
     wheels = tmp_path / "wheels"
     wheels.mkdir()
-    (wheels / "click-8.3.0-py3-none-any.whl").write_bytes(b"reporter-click")
-    (wheels / "jsonschema-4.25.1-py3-none-any.whl").write_bytes(b"reporter-jsonschema")
+    (wheels / "click-8.3.0-py3-none-any.whl").write_bytes(b"stale-click")
+    (wheels / "jsonschema-4.25.1-py3-none-any.whl").write_bytes(b"unrelated-jsonschema")
     fetched = {}
 
     def fetch(url):
@@ -93,8 +64,172 @@ def test_image_wheelhouse_replaces_reporter_copies_with_locked_wheels(tmp_path):
         "packaging-25.0-py3-none-any.whl",
     ]
     assert (wheels / "click-8.5.0-py3-none-any.whl").read_bytes() == click
-    assert (wheels / "jsonschema-4.25.1-py3-none-any.whl").read_bytes() == b"reporter-jsonschema"
+    assert (wheels / "jsonschema-4.25.1-py3-none-any.whl").read_bytes() == b"unrelated-jsonschema"
     assert set(fetched) == {
         "https://example.invalid/click-8.5.0-py3-none-any.whl",
         "https://example.invalid/packaging-25.0-py3-none-any.whl",
     }
+
+
+def test_image_group_does_not_change_standalone_requirements():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    assert not any("livingproof-reporter" in r for r in project["project"]["dependencies"])
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    names = {p["name"] for p in _distributions().registry_runtime_packages(lock)}
+    assert {"livingproof-reporter", "jsonschema", "rpds-py"} <= names
+    assert "pytest" not in names and "colorama" not in names
+
+
+def test_reporter_image_pin_uses_exact_pypi_distributions():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    name = "livingproof-reporter"
+    assert name not in project.get("tool", {}).get("uv", {}).get("sources", {})
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    package, = [p for p in _distributions().registry_runtime_packages(lock) if p["name"] == name]
+    version = package["version"]
+    assert package["source"] == {"registry": "https://pypi.org/simple"}
+    wheel, = package["wheels"]
+    for dist, suffix in ((wheel, "-py3-none-any.whl"), (package["sdist"], ".tar.gz")):
+        url = urlsplit(dist["url"])
+        expected = "livingproof_reporter-" + version + suffix
+        assert (url.scheme, url.netloc) == ("https", "files.pythonhosted.org")
+        assert url.path.startswith("/packages/") and url.path.rsplit("/", 1)[-1] == expected
+        assert not url.query and not url.fragment
+        assert re.fullmatch(r"sha256:[0-9a-f]{64}", dist["hash"])
+
+
+def test_forked_lock_stages_the_version_each_dependency_names(tmp_path):
+    """A marker-forked lock lists one name twice; the image gets the version its users name.
+
+    The verifier group entry is marked for Python 3.12, so uv locks pyyaml twice
+    (6.0.3 below 3.12 for the docs tools, 6.0.4 for the verifier). Staging must follow
+    the dependency's own version, not whichever entry happens to come last.
+    """
+    old, new = b"pyyaml-6.0.3", b"pyyaml-6.0.4"
+
+    def wheel(name, version, content):
+        return {"url": f"https://example.invalid/{name}-{version}-py3-none-any.whl",
+                "hash": "sha256:" + hashlib.sha256(content).hexdigest()}
+
+    lock = {"package": [
+        {"name": "livingproof", "dependencies": [],
+         "dev-dependencies": {"image": [{"name": "plugin"}]}},
+        {"name": "plugin", "version": "1.0.0",
+         "source": {"registry": "https://pypi.org/simple"},
+         "dependencies": [{"name": "pyyaml", "version": "6.0.4",
+                           "source": {"registry": "https://pypi.org/simple"}}],
+         "wheels": [wheel("plugin", "1.0.0", b"plugin")]},
+        {"name": "pyyaml", "version": "6.0.4",
+         "source": {"registry": "https://pypi.org/simple"},
+         "wheels": [wheel("pyyaml", "6.0.4", new)]},
+        {"name": "pyyaml", "version": "6.0.3",
+         "source": {"registry": "https://pypi.org/simple"},
+         "wheels": [wheel("pyyaml", "6.0.3", old)]},
+    ]}
+    staged = {p["name"]: p["version"] for p in _distributions().registry_runtime_packages(lock)}
+    assert staged == {"plugin": "1.0.0", "pyyaml": "6.0.4"}
+
+    contents = {"plugin-1.0.0-py3-none-any.whl": b"plugin",
+                "pyyaml-6.0.4-py3-none-any.whl": new, "pyyaml-6.0.3-py3-none-any.whl": old}
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    _distributions().stage_locked_runtime_wheels(
+        lock, wheels, lambda url: contents[url.rsplit("/", 1)[1]])
+    assert sorted(path.name for path in wheels.iterdir()) == [
+        "plugin-1.0.0-py3-none-any.whl", "pyyaml-6.0.4-py3-none-any.whl"]
+
+
+def test_closure_includes_the_dependencies_of_requested_extras():
+    """mujoco needs etils[epath]; the offline install fails unless epath's fsspec is staged."""
+    lock = {"package": [
+        {"name": "livingproof", "dependencies": [],
+         "dev-dependencies": {"image": [{"name": "engine"}]}},
+        {"name": "engine", "version": "1.0.0", "source": {"registry": "https://pypi.org/simple"},
+         "dependencies": [{"name": "etils"}, {"name": "etils", "extra": ["epath"]}]},
+        {"name": "etils", "version": "1.15.0", "source": {"registry": "https://pypi.org/simple"},
+         "optional-dependencies": {"epath": [{"name": "fsspec"}],
+                                   "unused": [{"name": "never"}]}},
+        {"name": "fsspec", "version": "2026.9.0",
+         "source": {"registry": "https://pypi.org/simple"}},
+        {"name": "never", "version": "1.0.0", "source": {"registry": "https://pypi.org/simple"}},
+    ]}
+    staged = {p["name"] for p in _distributions().registry_runtime_packages(lock)}
+    assert staged == {"engine", "etils", "fsspec"}
+
+
+def test_image_requirements_name_every_group_package_at_its_locked_version():
+    """Common is declared in the image group but staged outside the registry closure (#176)."""
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    requirements = dict(line.split("==", 1)
+                        for line in _distributions().image_requirements(lock).splitlines())
+    root, = [p for p in lock["package"] if p["name"] == "livingproof"]
+    declared = {item["name"] for item in root["dev-dependencies"]["image"]}
+    assert "livingproof-common" in declared
+    assert set(requirements) <= declared
+    for name, version in requirements.items():
+        assert version in {p["version"] for p in lock["package"] if p["name"] == name}
+    assert requirements["livingproof-common"] == next(
+        p["version"] for p in lock["package"] if p["name"] == "livingproof-common")
+
+
+# Verifier 10 writes the older results layout. The image must keep the floors that
+# produce runs/<id>/run.json (#261). Results and evaluator use the same guard.
+IMAGE_FLOORS = {
+    "livingproof-verifier": "11.0.2",
+    "livingproof-results": "2.1.0",
+    "livingproof-evaluator": "4.2.0",
+}
+
+
+def _minimum_pin(specifier):
+    """Highest >= or == bound: the oldest release that pin can still select."""
+    bounds = [Version(spec.version) for spec in specifier if spec.operator in {">=", "=="}]
+    assert bounds, f"{specifier} does not set a >= or == floor"
+    return max(bounds)
+
+
+def test_image_lock_and_pins_meet_verifier_results_and_evaluator_floors():
+    """Fail when the image group would ship an older verifier, results, or evaluator.
+
+    The published image installs the locked wheels named by these pins. Lowering a
+    floor in pyproject.toml, or locking a wheel below that floor, fails this test.
+    """
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    declared = {Requirement(line).name: Requirement(line)
+                for line in project["dependency-groups"]["image"]}
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    root, = [package for package in lock["package"] if package["name"] == "livingproof"]
+    locked_specifiers = {item["name"]: item["specifier"]
+                         for item in root["metadata"]["requires-dev"]["image"]}
+    shipped = dict(line.split("==", 1)
+                   for line in _distributions().image_requirements(lock).splitlines())
+    for name, floor in IMAGE_FLOORS.items():
+        required = Version(floor)
+        pin = declared[name]
+        assert _minimum_pin(pin.specifier) >= required, (
+            f"{name} image pin {pin.specifier} is below {floor}")
+        assert _minimum_pin(Requirement(name + locked_specifiers[name]).specifier) >= required, (
+            f"{name} lock pin {locked_specifiers[name]} is below {floor}")
+        versions = [Version(package["version"]) for package in lock["package"]
+                    if package["name"] == name]
+        assert versions and all(version >= required for version in versions), (
+            f"{name} lock would ship {[str(version) for version in versions]}, "
+            f"older than {floor}")
+        assert Version(shipped[name]) >= required, (
+            f"image requirements would install {name}=={shipped.get(name)}, older than {floor}")
+
+
+def test_renovate_uses_the_shared_image_batch():
+    """All image dependency updates use the shared grouping and schedule."""
+    import json
+
+    config = json.loads((ROOT / "renovate.json").read_text())
+    preset, = config["extends"]
+    assert re.fullmatch(
+        r"github>Living-Proof-Labs/collaboration-guidelines:renovate-batching/image#v\d+\.\d+\.\d+",
+        preset,
+    )
+    assert "pep621" in config["enabledManagers"]
+    batching = {"schedule", "groupName", "groupSlug", "updateNotScheduled"}
+    assert not batching.intersection(config)
+    assert all(not batching.intersection(rule) for rule in config["packageRules"])

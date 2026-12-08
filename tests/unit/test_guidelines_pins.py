@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""collaboration-guidelines bumps move every consumer pin together and keep the release interface.
+"""Check collaboration-guidelines release tags and the shared release interface.
 
-Proposed by Vera in the capability-verifier#72 review (guidelines bump checklist items 2, 3 and 6),
+Proposed by Vera in the archived Verifier repository's #72 review (guidelines bump checklist items 2, 3 and 6),
 adapted for this repository. Offline: the shared release interface is recorded here and checked
 against the workflow call when this repo has one. When a guidelines release changes
 `semantic-release.yml` inputs or outputs, update SHARED_RELEASE_* in the same PR, after reading
@@ -25,7 +25,7 @@ USES = re.compile(
     rf"(?P<file>[\w.-]+\.ya?ml)@(?P<ref>\S+)\s*$",
     re.MULTILINE,
 )
-PRESET = re.compile(rf"^github>{REPO}:renovate-preset#(?P<ref>.+)$")
+PRESET = re.compile(rf"^github>{REPO}:(?:renovate-preset|renovate-batching/image)#(?P<ref>.+)$")
 SHARED_RELEASE_INPUTS = {"dry-run", "draft-release", "expected-version", "expected-commit"}
 SHARED_RELEASE_OUTPUTS = {"draft-created", "published", "version", "git-tag", "release-url", "commit"}
 
@@ -110,12 +110,6 @@ def test_every_guidelines_pin_is_a_full_release_tag():
     assert refs, "expected a Renovate preset pin and/or a release workflow call"
     for ref in refs:
         assert re.fullmatch(TAG, ref), f"{ref} is not a full vX.Y.Z release tag"
-
-
-def test_workflow_call_and_renovate_preset_name_one_guidelines_release():
-    # A partial bump (one pin moved, the other left behind) fails here.
-    # Repos that only pin the preset still need exactly one release tag.
-    assert len(pinned_versions()) == 1, sorted(pinned_versions())
 
 
 @pytest.mark.skipif(

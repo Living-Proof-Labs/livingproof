@@ -6,7 +6,7 @@ tasks:
   setup:
     desc: Sync locked dependencies into the project environment
     cmds:
-      - uv sync --locked --inexact --no-python-downloads
+      - uv sync --locked --inexact --no-python-downloads{{if eq (.DOCS | default "false") "true"}} --group docs-test{{end}}
   check:
     desc: Check Python with locked Ruff
     cmds:
@@ -21,50 +21,83 @@ tasks:
       - task: check
       - task: test
   package:
-    desc: Build wheel, source and portable Debian package
+    desc: Build and checksum the required wheel and source archive
     cmds:
-      - uv run --locked --no-sync python tools/fetch_common.py
-      - uv build --no-sources
-      - uv run --locked --no-sync python tools/debian.py
+      - uv run --locked --no-sync python tools/fetch_common.py --build
+      - uv build --build-constraints dist/common-build-constraints.txt
       - uv run --locked --no-sync python tools/checksums.py
+  package:debian:
+    desc: Build the optional portable Debian package from the existing wheel
+    cmds:
+      - uv run --locked --no-sync python tools/debian.py
   smoke:
     desc: Check clean installed wheel consumption
     cmds:
+      - uv run --locked --no-sync python tools/build_test_plugin.py
       - uv run --locked --no-sync python tools/smoke.py
   dev:build:
     platforms: [linux]
     desc: Build the shared Docker development target
     cmds:
-      - docker compose build development
+      - task: dev:package
+      - docker compose run --pull never --rm --user "$(id -u):$(id -g)" packaging bash -c 'task setup && uv run --locked --no-sync python tools/distributions.py --stage-only'
+      - task: dev:layer
+  dev:package:
+    platforms: [linux]
+    desc: Produce checkout wheels before the runtime image exists
+    cmds:
+      - sh docker/with-build-ca.sh docker compose build packaging
+      - docker compose run --pull never --rm --user "$(id -u):$(id -g)" -e SETUPTOOLS_SCM_PRETEND_VERSION -e LIVINGPROOF_GITHUB_TOKEN packaging bash -c 'task setup && task package'
+  dev:layer:
+    platforms: [linux]
+    desc: Build development from the exact staged runtime wheel set
+    cmds:
+      - |
+        set -eu
+        set -- dist/wheels/livingproof-*.whl
+        test "$#" -eq 1 && test -f "$1"
+        version=${1##*/livingproof-}
+        VERSION="${version%%-*}" sh docker/with-build-ca.sh sh docker/with-build-cache.sh docker compose build development
   dev:verify:
     platforms: [linux]
     desc: Run setup and verification in the development image without nested Docker
     cmds:
-      - docker compose run --rm --user "$(id -u):$(id -g)" development bash -c 'task setup && task verify'
+      - docker compose run --pull never --rm --user "$(id -u):$(id -g)" development bash -c 'task setup && task verify'
   dev:shell:
     platforms: [linux]
     desc: Open the development image and set up its environment
     interactive: true
     cmds:
-      - docker compose run --rm --user "$(id -u):$(id -g)" development bash -c 'task setup && exec bash'
-  integration:
-    desc: Verify real installed reporting from the pinned published release
+      - docker compose run --pull never --rm --user "$(id -u):$(id -g)" development bash -c 'task setup && exec bash'
+  test:development-image:
+    platforms: [linux]
+    desc: Test tools, ROS, EGL, Chromium libraries, Living Proof libraries and cache order in the built development image
     cmds:
-      - uv run --locked --no-sync python tools/fetch_reporter.py
+      - uv run --locked --no-sync pytest tests/image --junitxml=artifacts/development-image-tests.xml
+  integration:
+    desc: Verify root and neutral plugin package lifecycle
+    cmds:
       - task: smoke
   plugin:install:
-    desc: Explicitly install the pinned reporter into the development Python environment
+    desc: Explicitly install the reporter into the development Python environment
     cmds:
-      - uv run --locked --no-sync python tools/fetch_reporter.py
-      - uv run --locked --no-sync python tools/install_plugin.py
+      - uv run --locked --no-sync livingproof plugins install livingproof-reporter
   images:
-    desc: Build native root and reporting images from verified wheels
+    desc: Build the native root image from verified wheels
     cmds:
       - uv run --locked --no-sync python tools/distributions.py
   test:installed:
-    desc: Test real installed distributions and emit individual JUnit results
+    desc: Test the required installed Python distributions and runtime image
     cmds:
-      - uv run --locked --no-sync pytest tests/installed --junitxml=artifacts/installed-tests.xml
+      - uv run --locked --no-sync python tools/fetch_common.py
+      - uv run --locked --no-sync python tools/build_test_plugin.py
+      - uv run --locked --no-sync pytest tests/installed -m 'not debian' --junitxml=artifacts/installed-tests.xml
+  test:debian:
+    desc: Check the optional Debian package and distro compatibility
+    cmds:
+      - uv run --locked --no-sync python tools/fetch_common.py --deb
+      - uv run --locked --no-sync python tools/build_test_plugin.py --debian
+      - uv run --locked --no-sync pytest tests/installed -m debian --junitxml=artifacts/installed-debian-tests.xml
   test:devcontainer:
     desc: Exercise the actual devcontainer lifecycle and emit JUnit results
     cmds:
@@ -72,6 +105,7 @@ tasks:
   test:features:
     desc: Run executable installed-user scenarios in fresh offline containers
     cmds:
+      - uv run --locked --no-sync python tools/build_test_plugin.py
       - uv run --locked --no-sync pytest tests/features --junitxml=artifacts/feature-tests.xml
   features:results:
     desc: Map scenario coverage to actual JUnit outcomes (missing results fail)
@@ -82,10 +116,23 @@ tasks:
     cmds:
       - uv run --locked --no-sync python tools/docs.py
   docs:test:setup:
-    desc: Install the separately locked browser test tools
+    desc: Initial locked setup including browser test tools
     cmds:
-      - uv sync --locked --inexact --no-python-downloads --group docs-test
+      - task: setup
+        vars:
+          DOCS: "true"
   test:docs:
     desc: Check manual links, command sections and real browser behavior
     cmds:
       - uv run --locked --no-sync --group docs-test pytest tests/docs --junitxml=artifacts/docs-tests.xml
+  test:shared-runtime:
+    desc: Check installed Reporter and Verifier in an explicit local candidate image offline
+    cmds:
+      - |
+        : "${IMAGE:?set IMAGE to a local candidate image}"
+        : "${EXPECTED_REPORTER_VERSION:?set the reviewed Reporter version}"
+        : "${EXPECTED_VERIFIER_VERSION:?set the reviewed Verifier version}"
+        candidate_id=$(docker image inspect --format '{{"{{.Id}}"}}' -- "$IMAGE")
+        docker run --rm -i --pull never --network none --user 65534:65534 \
+          -e EXPECTED_REPORTER_VERSION -e EXPECTED_VERIFIER_VERSION \
+          --entrypoint python "$candidate_id" -I - < tools/shared_runtime_probe.py

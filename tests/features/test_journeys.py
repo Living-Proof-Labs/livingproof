@@ -4,6 +4,7 @@ import platform
 from pathlib import Path
 import shlex
 import subprocess
+import tomllib
 
 from pytest_bdd import given, parsers, scenarios, then, when
 
@@ -13,26 +14,100 @@ scenarios("installed.feature")
 
 @given(parsers.parse("the {variant} installed image"), target_fixture="consumer")
 def consumer(variant):
-    assert variant in ("root-only", "reporting")
+    assert variant in ("runtime", "fixture")
     wheel, = (ROOT / "dist").glob("livingproof-*.whl")
     version = wheel.name.split("-")[1]
     arch = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
-    suffix = "-reporting" if variant == "reporting" else ""
-    return {"image": f"ghcr.io/living-proof-labs/livingproof:{version}{suffix}-{arch}"}
+    suffix = ""
+    return {"image": f"ghcr.io/living-proof-labs/livingproof:{version}{suffix}-{arch}", "fixture": variant == "fixture"}
 
 
 @when(parsers.parse('I run "{command}"'))
 def invoke(consumer, command):
     args = shlex.split(command)
     assert args.pop(0) == "livingproof"
-    fixture = ROOT / "artifacts/reporter/source/examples/bundle"
-    assert fixture.is_dir(), "Run task images to fetch the pinned release fixtures"
-    invocation = ["docker", "run", "--rm", "--network=none", "--read-only",
-                  "--tmpfs", "/tmp", "-v", f"{fixture}:/input:ro", consumer["image"], *args]
+    fixture = ROOT / "artifacts/test-plugin"
+    assert fixture.is_dir(), "Build the local test plugin first"
+    invocation = ["docker", "run", "--rm", "--network=none",
+                  "--tmpfs", "/tmp", "-v", f"{fixture}:/test-plugin:ro",
+                  "-v", f"{ROOT}/tools/plugin_fixture.py:/plugin_fixture.py:ro"]
+    if consumer["fixture"]:
+        invocation += ["--entrypoint", "sh", consumer["image"], "-c",
+                       "python -m pip install --no-index $(python /plugin_fixture.py wheel /test-plugin) >/dev/null && exec livingproof " + shlex.join(args)]
+    else:
+        invocation += ["--read-only", consumer["image"], *args]
     result = subprocess.run(invocation, capture_output=True, text=True, timeout=60)
     consumer["result"] = result
     print(f"$ {command}\nimage: {consumer['image']}\nexit: {result.returncode}\n"
           f"{result.stdout}{result.stderr}")
+
+
+# No -e MUJOCO_GL here: the image itself must select the offscreen backend.
+RENDER_SCENE = """
+import mujoco
+model = mujoco.MjModel.from_xml_string(
+    '<mujoco><visual><global offwidth="64" offheight="48"/></visual><worldbody>'
+    '<light pos="0 0 3"/><geom type="sphere" size="0.3" rgba="1 0 0 1"/>'
+    '</worldbody></mujoco>')
+data = mujoco.MjData(model)
+mujoco.mj_forward(model, data)
+renderer = mujoco.Renderer(model, height=48, width=64)
+renderer.update_scene(data)
+pixels = renderer.render()
+assert pixels.shape == (48, 64, 3) and pixels.any(), pixels.shape
+print(f"rendered {pixels.shape[1]}x{pixels.shape[0]} non-blank pixels")
+"""
+
+
+@when("I render a small MuJoCo scene offscreen")
+def render_offscreen(consumer):
+    invocation = ["docker", "run", "--rm", "--network=none", "--read-only", "--tmpfs", "/tmp",
+                  "--entrypoint", "python", consumer["image"], "-c", RENDER_SCENE]
+    result = subprocess.run(invocation, capture_output=True, text=True, timeout=60)
+    consumer["result"] = result
+    print(f"$ python -c RENDER_SCENE\nimage: {consumer['image']}\nexit: {result.returncode}\n"
+          f"{result.stdout}{result.stderr}")
+
+
+# Imports each top-level module every named distribution installs, so a missing or broken
+# dependency of any Living Proof library fails here, offline, as a consumer would see it.
+IMPORT_DISTRIBUTIONS = """
+import importlib, importlib.metadata as metadata, sys
+for name in sys.argv[1:]:
+    distribution = metadata.distribution(name)
+    modules = sorted({path.parts[0].removesuffix('.py') for path in distribution.files or []
+                      if path.suffix == '.py' and path.parts[0] != '..'
+                      and not path.parts[0].endswith(('.dist-info', '.data'))})
+    assert modules, f'{name} installs no modules'
+    for module in modules:
+        importlib.import_module(module)
+    print(f"{name} {distribution.version} imported {' '.join(modules)}")
+"""
+
+
+@when("I import every module of each of these distributions")
+def import_distributions(consumer, datatable):
+    header, *rows = datatable
+    assert header == ["distribution"] and rows
+    consumer["distributions"] = [row[0] for row in rows]
+    invocation = ["docker", "run", "--rm", "--network=none", "--read-only", "--tmpfs", "/tmp",
+                  "--entrypoint", "python", consumer["image"], "-c", IMPORT_DISTRIBUTIONS,
+                  *consumer["distributions"]]
+    result = subprocess.run(invocation, capture_output=True, text=True, timeout=180)
+    consumer["result"] = result
+    print(f"$ python -c IMPORT_DISTRIBUTIONS {' '.join(consumer['distributions'])}\n"
+          f"image: {consumer['image']}\nexit: {result.returncode}\n{result.stdout}{result.stderr}")
+
+
+@then("the output reports each of them at its locked version")
+def locked_distribution_versions(consumer):
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    reported = {line.split()[0]: line.split()[1] for line in consumer["result"].stdout.splitlines()
+                if " imported " in line}
+    for name in consumer["distributions"]:
+        versions = {p["version"] for p in lock["package"] if p["name"] == name}
+        assert len(versions) == 1, f"{name} is not locked once: {versions}"
+        assert reported.get(name) == versions.pop(), (name, consumer["result"].stdout)
 
 
 @then(parsers.parse("the exit status is {expected:d}"))
@@ -45,3 +120,20 @@ def exit_status(consumer, expected):
 def output_contains(consumer, text):
     result = consumer["result"]
     assert text in result.stdout + result.stderr
+
+
+@then(parsers.parse("the {mode} reports the locked {plugin} version"))
+def plugin_version(consumer, mode, plugin):
+    package_name = {
+        "Reporter": "livingproof-reporter",
+        "Verifier": "livingproof-verifier",
+    }[plugin]
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    package, = [p for p in lock["package"] if p["name"] == package_name]
+    version = package["version"]
+    if mode == "overview":
+        assert f"{package_name}: installed ({version})" in consumer["result"].stdout.splitlines()
+    elif mode == "named status":
+        assert consumer["result"].stdout.strip() == f"{package_name} {version}"
+    else:
+        raise AssertionError(f"Unsupported mode: {mode}")

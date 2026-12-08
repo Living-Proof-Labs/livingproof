@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import hashlib
-import importlib.util
 from io import BytesIO
 import json
-from pathlib import Path
 from types import SimpleNamespace
 import socket
 from urllib.error import HTTPError, URLError
@@ -36,10 +34,6 @@ def published_releases(count):
     """Newest first. The release at index 20 is absent from the default window."""
     return [{'tag_name': f'v{count - index}.0.0', 'name': f'Release {count - index}'}
             for index in range(count)]
-
-
-def listing_text(records):
-    return ''.join(f"{record['tag_name']}\t{record['name']}\n" for record in records)
 
 
 def page_body(records, url):
@@ -121,37 +115,6 @@ def test_release_listing_request_error(release_listing):
     result = CliRunner().invoke(main, ['plugins', 'versions', pm.REPORTER])
     assert result.exit_code == 1
     assert 'HTTP 500' in result.output
-
-
-def load_probe():
-    path = Path(__file__).resolve().parents[2] / 'tools/plugin_management_probe.py'
-    spec = importlib.util.spec_from_file_location('plugin_management_probe', path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def test_offline_probe_clears_no_proxy():
-    probe = load_probe()
-    env = probe.offline_env({
-        'NO_PROXY': '*', 'no_proxy': 'github.com', 'PATH': '/usr/bin',
-        'https_proxy': 'http://proxy.example:8080',
-    })
-    assert 'NO_PROXY' not in env
-    assert 'no_proxy' not in env
-    assert env['https_proxy'] == 'http://127.0.0.1:1'
-    assert env['HTTPS_PROXY'] == 'http://127.0.0.1:1'
-    assert env['PATH'] == '/usr/bin'
-
-
-def test_probe_listing_does_not_require_an_aged_out_release():
-    probe = load_probe()
-    records = published_releases(25)
-    probe.assert_recent_listing(listing_text(records[:20]), listing_text(records))
-    short = published_releases(5)
-    probe.assert_recent_listing(listing_text(short), listing_text(short))
-    with pytest.raises(AssertionError):
-        probe.assert_recent_listing(listing_text(records), listing_text(records))
 
 
 def test_unknown_name_rejected_before_network(monkeypatch):
@@ -290,7 +253,7 @@ def test_release_backoff_stays_under_the_cap(monkeypatch):
 @pytest.mark.parametrize('checksum', ['0' * 64, None])
 def test_checksum_failure_no_file(tmp_path, monkeypatch, checksum):
     asset = {'name': 'test.whl', 'browser_download_url':
-             f'https://github.com/{pm.REGISTRY[pm.REPORTER][0]}/releases/download/v1/test.whl'}
+             f'https://github.com/{pm.REGISTRY[pm.REPORTER]}/releases/download/v1/test.whl'}
     sums = {**asset, 'name': 'SHA256SUMS', 'browser_download_url':
             asset['browser_download_url'].replace('test.whl', 'SHA256SUMS')}
     monkeypatch.setattr(pm, 'request', lambda url: (
@@ -306,7 +269,7 @@ def test_asset_registry_boundary():
 
 
 def test_verified_download(tmp_path, monkeypatch):
-    base = f'https://github.com/{pm.REGISTRY[pm.REPORTER][0]}/releases/download/v1/'
+    base = f'https://github.com/{pm.REGISTRY[pm.REPORTER]}/releases/download/v1/'
     asset = {'name': 'a.whl', 'browser_download_url': base + 'a.whl'}
     sums = {'name': 'SHA256SUMS', 'browser_download_url': base + 'SHA256SUMS'}
     monkeypatch.setattr(pm, 'request', lambda url: (
@@ -319,7 +282,22 @@ def test_venv_precedes_dpkg(monkeypatch):
     monkeypatch.setattr(pm.metadata, 'distribution', lambda name: object())
     monkeypatch.setattr(pm.sys, 'prefix', '/venv')
     monkeypatch.setattr(pm.sys, 'base_prefix', '/usr')
-    assert pm.context() == 'wheel'
+    monkeypatch.setattr(pm.subprocess, 'run', lambda *args, **kw: pytest.fail('dpkg queried'))
+    pm.require_virtualenv()
+
+
+def test_debian_owned_root_refuses_plugin_install(monkeypatch, tmp_path):
+    monkeypatch.setattr(pm.sys, 'prefix', '/usr')
+    monkeypatch.setattr(pm.sys, 'base_prefix', '/usr')
+    monkeypatch.setattr(pm.metadata, 'distribution', lambda name:
+                        SimpleNamespace(locate_file=lambda name: tmp_path / name))
+    monkeypatch.setattr(pm.shutil, 'which', lambda name: '/usr/bin/dpkg-query')
+    monkeypatch.setattr(pm.subprocess, 'run', lambda args, **kw: SimpleNamespace(
+        returncode=0, stdout='install ok installed' if '-W' in args else 'livingproof: /usr/x'))
+    monkeypatch.setattr(pm, 'release', lambda *args: pytest.fail('unexpected network'))
+    result = CliRunner().invoke(main, ['plugins', 'install', pm.VERIFIER])
+    assert result.exit_code == 1
+    assert 'No plugin publishes a Debian package' in result.output
 
 
 def test_broken_status_is_not_success(monkeypatch):
@@ -350,7 +328,7 @@ def test_invalid_api_response(monkeypatch):
 
 
 def test_common_conflict_fails_before_install(monkeypatch, tmp_path):
-    monkeypatch.setattr(pm, 'context', lambda: 'wheel')
+    monkeypatch.setattr(pm, 'require_virtualenv', lambda: None)
     monkeypatch.setattr(pm, 'release', lambda *args: {'tag_name': 'v1.6.0'})
     monkeypatch.setattr(pm, 'select', lambda *args: {})
     monkeypatch.setattr(pm, 'verified_asset', lambda *args: tmp_path / 'report.whl')
@@ -362,7 +340,7 @@ def test_common_conflict_fails_before_install(monkeypatch, tmp_path):
 
 
 def test_common_unavailable_fails_before_install(monkeypatch, tmp_path):
-    monkeypatch.setattr(pm, 'context', lambda: 'wheel')
+    monkeypatch.setattr(pm, 'require_virtualenv', lambda: None)
     def release(name, version):
         if name == pm.COMMON:
             pm.fail('Common release not found')
@@ -377,9 +355,66 @@ def test_common_unavailable_fails_before_install(monkeypatch, tmp_path):
         pm.install(pm.REPORTER, '1.6.0')
 
 
+def _plan_without_common(monkeypatch, tmp_path):
+    monkeypatch.setattr(pm, 'require_virtualenv', lambda: None)
+    monkeypatch.setattr(pm, 'release', lambda *args: {'tag_name': 'v2.0.0'})
+    monkeypatch.setattr(pm, 'select', lambda *args: {})
+    monkeypatch.setattr(pm, 'verified_asset', lambda *args: tmp_path / 'reporter.whl')
+    monkeypatch.setattr(pm, 'inspect', lambda *args: ('2.0.0', None))
+
+
+def test_install_uses_uv_when_the_environment_has_no_pip(monkeypatch, tmp_path):
+    _plan_without_common(monkeypatch, tmp_path)
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        return SimpleNamespace(returncode=1 if args[1:3] == ['-m', 'pip'] else 0)
+
+    monkeypatch.setattr(pm.subprocess, 'run', fake_run)
+    monkeypatch.setattr(pm.shutil, 'which', lambda name: '/opt/bin/uv' if name == 'uv' else None)
+    monkeypatch.setattr(pm, 'run', lambda args: '2.0.0')
+    pm.install(pm.REPORTER, '2.0.0')
+    assert calls[-1] == ['/opt/bin/uv', 'pip', 'install', '--python', pm.sys.executable,
+                         '--only-binary=:all:', str(tmp_path / 'reporter.whl')]
+
+
+def test_install_without_pip_or_uv_fails_before_installing(monkeypatch, tmp_path):
+    _plan_without_common(monkeypatch, tmp_path)
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        return SimpleNamespace(returncode=1)
+
+    monkeypatch.setattr(pm.subprocess, 'run', fake_run)
+    monkeypatch.setattr(pm.shutil, 'which', lambda name: None)
+    with pytest.raises(Exception, match='Neither pip nor uv'):
+        pm.install(pm.REPORTER, '2.0.0')
+    assert all(args[1:3] == ['-m', 'pip'] and 'install' not in args for args in calls)
+
+
+def test_dry_run_without_pip_or_uv_shows_the_plan_and_warns(monkeypatch, tmp_path):
+    _plan_without_common(monkeypatch, tmp_path)
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        return SimpleNamespace(returncode=1)
+
+    monkeypatch.setattr(pm.subprocess, 'run', fake_run)
+    monkeypatch.setattr(pm.shutil, 'which', lambda name: None)
+    result = CliRunner().invoke(main, ['plugins', 'install', pm.REPORTER, '--dry-run'])
+    assert result.exit_code == 0, result.output
+    assert 'Verified SHA256SUMS: reporter.whl' in result.output
+    assert 'Warning: Neither pip nor uv' in result.output
+    assert 'Dry run: verified plan only' in result.output
+    assert all('install' not in args for args in calls)
+
+
 def test_missing_asset():
     with pytest.raises(Exception, match='compatible wheel asset'):
-        pm.select(pm.REPORTER, {'tag_name': 'v1', 'assets': []}, 'wheel')
+        pm.select(pm.REPORTER, {'tag_name': 'v1', 'assets': []})
 
 
 def test_externally_managed_context(monkeypatch, tmp_path):
@@ -391,10 +426,10 @@ def test_externally_managed_context(monkeypatch, tmp_path):
     monkeypatch.setattr(pm.sysconfig, 'get_path', lambda name: str(tmp_path))
     (tmp_path / 'EXTERNALLY-MANAGED').touch()
     with pytest.raises(Exception, match='PEP 668'):
-        pm.context()
+        pm.require_virtualenv()
     (tmp_path / 'EXTERNALLY-MANAGED').unlink()
     with pytest.raises(Exception, match='Unsupported root installation context'):
-        pm.context()
+        pm.require_virtualenv()
 
 
 def test_optional_api_token_never_sent_to_assets(monkeypatch):
@@ -410,13 +445,6 @@ def test_optional_api_token_never_sent_to_assets(monkeypatch):
     pm.request('https://github.com/Living-Proof-Labs/livingproof/releases/download/v1/SHA256SUMS')
     assert headers[0]['Authorization'] == 'Bearer test-only-token'
     assert 'Authorization' not in headers[1]
-
-
-def test_debian_asset_architecture_selection(monkeypatch):
-    monkeypatch.setattr(pm, 'run', lambda args: 'arm64')
-    assets = [{'name': f'{pm.REPORTER}_1.6.0_{arch}.deb'} for arch in ('amd64', 'arm64')]
-    selected = pm.select(pm.REPORTER, {'tag_name': 'v1.6.0', 'assets': assets}, 'deb')
-    assert selected['name'].endswith('_arm64.deb')
 
 
 def test_authenticated_redirect_refuses_credential_forwarding():
@@ -458,9 +486,10 @@ def test_api_error_does_not_log_token_or_response_details(monkeypatch):
 
 def test_status_help_documents_overview_and_named_use(monkeypatch):
     monkeypatch.setattr(pm, 'request', lambda url: pytest.fail('unexpected network'))
-    result = CliRunner().invoke(main, ['plugins', 'status', '--help'])
+    result = CliRunner().invoke(main, ['plugins', 'status', '--help'], terminal_width=120)
     assert result.exit_code == 0
-    assert f'[{pm.REPORTER}]' in result.output
+    assert pm.REPORTER in result.output
+    assert pm.VERIFIER in result.output
     assert 'Without NAME' in result.output
     assert 'With NAME' in result.output
 
@@ -481,7 +510,10 @@ def test_status_overview_all_missing_offline_exits_zero(monkeypatch):
     monkeypatch.setattr(pm, 'install', lambda *args, **kwargs: pytest.fail('unexpected install'))
     result = CliRunner().invoke(main, ['plugins', 'status'])
     assert result.exit_code == 0
-    assert result.output == f'{pm.REPORTER}: not installed\n'
+    assert result.output.splitlines() == [
+        f'{pm.REPORTER}: not installed',
+        f'{pm.VERIFIER}: not installed',
+    ]
 
 
 def test_status_overview_and_named_installed_version(monkeypatch):
@@ -491,19 +523,36 @@ def test_status_overview_and_named_installed_version(monkeypatch):
     def report_cmd():
         pass
 
-    dist = SimpleNamespace(version='3.0.1', name=pm.REPORTER)
-    ep = SimpleNamespace(name='report', dist=dist, load=lambda: report_cmd)
-    monkeypatch.setattr(pm.metadata, 'distribution', lambda name: dist)
-    monkeypatch.setattr(pm.metadata, 'entry_points', lambda **kw: [ep])
+    @click.command()
+    def verify_cmd():
+        pass
+
+    dists = {
+        pm.REPORTER: SimpleNamespace(version='3.0.1', name=pm.REPORTER),
+        pm.VERIFIER: SimpleNamespace(version='1.0.0', name=pm.VERIFIER),
+    }
+    eps = [
+        SimpleNamespace(name='report', dist=dists[pm.REPORTER], load=lambda: report_cmd),
+        SimpleNamespace(name='verifier', dist=dists[pm.VERIFIER], load=lambda: verify_cmd),
+    ]
+    monkeypatch.setattr(pm.metadata, 'distribution', lambda name: dists[name])
+    monkeypatch.setattr(pm.metadata, 'entry_points', lambda **kw: eps)
     monkeypatch.setattr(pm, 'request', lambda url: pytest.fail('unexpected network'))
 
     overview = CliRunner().invoke(main, ['plugins', 'status'])
     assert overview.exit_code == 0
-    assert overview.output == f'{pm.REPORTER}: installed (3.0.1)\n'
+    assert overview.output.splitlines() == [
+        f'{pm.REPORTER}: installed (3.0.1)',
+        f'{pm.VERIFIER}: installed (1.0.0)',
+    ]
 
     named = CliRunner().invoke(main, ['plugins', 'status', pm.REPORTER])
     assert named.exit_code == 0
     assert named.output == f'{pm.REPORTER} 3.0.1\n'
+
+    named_verifier = CliRunner().invoke(main, ['plugins', 'status', pm.VERIFIER])
+    assert named_verifier.exit_code == 0
+    assert named_verifier.output == f'{pm.VERIFIER} 1.0.0\n'
 
 
 def test_status_overview_mixed_plugins_in_sorted_order(monkeypatch):
@@ -545,6 +594,7 @@ def test_status_explicit_when_version_metadata_unavailable(monkeypatch, raw_vers
     def report_cmd():
         pass
 
+    monkeypatch.setattr(pm, 'RECOGNIZED_PLUGINS', {pm.REPORTER: 'report'})
     dist = SimpleNamespace(version=raw_version, name=pm.REPORTER)
     ep = SimpleNamespace(name='report', dist=dist, load=lambda: report_cmd)
     monkeypatch.setattr(pm.metadata, 'distribution', lambda name: dist)

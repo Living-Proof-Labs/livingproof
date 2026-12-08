@@ -17,6 +17,7 @@ jobs:
     with:
       version: '0.0.0'
   development:
+    needs: verify
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -29,14 +30,21 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
-          version: '0.13.10'
+          version: '0.13.13'
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e
         with:
           version: '3.54.0'
       - run: npm install --prefix "$RUNNER_TEMP/devcontainer" @devcontainers/cli@0.89.0
       - run: task setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: packages-0.0.0-amd64
+          path: dist
+      - name: Load the tested development image without rebuilding
+        run: python tools/development_image.py load amd64 .devcontainer/ci.json
       - run: task test:devcontainer
         env:
+          DEVCONTAINER_CONFIG: .devcontainer/ci.json
           DEVCONTAINER_CLI: ${{ runner.temp }}/devcontainer/node_modules/.bin/devcontainer
       - uses: ./.github/actions/test-results
         if: ${{ !cancelled() }}
@@ -117,7 +125,7 @@ jobs:
           path: dist
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:
-          version: '0.13.10'
+          version: '0.13.13'
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e
         with:
           version: '3.54.0'
@@ -128,12 +136,10 @@ jobs:
         run: |
           (cd dist && sha256sum --ignore-missing -c SHA256SUMS-amd64)
           docker load -i dist/image-amd64.tar
-          docker load -i dist/reporting-image-amd64.tar
           mkdir -p artifacts
           cp downloaded/documentation/feature-tests.xml artifacts/feature-tests.xml
-          task setup
-          task docs
           task docs:test:setup
+          task docs
           uv run --locked --no-sync --group docs-test playwright install --with-deps chromium
           task test:docs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -287,12 +293,29 @@ jobs:
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
         with:
           artifact_name: ${{ needs.stable-manual.outputs.artifact-name }}
-  release:
-    needs: [verify, development]
+  release-boundary:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      release-needed: ${{ steps.classify.outputs.release-needed }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Classify unreleased development-container pin bumps
+        id: classify
+        run: python3 tools/release_boundary.py
+  release:
+    needs: [verify, development, release-boundary]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-boundary.outputs.release-needed == 'true'
     permissions:
       contents: write
-    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.12.0
+    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.21.3
     with:
       draft-release: true
   assets:
@@ -338,25 +361,33 @@ jobs:
           pattern: registry-evidence-*
           path: release-assets
           merge-multiple: true
-      - name: Assemble checksums for public packages and evidence
-        run: |
-          python tools/release_assets.py release-assets
+      - name: Read optional Debian candidate
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: debian-candidate-${{ needs.release.outputs.version }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/debian-release
+      - name: Read optional native Debian proof
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: debian-tested-${{ needs.release.outputs.version }}-${{ github.run_attempt }}-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/debian-release
+      - name: Assemble exact proven public packages and evidence
+        id: public-assets
+        run: python tools/release_assets.py release-assets --debian-input "$RUNNER_TEMP/debian-release" --github-output "$GITHUB_OUTPUT"
       - name: Prepare digest-pinned container instructions
         run: cat release-assets/registry-*.md > registry-notes.md
       - name: Attach assets, publish draft release, and verify public downloads
-        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@v9.12.0
+        uses: Living-Proof-Labs/collaboration-guidelines/.github/actions/publish-draft-release@v9.21.3
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           notes-append-file: registry-notes.md
-          assets: |
-            release-assets/*.whl
-            release-assets/*.tar.gz
-            release-assets/*.deb
-            release-assets/compatibility-*.json
-            release-assets/compatibility-*.md
-            release-assets/registry-*.json
-            release-assets/registry-*.md
-            release-assets/SHA256SUMS
+          asset-policy: strict
+          assets: ${{ steps.public-assets.outputs.assets }}
   consume-public:
     needs: [release, publish]
     if: needs.release.outputs.draft-created == 'true'
@@ -381,7 +412,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
-          version: '0.13.10'
+          version: '0.13.13'
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e
         with:
           version: '3.54.0'
@@ -389,12 +420,11 @@ jobs:
         run: |
           mkdir dist
           base="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
-          for name in SHA256SUMS "livingproof_common-1.0.0-py3-none-any.whl" "python3-livingproof-common_1.0.0_all.deb" "livingproof-${VERSION}-py3-none-any.whl" "livingproof-${VERSION}.tar.gz" "livingproof_${VERSION}_all.deb" "registry-${{ matrix.architecture }}.json"; do
+          for name in SHA256SUMS "livingproof-${VERSION}-py3-none-any.whl" "livingproof-${VERSION}.tar.gz" "registry-${{ matrix.architecture }}.json"; do
             curl --retry 3 -fsSL "$base/$name" -o "dist/$name"
           done
           (cd dist && sha256sum --ignore-missing -c SHA256SUMS)
       - run: task setup
-      - run: uv run --locked --no-sync python tools/fetch_reporter.py --distributions
       - run: task test:installed
         env:
           REGISTRY_IMAGES: "true"
@@ -404,6 +434,61 @@ jobs:
         with:
           name: public-consumer-tests-${{ matrix.architecture }}
           path: artifacts/installed-tests.xml
+  consume-public-debian:
+    name: Optional public Debian consumption
+    needs: [release, publish]
+    if: needs.release.outputs.draft-created == 'true'
+    continue-on-error: true
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      RELEASE_TAG: ${{ needs.release.outputs.git-tag }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify optional Debian public download when its manifest includes it
+        id: public-debian
+        timeout-minutes: 3
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          candidate="livingproof_${VERSION}_all.deb"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG"
+          curl --retry 3 -fsSL "$base/SHA256SUMS" -o dist/SHA256SUMS
+          digest=$(awk -v name="$candidate" '$2 == name {print $1}' dist/SHA256SUMS)
+          if [[ -z "$digest" ]]; then
+            echo "::warning::This release did not include a verified Debian package."
+            exit 0
+          fi
+          [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+          curl --retry 3 -fsSL "$base/$candidate" -o "dist/$candidate"
+          printf '%s  %s\n' "$digest" "dist/$candidate" | sha256sum -c -
+          echo "available=true" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        if: steps.public-debian.outputs.available == 'true'
+        with:
+          version: '0.13.13'
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e
+        if: steps.public-debian.outputs.available == 'true'
+        with:
+          version: '3.54.0'
+      - name: Test optional public Debian compatibility
+        if: steps.public-debian.outputs.available == 'true'
+        timeout-minutes: 9
+        env:
+          LIVINGPROOF_GITHUB_TOKEN: ${{ github.token }}
+        run: task setup && task test:debian
+      - name: Warn if public Debian compatibility did not pass
+        if: failure()
+        run: echo "::warning::Optional Debian public download or install did not pass; required Python and image checks are independent."
   registry:
     needs: [release, assets]
     if: needs.release.outputs.draft-created == 'true'
@@ -430,11 +515,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          (cd dist && sha256sum --ignore-missing -c SHA256SUMS-${{ matrix.architecture }})
           docker load -i "dist/image-${{ matrix.architecture }}.tar"
-          docker load -i "dist/reporting-image-${{ matrix.architecture }}.tar"
+          docker load -i "dist/development-image-${{ matrix.architecture }}.tar"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "ghcr.io/living-proof-labs/livingproof:$VERSION-${{ matrix.architecture }}"
-          docker push "ghcr.io/living-proof-labs/livingproof:$VERSION-reporting-${{ matrix.architecture }}"
+          docker push "ghcr.io/living-proof-labs/livingproof:$VERSION-development-${{ matrix.architecture }}"
           docker logout ghcr.io
   manifest:
     needs: [release, registry]
@@ -450,10 +536,10 @@ jobs:
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           image=ghcr.io/living-proof-labs/livingproof
-          for suffix in '' '-reporting'; do
-            docker manifest create "$image:$VERSION$suffix" "$image:$VERSION$suffix-amd64" "$image:$VERSION$suffix-arm64"
-            docker manifest push "$image:$VERSION$suffix"
-          done
+          docker manifest create "$image:$VERSION" "$image:$VERSION-amd64" "$image:$VERSION-arm64"
+          docker manifest push "$image:$VERSION"
+          docker manifest create "$image:$VERSION-development" "$image:$VERSION-development-amd64" "$image:$VERSION-development-arm64"
+          docker manifest push "$image:$VERSION-development"
           docker logout ghcr.io
   registry-consumption:
     needs: [release, manifest]
@@ -478,7 +564,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
-          version: '0.13.10'
+          version: '0.13.13'
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e
         with:
           version: '3.54.0'
@@ -487,7 +573,6 @@ jobs:
           name: packages-${{ needs.release.outputs.version }}-${{ matrix.architecture }}
           path: dist
       - run: task setup
-      - run: uv run --locked --no-sync python tools/fetch_reporter.py
       - run: uv run --locked --no-sync pytest tests/registry --junitxml=artifacts/registry-tests.xml
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

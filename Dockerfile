@@ -5,74 +5,119 @@ FROM ${PYTHON_IMAGE} AS python-base
 
 FROM ghcr.io/astral-sh/uv:0.12.23 AS uv-tools
 
-FROM python-base AS development
+FROM ghcr.io/living-proof-labs/collaboration-guidelines/tooling:v9.21.3@sha256:1b59fb861ee7acd2f90066c5c0d4b68d7ef2fdf26d4f742c1f2f18da0882c4f2 AS task-tools
+
+FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS node-tools
+
+FROM python-base AS packaging
 COPY --from=uv-tools /uv /uvx /usr/local/bin/
-ARG TASK_VERSION=3.54.0
-# Debian sources use HTTPS by default (empty APT_MIRROR = https://deb.debian.org);
-# the python base image already ships
-# ca-certificates. APT_MIRROR replaces the deb.debian.org origin for both the
-# main and security suites (e.g. https://cloudfront.debian.net behind a proxy
-# that breaks deb.debian.org). Failed index downloads stop the build.
-# Behind a TLS-intercepting proxy, the optional BuildKit secret `ca` (the same one
-# the Task download uses) is appended to the system bundle for apt only, in a
-# temporary file that is removed before the layer is written. Readable by _apt,
-# which runs the HTTPS downloads. Without the secret apt runs unchanged.
+COPY --from=task-tools /usr/local/bin/task /usr/local/bin/task
 ARG APT_MIRROR=
-RUN --mount=type=secret,id=ca,required=false set -eu; \
-    apt_ca=; bundle=; \
-    if [ -s /run/secrets/ca ]; then \
-      bundle="$(mktemp)"; \
-      cat /etc/ssl/certs/ca-certificates.crt /run/secrets/ca > "$bundle"; \
-      chmod 644 "$bundle"; \
-      apt_ca="-o Acquire::https::CAInfo=$bundle"; \
-    fi; \
-    mirror="${APT_MIRROR:-https://deb.debian.org}"; \
-    sed -i -E "s#^URIs: https?://deb\.debian\.org/#URIs: ${mirror%/}/#" /etc/apt/sources.list.d/debian.sources; \
-    grep '^URIs:' /etc/apt/sources.list.d/debian.sources; \
-    apt-get $apt_ca -o APT::Update::Error-Mode=any update; \
-    apt-get $apt_ca install -y --no-install-recommends bash ca-certificates curl git dpkg-dev; \
-    rm -f "$bundle"; \
-    rm -rf /var/lib/apt/lists/*
-# Runtime certificate for uv, git and Python builds. Exported only when the
-# mounted PEM contains a certificate. The mount is outside the system
-# certificate directory. This is separate from the BuildKit secret `ca`, which
-# applies only to the image build (apt above and the Task download below).
-COPY docker/dev-ca-env.sh docker/dev-entrypoint.sh /usr/local/bin/
-COPY docker/livingproof-ca.sh /etc/profile.d/livingproof-ca.sh
-RUN chmod 755 /usr/local/bin/dev-ca-env.sh /usr/local/bin/dev-entrypoint.sh \
- && chmod 644 /etc/profile.d/livingproof-ca.sh
-RUN --mount=type=secret,id=ca,required=false set -eu; \
-    if [ -f /run/secrets/ca ]; then export CURL_CA_BUNDLE=/run/secrets/ca; fi; \
-    arch="$(dpkg --print-architecture)"; \
-    mkdir /tmp/task; cd /tmp/task; \
-    curl -fsSLO "https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_linux_${arch}.tar.gz"; \
-    curl -fsSLO "https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_checksums.txt"; \
-    sha256sum --ignore-missing -c task_checksums.txt; \
-    tar -xzf "task_linux_${arch}.tar.gz" task; \
-    install task /usr/local/bin/task; rm -rf /tmp/task
-RUN useradd --create-home --uid 1000 --shell /bin/bash vscode
-RUN mkdir -p /opt/livingproof-dev /run/livingproof \
- && chmod 1777 /opt/livingproof-dev && chmod 755 /run/livingproof
-ENV UV_PROJECT_ENVIRONMENT=/opt/livingproof-dev/venv UV_CACHE_DIR=/tmp/livingproof-uv-cache
-ENV PATH="/opt/livingproof-dev/venv/bin:${PATH}"
+RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh git ca-certificates
+COPY --chmod=755 docker/dev-ca-env.sh docker/dev-entrypoint.sh /usr/local/bin/
+ENV UV_PROJECT_ENVIRONMENT=/tmp/package-venv UV_CACHE_DIR=/tmp/package-cache
 WORKDIR /workspace/livingproof
-USER vscode
 ENTRYPOINT ["/usr/local/bin/dev-entrypoint.sh"]
-CMD ["sleep", "infinity"]
 
 FROM python-base AS runtime
 ARG VERSION
 LABEL org.opencontainers.image.source="https://github.com/Living-Proof-Labs/livingproof"
 LABEL org.opencontainers.image.version="${VERSION}"
+# OSMesa lets the verifier's MuJoCo simulator render offscreen with no display or GPU,
+# as the verifier's hallway image did. Same apt script as the development stage, without
+# the build CA secret: the published runtime stage carries no CA or secret handling.
+ARG APT_MIRROR=
+RUN --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh libosmesa6
+ENV MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa
 COPY dist/wheels/ /tmp/wheels/
-RUN python -m venv /opt/livingproof && /opt/livingproof/bin/pip install --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" && rm -rf /tmp/wheels
+# Reuse the pinned build tool without adding it to the runtime package set.
+# Keep pip in the venv for the explicit plugin-management commands.
+RUN --mount=from=uv-tools,source=/uv,target=/usr/local/bin/uv \
+    python -m venv /opt/livingproof \
+    && uv pip install --offline --no-cache --python /opt/livingproof/bin/python \
+       --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" \
+       -r /tmp/wheels/image-requirements.txt \
+    && rm -rf /tmp/wheels
 ENV PATH="/opt/livingproof/bin:${PATH}"
 WORKDIR /data
 ENTRYPOINT ["livingproof"]
 CMD ["--help"]
 
-FROM runtime AS reporting
-ARG REPORTER_VERSION
-LABEL io.livingproof.reporter.version="${REPORTER_VERSION}"
-COPY dist/wheels/ /tmp/wheels/
-RUN /opt/livingproof/bin/pip install --no-index --find-links=/tmp/wheels "livingproof-capability-report==${REPORTER_VERSION}" && rm -rf /tmp/wheels
+# One development image for every repository (#193): Ubuntu 24.04 with ROS 2 Jazzy and
+# Python 3.12. Slow-changing tools come first and the Living Proof libraries last, so a
+# library bump rebuilds only the final layer. The runtime image above stays slim.
+# ROS 2 Jazzy is the base; run `. /opt/ros/jazzy/setup.bash` to put it on the path.
+FROM ros:jazzy-ros-base-noble@sha256:c7f97b40c5f31c00622bad14535a1fda6cc4d650f3c4c1b21e898cb68e68f75c AS development
+LABEL org.opencontainers.image.source="https://github.com/Living-Proof-Labs/livingproof"
+COPY --from=uv-tools /uv /uvx /usr/local/bin/
+COPY --from=task-tools /usr/local/bin/task /usr/local/bin/task
+# The base image's packages.ros.org source is disabled first (#199): these steps and the
+# consumers' own `apt-get update` need only Ubuntu packages, so neither depends on
+# packages.ros.org. docker/install-build-tools.sh bounds and retries every apt call and
+# stops on a failed index download; it never switches mirrors. Behind a
+# TLS-intercepting proxy, the optional BuildKit secret `ca` is appended to the system
+# bundle for apt only, in a temporary file that is removed before the layer is written.
+# Without the secret apt runs unchanged.
+ARG APT_MIRROR=
+# The tool layers below are reused from the last release's image (#203). TOOLS_EPOCH, the UTC
+# year-month set by the release workflow, is in scope for every step below, so a new month
+# misses the cache and those layers rebuild from the current Ubuntu archive, picking up its
+# security updates, at most once a month.
+ARG TOOLS_EPOCH=
+RUN --mount=type=bind,source=docker/disable-ros-apt.sh,target=/tmp/disable-ros-apt.sh sh /tmp/disable-ros-apt.sh
+# Base tools and EGL. OSMesa stays the default MuJoCo renderer, as in the runtime image;
+# MUJOCO_GL=egl selects EGL (Mesa's software device when there is no GPU).
+RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh bash ca-certificates curl git dpkg-dev python3-venv libegl1 libegl-mesa0 libgl1 libgl1-mesa-dri libopengl0 libgbm1 libosmesa6
+ENV MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa
+# The mcap CLI, pinned by version and by the sha256 the release publishes per architecture.
+ARG MCAP_CLI_VERSION=0.4.0
+ARG MCAP_CLI_SHA256_AMD64=3ace13bc8f0273c69742f25695f7f2df84aed57ddd7c36d5f9a59561dc719fb1
+ARG MCAP_CLI_SHA256_ARM64=94fd84e40ed1593205caf9b9ccee863181256a2fe1ad051ee55d31b4d1b4aca7
+RUN --mount=type=secret,id=ca,required=false set -eu; \
+    if [ -s /run/secrets/ca ]; then export CURL_CA_BUNDLE=/run/secrets/ca; fi; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in amd64) sha="$MCAP_CLI_SHA256_AMD64";; arm64) sha="$MCAP_CLI_SHA256_ARM64";; *) echo "no mcap CLI pin for $arch" >&2; exit 1;; esac; \
+    curl --connect-timeout 15 --max-time 120 --retry 4 --retry-all-errors --retry-delay 10 -fsSL -o /tmp/mcap \
+      "https://github.com/foxglove/mcap/releases/download/releases%2Fmcap-cli%2Fv${MCAP_CLI_VERSION}/mcap-linux-${arch}"; \
+    echo "${sha}  /tmp/mcap" | sha256sum -c -; \
+    install /tmp/mcap /usr/local/bin/mcap; rm -f /tmp/mcap
+# Chromium runtime libraries (the browser itself is not installed).
+RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libatspi2.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libdrm2 libglib2.0-0t64 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2
+# Node and the npm it ships with, from the same pinned upstream image (#191).
+COPY --from=node-tools /usr/local/bin/node /usr/local/bin/node
+COPY --from=node-tools /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+# jq (#192).
+RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh jq
+# Runtime certificate for uv, git and Python builds. Exported only when the
+# mounted PEM contains a certificate. The mount is outside the system
+# certificate directory. This is separate from the BuildKit secret `ca`, which
+# applies only to the image build (apt above).
+COPY docker/dev-ca-env.sh docker/dev-entrypoint.sh /usr/local/bin/
+COPY docker/livingproof-ca.sh /etc/profile.d/livingproof-ca.sh
+RUN chmod 755 /usr/local/bin/dev-ca-env.sh /usr/local/bin/dev-entrypoint.sh \
+ && chmod 644 /etc/profile.d/livingproof-ca.sh
+# Ubuntu images ship the user `ubuntu` with uid 1000; the devcontainer user takes that uid.
+RUN userdel --remove ubuntu && useradd --create-home --uid 1000 --shell /bin/bash vscode
+RUN mkdir -p /opt/livingproof-dev /run/livingproof \
+ && chmod 1777 /opt/livingproof-dev && chmod 755 /run/livingproof
+ENV UV_PROJECT_ENVIRONMENT=/opt/livingproof-dev/venv UV_CACHE_DIR=/tmp/livingproof-uv-cache
+WORKDIR /workspace/livingproof
+# Living Proof libraries last: the same staged wheel set as the runtime image, in their own
+# virtualenv on the image's Python. Bind-mounted, so the wheels add no layer of their own.
+# Keep pip in the venv for the explicit plugin-management commands.
+ARG VERSION
+LABEL org.opencontainers.image.version="${VERSION}"
+RUN --mount=type=bind,source=dist/wheels,target=/tmp/wheels \
+    python3 -m venv /opt/livingproof \
+    && uv pip install --offline --no-cache --python /opt/livingproof/bin/python \
+       --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" \
+       -r /tmp/wheels/image-requirements.txt
+ENV PATH="/opt/livingproof-dev/venv/bin:/opt/livingproof/bin:${PATH}"
+USER vscode
+ENTRYPOINT ["/usr/local/bin/dev-entrypoint.sh"]
+CMD ["sleep", "infinity"]
+
+# Preserve the default runtime target for ordinary Docker builds.
+FROM runtime AS final

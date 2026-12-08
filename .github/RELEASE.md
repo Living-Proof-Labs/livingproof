@@ -1,19 +1,20 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Release operation
 
-Native amd64 and arm64 CI builds wheel/source, pure-Python `all.deb`, and root-only
-and explicit reporting container variants. The reporter stays independently
-versioned at `reporter-release.txt`; builds verify its published wheel, Debian
-package and native wheelhouse checksums before use. No reporting implementation
-is copied into the umbrella.
+Native amd64 and arm64 CI requires wheel/source and a root-only container image.
+The portable Debian package is an optional release asset. Root wheelhouse dependencies retain locked checksums; neutral plugin packages
+are test-only and never published.
 
-The same candidate Debian asset built on amd64 is consumed on both CPUs with the
-published reporter `.deb` in Debian 12, Debian 13 and Ubuntu 24.04. Pytest cases
+Both native CPU architectures must test the same amd64-built candidate with the
+local neutral plugin `.deb` on Debian 12, Debian 13 and Ubuntu 24.04. Any missing
+or failed Debian build or test warns and omits the Debian asset from the immutable
+release; it does not block Python or container publication. Required pytest cases
 are ingested into GitHub Checks; the actual devcontainer lifecycle is a separate
 gate. Verification must pass before the shared semantic-release workflow at
 v4.0.0 creates a draft. Release-version packages are rebuilt and tested. The same
-saved images are transferred through 14-day CI artifacts, pushed with the existing
-workflow token, and combined into version-specific root/reporting manifests.
+saved root images are transferred through 14-day CI artifacts, pushed with the
+existing workflow token, and combined into a version-specific root manifest.
+No new reporting variant is published.
 Fresh native amd64 and arm64 runners use empty Docker credential configurations
 to pull immutable registry digests and exercise installed packages and entrypoints.
 Publication depends on both registry-consumption jobs succeeding.
@@ -37,7 +38,8 @@ A failed prepublication build leaves a draft. Inspect it before recovery, reuse 
 and never retarget published tags or overwrite public assets. Generated release
 notes stay on GitHub. Follow the
 [shared release procedure](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v4.0.0/docs/releases.md).
-Old wheel/source-only releases remain unchanged. No PyPI publication is configured.
+Old wheel/source-only releases remain unchanged. The separate PyPI workflow
+verifies and uploads the exact released wheel and source archive.
 
 ## Released manual delivery
 
@@ -58,3 +60,16 @@ release assets. Expired artifacts, an unavailable release, a dirty source tree o
 mismatched tag/version/commit fail closed. Recover draft package/image failures using
 the existing procedure above; do not retag or republish to repair documentation.
 No tags are backfilled and no existing release assets are changed by this migration.
+
+## Upstream Common inputs
+
+Living Proof publishes only its own wheel, source archive and optional Debian package,
+plus compatibility/registry evidence and SHA256SUMS. Common's wheel remains an
+internal verified build input for offline images; neither Common package is
+republished. `task package` and `task test:installed` stage Common's exact locked PyPI wheel.
+Only the optional `task test:debian` fetches Common's Debian package from its
+immutable GitHub release, checking upstream asset digests and checksums before apt
+consumption.
+Root Debian Depends is derived from the same uv.lock selection. Release metadata
+and checksum lookups still occur when staging Common; removing its Debian build
+input does not remove all network requests.

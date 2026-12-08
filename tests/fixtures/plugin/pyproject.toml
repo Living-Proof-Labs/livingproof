@@ -1,0 +1,15 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "livingproof-test-plugin"
+version = "1.0.0"
+requires-python = ">=3.11"
+dependencies = ["click>=8.1,<9"]
+
+[project.entry-points."livingproof.commands"]
+fixture = "livingproof_test_plugin:command"
+
+[tool.fixture]
+next-version = "2.0.0"

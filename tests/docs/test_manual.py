@@ -62,7 +62,7 @@ def test_recorded_outcomes_and_provenance(output):
     assert hashlib.sha256(wheel.read_bytes()).hexdigest() == build['root_wheel_sha256']
     assert build['scenario_source_sha256'] == hashlib.sha256(
         (ROOT / 'tests/features/installed.feature').read_bytes()).hexdigest()
-    assert build['reporter_release'] == (ROOT / 'reporter-release.txt').read_text().split()[0]
+    assert 'reporter_release' not in build
 
 
 def test_internal_pages_assets_and_fragments(output):
@@ -103,9 +103,15 @@ def test_installed_command_contract_rendered(output):
         sections[name] = ' '.join(Document(html[heading.end():end]).text)
         anchors[name] = heading[2]
     contract = json.loads((output / 'installed-commands.json').read_text())
-    assert set(sections) == {row['command'] for row in contract}
+    missing_plugins = {'livingproof report', 'livingproof verifier'}
+    assert set(sections) == {row['command'] for row in contract} - missing_plugins
+    assert missing_plugins <= {row['command'] for row in contract}
+    assert not any(row['command'].startswith('livingproof report ') for row in contract)
+    assert not list((output / 'packages').glob('livingproof_reporter*'))
     assert len(set(anchors.values())) == len(anchors)
     for command in contract:
+        if command['command'] in missing_plugins:
+            continue
         text = sections[command['command']]
         assert command['command'] in text, command
         for option in command['options']:
@@ -151,8 +157,9 @@ def test_navigation_and_internal_guide_links(browser, server, output, width):
     if width == 390:
         page.locator('label.md-header__button[for="__drawer"]:visible').first.click()
     page.get_by_role('link', name='Commands', exact=True).first.click()
-    expect(article(page)).to_contain_text('livingproof capability report')
-    expect(article(page)).to_contain_text('validate')
+    expect(article(page)).to_contain_text('livingproof plugins install')
+    expect(article(page).get_by_role('link', name='Reporter manual', exact=True)).to_have_attribute(
+        'href', 'https://github.com/Living-Proof-Labs/livingproof-reporter')
     page.goto(f'{server}/guides/development.html')
     article(page).get_by_role('link', name='installed-user pilot and generated documentation').click()
     expect(page).to_have_url(re.compile('/guides/verification.html$'))
@@ -170,7 +177,7 @@ def test_navigation_and_internal_guide_links(browser, server, output, width):
 
 @pytest.mark.parametrize('width', [1280, 390], ids=['desktop', 'mobile'])
 @pytest.mark.parametrize('term,expected_path', [('plugins', 'commands.html'),
-                                               ('manifest', 'scenarios.html')])
+                                               ('beta', 'scenarios.html')])
 def test_interactive_search_and_result_navigation(browser, server, term, expected_path, width):
     context = browser.new_context(viewport={"width": width, "height": 844})
     context.set_default_timeout(5000)
@@ -252,12 +259,12 @@ def test_command_fragments_and_assets_in_browser(browser, server):
     for anchor, heading, usage in [
             ('install', 'install', 'livingproof completion install'),
             ('install_1', 'install', 'livingproof plugins install'),
+            ('livingproof-install', 'install', 'livingproof install'),
             ('status', 'status', 'livingproof completion status'),
-            ('status_1', 'status', 'livingproof plugins status'),
-            ('validate', 'validate', 'livingproof capability report validate')]:
+            ('status_1', 'status', 'livingproof plugins status')]:
         page.goto(f'{server}/commands.html#{anchor}')
         expect(page.locator(f'#{anchor}')).to_contain_text(heading)
-        expect(article(page)).to_contain_text(usage)
+        expect(page.locator(f'#{anchor}').locator('xpath=following-sibling::div[1]')).to_contain_text(usage)
         assert page.locator(f'#{anchor}').evaluate('e => Math.abs(e.getBoundingClientRect().top) < innerHeight')
     assert not failures, failures
     page.close()
@@ -297,17 +304,17 @@ def test_legacy_help_url_redirects(browser, server):
     assert response.status == 200
     expect(page).to_have_url(f'{server}/terminal-help.html')
     expect(article(page)).to_contain_text('Installed terminal help')
-    expect(article(page)).to_contain_text('$ livingproof capability report validate --help')
+    expect(article(page)).to_contain_text('$ livingproof plugins --help')
     page.close()
 
 
 def test_legacy_search_url_is_usable(browser, server):
     page = browser.new_page()
-    response = page.goto(f'{server}/search.html?q=manifest')
+    response = page.goto(f'{server}/search.html?q=beta')
     assert response.status == 200
     expect(article(page)).to_contain_text('not applied automatically')
     page.get_by_role('button', name='Search', exact=False).first.click()
-    page.get_by_placeholder('Search', exact=True).fill('manifest')
+    page.get_by_placeholder('Search', exact=True).fill('beta')
     result = page.locator('dialog a[href*="scenarios.html"]').first
     expect(result).to_be_visible(timeout=15000)
     result.click()
@@ -419,3 +426,14 @@ def test_contribution_baseline_matches_working_agreement(output):
                        ('guides/development.html', '../maintainers/working-agreement.html')]:
         html = (output / 'html' / page).read_text()
         assert f'<a href="{link}">the working agreement</a>' in html
+
+
+def test_install_search_targets(output):
+    index = json.loads((output / 'html/search.json').read_text())
+    for anchor, usage in [('install', 'livingproof completion install'),
+                          ('install_1', 'livingproof plugins install'),
+                          ('livingproof-install', 'livingproof install')]:
+        matches = [item for item in index['items']
+                   if item['location'] == f'commands.html#{anchor}']
+        assert len(matches) == 1
+        assert usage in matches[0]['text']

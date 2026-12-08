@@ -16,7 +16,7 @@ OLD = 'b' * 40
 
 
 def documentation_job():
-    return WORKFLOW.read_text().split('  documentation:\n', 1)[1].split('  release:\n', 1)[0]
+    return WORKFLOW.read_text().split('  documentation:\n', 1)[1].split('  release-boundary:\n', 1)[0]
 
 
 @pytest.mark.parametrize('remote,exit_code,expected', [

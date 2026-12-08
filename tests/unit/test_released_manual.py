@@ -75,7 +75,7 @@ def test_failed_release_lookup_cannot_authorize_manual(release, monkeypatch):
 def test_workflow_preserves_finalizers_and_separates_manual():
     jobs = yaml.safe_load((ROOT / '.github/workflows/verify.yml').read_text())['jobs']
     assert jobs['verify']['with'] == {'version': '0.0.0'}
-    assert jobs['release']['needs'] == ['verify', 'development']
+    assert jobs['release']['needs'] == ['verify', 'development', 'release-boundary']
     assert jobs['publish']['needs'] == ['release', 'assets', 'registry-consumption']
     assert jobs['stable-manual']['needs'] == ['release', 'assets', 'publish', 'consume-public']
     assert 'always()' not in jobs['stable-manual']['if']

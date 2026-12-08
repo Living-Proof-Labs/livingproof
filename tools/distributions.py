@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Build two native container variants from verified installed-package inputs."""
+"""Build the native root container from verified installed-package inputs."""
 import hashlib
 import tomllib
 from urllib.request import urlopen
@@ -7,24 +7,71 @@ import os
 import platform
 import shutil
 import subprocess
-import tarfile
 from pathlib import Path
+from packaging.markers import Marker
+from packaging.tags import sys_tags
+from packaging.utils import parse_wheel_filename
 
 ROOT = Path(__file__).resolve().parents[1]
 ARCH = {"x86_64": "amd64", "aarch64": "arm64"}[platform.machine()]
 
 
-def registry_runtime_packages(lock):
-    """Registry wheels for the root package's runtime dependencies.
+def _locked_package(candidates, dependency):
+    """The lock entry a dependency resolves to.
 
-    The reporter wheelhouse is extracted first and can carry an older copy of
-    the same distribution. Staging replaces that copy with the locked wheel.
-    URL-sourced dependencies such as livingproof-common are fetched separately.
+    A marker-forked lock lists a name once per fork; the dependency then names the
+    version, otherwise the entry whose resolution markers hold for this interpreter.
     """
-    root = next(package for package in lock["package"] if package["name"] == "livingproof")
-    names = {item["name"] for item in root["dependencies"]}
-    return [package for package in lock["package"]
-            if package["name"] in names and "registry" in package.get("source", {})]
+    if "version" in dependency:
+        candidates = [p for p in candidates if p.get("version") == dependency["version"]]
+    if len(candidates) > 1:
+        candidates = [p for p in candidates if any(
+            Marker(marker).evaluate() for marker in p.get("resolution-markers", []))]
+    if len(candidates) != 1:
+        raise ValueError(f"Cannot select one locked {dependency['name']}")
+    return candidates[0]
+
+
+def registry_runtime_packages(lock):
+    """Native dependency closure for the root and image-only group.
+
+    Common is already supplied by its verified locked-wheel staging.
+    """
+    packages = {}
+    for package in lock["package"]:
+        packages.setdefault(package["name"], []).append(package)
+    root, = packages["livingproof"]
+    pending = list(root["dependencies"]) + root.get("dev-dependencies", {}).get("image", [])
+    selected = {}
+    expanded = set()
+    while pending:
+        dependency = pending.pop()
+        if dependency.get("marker") and not Marker(dependency["marker"]).evaluate():
+            continue
+        name = dependency["name"]
+        if name not in selected:
+            selected[name] = _locked_package(packages[name], dependency)
+            pending.extend(selected[name].get("dependencies", []))
+        # A requested extra (mujoco needs etils[epath]) adds that extra's dependencies.
+        for extra in dependency.get("extra", []):
+            if (name, extra) not in expanded:
+                expanded.add((name, extra))
+                pending.extend(selected[name].get("optional-dependencies", {}).get(extra, []))
+    return [package for name, package in sorted(selected.items())
+            if name != "livingproof-common"]
+
+
+def native_wheel(package):
+    ranks = {tag: index for index, tag in enumerate(sys_tags())}
+    candidates = []
+    for wheel in package["wheels"]:
+        tags = parse_wheel_filename(wheel["url"].rsplit("/", 1)[1])[3]
+        matches = [ranks[tag] for tag in tags if tag in ranks]
+        if matches:
+            candidates.append((min(matches), wheel["url"], wheel))
+    if not candidates:
+        raise ValueError(f"No locked native wheel for {package['name']}")
+    return min(candidates, key=lambda item: item[:2])[2]
 
 
 def _fetch_wheel(url):
@@ -40,7 +87,7 @@ def stage_locked_runtime_wheels(lock, wheels, fetch=_fetch_wheel):
     """Write locked runtime wheels, replacing any other version already present."""
     wheels = Path(wheels)
     for package in registry_runtime_packages(lock):
-        asset, = package["wheels"]
+        asset = native_wheel(package)
         content = fetch(asset["url"])
         if "sha256:" + hashlib.sha256(content).hexdigest() != asset["hash"]:
             raise ValueError(f"Locked {package['name']} wheel checksum mismatch")
@@ -52,35 +99,61 @@ def stage_locked_runtime_wheels(lock, wheels, fetch=_fetch_wheel):
         (wheels / filename).write_bytes(content)
 
 
-def build():
-    subprocess.run(["python", "tools/fetch_reporter.py", "--distributions"], cwd=ROOT, check=True)
+def stage_wheels():
+    from fetch_common import selection
     wheel, = (ROOT / "dist").glob("livingproof-*.whl")
     version = wheel.name.split("-")[1]
-    reporter_version = (ROOT / "reporter-release.txt").read_text().split()[0][1:]
-    with tarfile.open(ROOT / f"artifacts/reporter/wheelhouse-{ARCH}.tar.gz") as archive:
-        archive.extractall(ROOT / "dist", filter="data")
+    wheels = ROOT / "dist/wheels"
+    shutil.rmtree(wheels, ignore_errors=True)
+    wheels.mkdir(parents=True)
     shutil.copyfile(wheel, ROOT / "dist/wheels" / wheel.name)
-    common = ROOT / "dist/livingproof_common-1.0.0-py3-none-any.whl"
+    common = ROOT / "dist" / selection()["wheel"]
     shutil.copyfile(common, ROOT / "dist/wheels" / common.name)
-    # Reporter wheelhouse copies of root runtime dependencies are replaced with
-    # the locked wheels. livingproof-common was copied above from its reviewed release.
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
     stage_locked_runtime_wheels(lock, ROOT / "dist/wheels")
+    (wheels / "image-requirements.txt").write_text(image_requirements(lock))
+    return version
+
+
+def image_requirements(lock):
+    """One exact requirement per image group entry for this interpreter, at its locked version.
+
+    Read from the lock rather than the staged closure, which leaves out Common (staged by its
+    own verified wheel step) although the group declares it.
+    """
+    packages = {}
+    for package in lock["package"]:
+        packages.setdefault(package["name"], []).append(package)
+    root, = packages["livingproof"]
+    lines = []
+    for item in root.get("dev-dependencies", {}).get("image", []):
+        if not item.get("marker") or Marker(item["marker"]).evaluate():
+            locked = _locked_package(packages[item["name"]], item)
+            lines.append(f"{item['name']}=={locked['version']}\n")
+    return "".join(lines)
+
+
+def build():
+    version = stage_wheels()
     extra = []
     if os.environ.get("PACKAGE_NETWORK"):
         extra += ["--network", os.environ["PACKAGE_NETWORK"]]
     if os.environ.get("PACKAGE_PROXY_HOST"):
         extra += ["--add-host", os.environ["PACKAGE_PROXY_HOST"]]
-    for variant, target, filename in (("", "runtime", "image"),
-                                      ("-reporting", "reporting", "reporting-image")):
-        image = f"ghcr.io/living-proof-labs/livingproof:{version}{variant}-{ARCH}"
-        subprocess.run(["docker", "build", *extra, "--target", target,
-                        "--build-arg", f"VERSION={version}", "--build-arg",
-                        f"REPORTER_VERSION={reporter_version}", "-t", image, "."],
-                       cwd=ROOT, check=True)
-        subprocess.run(["docker", "save", "-o", str(ROOT / f"dist/{filename}-{ARCH}.tar"),
-                        image], check=True)
+    image = f"ghcr.io/living-proof-labs/livingproof:{version}-{ARCH}"
+    subprocess.run(["docker", "build", *extra, "--target", "runtime",
+                    "--build-arg", f"VERSION={version}", "-t", image, "."],
+                   cwd=ROOT, check=True)
+    subprocess.run(["docker", "save", "-o", str(ROOT / f"dist/image-{ARCH}.tar"),
+                    image], check=True)
+
 
 
 if __name__ == "__main__":
-    build()
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--stage-only", action="store_true")
+    if parser.parse_args().stage_only:
+        stage_wheels()
+    else:
+        build()

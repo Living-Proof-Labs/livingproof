@@ -22,15 +22,24 @@ def run(*args):
     return CliRunner().invoke(cli.main, args)
 
 
-def test_empty_startup_and_missing_report(entries):
-    for args in [(), ("--help",), ("capability",), ("capability", "--help")]:
-        assert run(*args).exit_code == 0
-    for args in [("capability", "report"), ("capability", "report", "--help")]:
+def test_empty_startup_and_missing_plugins(entries):
+    for args in [(), ("--help",)]:
+        result = run(*args)
+        assert result.exit_code == 0
+        assert "report" in result.output
+        assert "verifier" in result.output
+    for args in [("report",), ("report", "--help")]:
         result = run(*args)
         assert result.exit_code == 1
+        assert "livingproof plugins install livingproof-reporter" in result.output
         assert "same Python environment" in result.output
         assert "No packages are installed automatically" in result.output
-    assert run("capability", "unknown").exit_code == 2
+    for args in [("verifier",), ("verifier", "--help")]:
+        result = run(*args)
+        assert result.exit_code == 1
+        assert "livingproof plugins install livingproof-verifier" in result.output
+        assert "No packages are installed automatically" in result.output
+    assert run("unknown").exit_code == 2
 
 
 def test_delegates_command_and_error(entries):
@@ -41,9 +50,9 @@ def test_delegates_command_and_error(entries):
             raise click.ClickException("original error")
         click.echo("original report")
     entries.append(ep("report", report))
-    assert run("capability", "report").output == "original report\n"
-    assert run("capability", "report", "--help").exit_code == 0
-    result = run("capability", "report", "--fail")
+    assert run("report").output == "original report\n"
+    assert run("report", "--help").exit_code == 0
+    result = run("report", "--fail")
     assert result.exit_code == 1
     assert "original error" in result.output
 
@@ -52,18 +61,18 @@ def test_help_does_not_import_broken_plugin(entries):
     def broken():
         raise ImportError("missing dependency")
     entries.append(SimpleNamespace(name="report", load=broken))
-    assert run("capability", "--help").exit_code == 0
-    result = run("capability", "report")
+    assert run("--help").exit_code == 0
+    result = run("report")
     assert result.exit_code == 1
     assert "ImportError: missing dependency" in result.output
 
 
 def test_duplicates_invalid_objects_and_names(entries):
     entries.extend([ep("report", object()), ep("INVALID", object())])
-    assert "INVALID" not in run("capability", "--help").output
-    assert "Click Command" in run("capability", "report").output
+    assert "INVALID" not in run("--help").output
+    assert "Click Command" in run("report").output
     entries.append(ep("report", object()))
-    assert "Multiple installed plugins" in run("capability", "report").output
+    assert "Multiple installed plugins" in run("report").output
 
 
 def test_arbitrary_plugin_and_bash_completion(entries):
@@ -71,12 +80,13 @@ def test_arbitrary_plugin_and_bash_completion(entries):
     def inspect():
         click.echo("inspect")
     entries.append(ep("inspect", inspect))
-    assert run("capability", "inspect").output == "inspect\n"
+    assert run("inspect").output == "inspect\n"
     result = CliRunner().invoke(cli.main, [], prog_name="livingproof", env={
-        "_LIVINGPROOF_COMPLETE": "bash_complete", "COMP_WORDS": "livingproof capability i",
-        "COMP_CWORD": "2"})
+        "_LIVINGPROOF_COMPLETE": "bash_complete", "COMP_WORDS": "livingproof in",
+        "COMP_CWORD": "1"})
     assert result.exit_code == 0
     assert "plain,inspect" in result.output
+    assert "plain,install" in result.output
 
 
 def test_plugin_explicit_exit_code(entries):
@@ -85,7 +95,7 @@ def test_plugin_explicit_exit_code(entries):
     def report(ctx):
         ctx.exit(7)
     entries.append(ep("report", report))
-    assert run("capability", "report").exit_code == 7
+    assert run("report").exit_code == 7
 
 
 def test_completion_listing_does_not_import_plugins(entries):
@@ -96,10 +106,10 @@ def test_completion_listing_does_not_import_plugins(entries):
         raise AssertionError("listing imported a plugin")
     entries.append(SimpleNamespace(name="inspect", load=forbidden))
     result = CliRunner().invoke(cli.main, [], prog_name="livingproof", env={
-        "_LIVINGPROOF_COMPLETE": "bash_complete", "COMP_WORDS": "livingproof capability i",
-        "COMP_CWORD": "2"})
+        "_LIVINGPROOF_COMPLETE": "bash_complete", "COMP_WORDS": "livingproof ins",
+        "COMP_CWORD": "1"})
     assert result.exit_code == 0
-    assert result.output == "plain,inspect\n"
+    assert "plain,inspect" in result.output
     assert imports == []
 
 
@@ -116,6 +126,6 @@ def test_nested_completion_never_invokes_callbacks(entries):
     entries.append(ep("report", report))
     result = CliRunner().invoke(cli.main, [], prog_name="livingproof", env={
         "_LIVINGPROOF_COMPLETE": "bash_complete",
-        "COMP_WORDS": "livingproof capability report render --format h", "COMP_CWORD": "5"})
+        "COMP_WORDS": "livingproof report render --format h", "COMP_CWORD": "4"})
     assert result.exit_code == 0
     assert result.output == "plain,html\n"

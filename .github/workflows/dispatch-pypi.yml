@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Queue Living Proof PyPI publication
+run-name: >-
+  Living Proof PyPI handoff @ ${{ github.event.workflow_run.head_sha }}
+  (release verification ${{ github.event.workflow_run.id }} attempt ${{ github.event.workflow_run.run_attempt }})
+on:
+  workflow_run:
+    workflows: ["Verify, package and release"]
+    types: [completed]
+    branches: [main]
+permissions: {}
+concurrency:
+  group: livingproof-pypi-handoff-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+jobs:
+  identify:
+    if: >-
+      github.repository == 'Living-Proof-Labs/livingproof' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.event.workflow_run.path == '.github/workflows/verify.yml' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      # Check out only the protected-main receiver code, never triggering workflow data.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Identify a successfully published Living Proof release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFY_RUN_ID: ${{ github.event.workflow_run.id }}
+          VERIFY_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: python3 -m tools.pypi_handoff discover
+
+  dispatch:
+    needs: identify
+    if: needs.identify.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: Living-Proof-Labs/pypi-action/.github/actions/dispatch-pypi@2e11004b7e79467652280d9f513fed8a787d906a # v1.0.0
+        with:
+          tag: ${{ needs.identify.outputs.tag }}
+          source-sha: ${{ github.event.workflow_run.head_sha }}

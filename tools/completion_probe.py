@@ -48,20 +48,18 @@ def probe(state, setup="source /usr/share/bash-completion/bash_completion"):
         work = Path(temporary)
         (work / "manifest sample.json").write_text("not a valid manifest")
         cases = [("livingproof --ver", "livingproof --version "),
-                 ("livingproof cap", "livingproof capability "),
-                 ("livingproof capability rep", "livingproof capability report ")]
+                 ("livingproof rep", "livingproof report "),
+                 ("livingproof ver", "livingproof verifier ")]
         if state == "installed":
             cases += [
-                ("livingproof capability report re", "livingproof capability report render "),
-                ("livingproof capability report va", "livingproof capability report validate "),
-                ("livingproof capability report render --out", "livingproof capability report render --output "),
-                ("livingproof capability report render --for", "livingproof capability report render --format "),
-                ("livingproof capability report render --format ht", "livingproof capability report render --format html "),
-                ("livingproof capability report validate mani", "livingproof capability report validate manifest\\ sample.json "),
-                ("livingproof capability report render -o mani", "livingproof capability report render -o manifest\\ sample.json "),
+                ("livingproof fi", "livingproof fixture "),
+                ("livingproof fixture --mo", "livingproof fixture --mode "),
+                ("livingproof fixture --mode al", "livingproof fixture --mode alpha "),
+                ("livingproof fixture --input mani", "livingproof fixture --input manifest\\ sample.json "),
+                ("livingproof fixture --output mani", "livingproof fixture --output manifest\\ sample.json "),
             ]
         else:
-            cases += [("livingproof capability report re", "livingproof capability report re")]
+            cases += [("livingproof report re", "livingproof report re")]
         for line, expected in cases:
             actual = complete(line, setup, work)
             assert actual == expected, (state, line, actual, expected)

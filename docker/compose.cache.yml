@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+services:
+  development:
+    build:
+      cache_from:
+        - "${LIVINGPROOF_DEVELOPMENT_CACHE_FROM:?}"

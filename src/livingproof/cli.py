@@ -1,21 +1,39 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Discover installed Click commands without importing plugins during group help."""
-from importlib.metadata import entry_points
+"""Discover installed Click commands without importing plugins during root help."""
+from importlib.metadata import PackageNotFoundError, distribution, entry_points
 import re
 
 import click
 from click.shell_completion import CompletionItem
 
+from .python_install import install
 from .completion import completion
 from .plugin_management import plugins
 
-PLUGIN_GROUP = "livingproof.capability.commands"
+PLUGIN_GROUP = "livingproof.commands"
 INSTALL_REPORT = (
-    "Install explicitly with: livingproof plugins install livingproof-capability-report. "
-    "To pin a release, append --version 3.0.1. The installer targets the same Python environment or Debian package "
-    "context as livingproof and verifies the required common dependency. "
+    "Install explicitly with: livingproof plugins install livingproof-reporter. "
+    "To pin a release, append --version 2.0.0. The installer targets the same Python environment "
+    "as livingproof. No packages are installed automatically."
+)
+INSTALL_VERIFIER = (
+    "Install explicitly with: livingproof plugins install livingproof-verifier. "
+    "The installer targets the same Python environment as livingproof "
+    "and verifies any required common dependency. "
     "No packages are installed automatically."
 )
+
+
+ARCHIVED_REPORTER = "livingproof-capability-report"
+
+
+def report_guidance():
+    try:
+        distribution(ARCHIVED_REPORTER)
+    except PackageNotFoundError:
+        return INSTALL_REPORT
+    return (f"An installed archived {ARCHIVED_REPORTER} is ignored; it is no longer read. "
+            + INSTALL_REPORT)
 
 
 class Unavailable(click.Command):
@@ -31,17 +49,17 @@ class Unavailable(click.Command):
 
 
 class Plugins(click.Group):
-    """One small entry-point contract: names map directly to Click commands."""
+    """One small entry-point contract: names map directly to Click commands on the root CLI."""
 
     def candidates(self):
         found = {}
         for entry in entry_points(group=PLUGIN_GROUP):
-            if re.fullmatch(r"[a-z][a-z0-9-]*", entry.name):
+            if re.fullmatch(r"[a-z][a-z0-9-]*", entry.name) and entry.name not in self.commands:
                 found.setdefault(entry.name, []).append(entry)
         return found
 
     def list_commands(self, ctx):
-        return sorted({"report", *self.candidates()})
+        return sorted({*self.commands, "report", "verifier", *self.candidates()})
 
     def shell_complete(self, ctx, incomplete):
         # Listing plugins must not import them. Click resolves the selected entry
@@ -54,15 +72,31 @@ class Plugins(click.Group):
 
     def format_commands(self, ctx, formatter):
         found = self.candidates()
-        rows = [(name, "Installed plugin" if name in found else "Optional reporting plugin (install required)")
-                for name in self.list_commands(ctx)]
+        absent_help = {
+            "report": "Optional reporting plugin (install required)",
+            "verifier": "Optional verification plugin (install required)",
+        }
+        rows = []
+        for name in self.list_commands(ctx):
+            if name in self.commands:
+                rows.append((name, self.commands[name].get_short_help_str()))
+            elif name in found:
+                rows.append((name, "Installed plugin"))
+            else:
+                rows.append((name, absent_help.get(name, "Installed plugin")))
         with formatter.section("Commands"):
             formatter.write_dl(rows)
 
     def get_command(self, ctx, name):
+        if name in self.commands:
+            return self.commands[name]
         entries = self.candidates().get(name, [])
         if not entries:
-            return Unavailable(name, INSTALL_REPORT) if name == "report" else None
+            if name == "report":
+                return Unavailable(name, report_guidance())
+            if name == "verifier":
+                return Unavailable(name, INSTALL_VERIFIER)
+            return None
         if len(entries) != 1:
             return Unavailable(name, f"Multiple installed plugins provide '{name}'. "
                                "Remove the conflicting distribution from this environment.")
@@ -86,7 +120,7 @@ def show_version(ctx, param, value):
     ctx.exit()
 
 
-@click.group(invoke_without_command=True)
+@click.group(cls=Plugins, invoke_without_command=True)
 @click.option("--version", is_flag=True, is_eager=True, expose_value=False,
               callback=show_version, help="Show this tool’s build identity and package version.")
 @click.pass_context
@@ -105,14 +139,8 @@ def main(ctx):
         click.echo(ctx.get_help())
 
 
-@main.group(cls=Plugins, invoke_without_command=True)
-@click.pass_context
-def capability(ctx):
-    """Work with capability evidence through installed plugins."""
-    if ctx.invoked_subcommand is None:
-        click.echo(ctx.get_help())
-
-
 main.add_command(completion)
 
 main.add_command(plugins)
+
+main.add_command(install)
