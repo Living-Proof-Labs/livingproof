@@ -58,9 +58,25 @@ jobs:
     permissions:
       contents: read
       actions: read
+    # One job definition for pass, fail, and advisory. Matrix outputs combine:
+    # only the pass case sets report-name and verdict, and an empty value does
+    # not override that. report-action v1.1.1 always uploads
+    # livingproof-report-<run>-<attempt> and does not set overwrite, so only
+    # the pass case calls it. Fail and advisory upload their own report names.
+    strategy:
+      fail-fast: false
+      matrix:
+        mock: [pass, fail, advisory]
+        include:
+          - mock: pass
+            verdict: PASS
+          - mock: fail
+            verdict: FAIL
+          - mock: advisory
+            verdict: INCONCLUSIVE
     outputs:
       report-name: ${{ steps.record.outputs.report-name }}
-      verdict: ${{ steps.verify.outputs.verdict }}
+      verdict: ${{ steps.record.outputs.verdict }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -80,48 +96,66 @@ jobs:
           set -euo pipefail
           echo "IMAGE=ghcr.io/living-proof-labs/livingproof:0.0.0-amd64" >> "$GITHUB_ENV"
           IMAGE=ghcr.io/living-proof-labs/livingproof:0.0.0-amd64 bash tools/image_cli_shim.sh
-      - name: Resolve the mock pass evaluator descriptor
+      - name: Resolve the mock evaluator descriptor
         id: descriptor
         run: |
           set -euo pipefail
-          path=$(docker run --rm --entrypoint python "$IMAGE" -c 'from livingproof_evaluator_mock import DESCRIPTORS_ROOT; print(DESCRIPTORS_ROOT / "mock-evaluator-pass.json")')
+          path=$(docker run --rm --entrypoint python "$IMAGE" -c 'from livingproof_evaluator_mock import DESCRIPTORS_ROOT; print(DESCRIPTORS_ROOT / "mock-evaluator-${{ matrix.mock }}.json")')
           echo "path=$path" >> "$GITHUB_OUTPUT"
       - name: Run verify-action on the in-run image
         id: verify
         uses: Living-Proof-Labs/verify-action@a998c2d552b9716b64e3972c5255a054c5d3d719 # v1.1.1
         with:
           config: tests/fixtures/integration/config.json
-          output: ${{ runner.temp }}/integration-results
+          output: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
           evaluators: ${{ steps.descriptor.outputs.path }}
           robot: mock
       - name: Require a recorded PASS
         env:
           VERDICT: ${{ steps.verify.outputs.verdict }}
+          EXPECTED: ${{ matrix.verdict }}
           RUN_ID: ${{ steps.verify.outputs.run_id }}
           RUN_JSON: ${{ steps.verify.outputs.run_json }}
         run: |
           set -euo pipefail
-          if [[ "$VERDICT" != "PASS" || -z "$RUN_ID" || ! -f "$RUN_JSON" ]]; then
-            printf 'Expected verdict PASS, a non-empty run_id, and an existing run_json file; got verdict=%s run_id=%s run_json=%s\n' \
-              "${VERDICT:-}" "${RUN_ID:-}" "${RUN_JSON:-}" >&2
+          if [[ "$VERDICT" != "$EXPECTED" || -z "$RUN_ID" || ! -f "$RUN_JSON" ]]; then
+            printf 'Expected verdict %s, a non-empty run_id, and an existing run_json file; got verdict=%s run_id=%s run_json=%s\n' \
+              "$EXPECTED" "${VERDICT:-}" "${RUN_ID:-}" "${RUN_JSON:-}" >&2
             exit 1
           fi
       - name: Stage the verification results
         id: stage
         uses: Living-Proof-Labs/livingproof-results-github-actions@1484f20c6e078281384b71b542ca188df3e4c808 # v2.0.7
         with:
-          source: ${{ runner.temp }}/integration-results
-          artifact-name: integration-results-${{ github.run_id }}-${{ github.run_attempt }}
+          source: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
+          artifact-name: integration-results-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}
           retention-days: '14'
-      - name: Assemble and upload the report
+      - name: Assemble and upload the pass report
+        if: matrix.mock == 'pass'
         uses: Living-Proof-Labs/report-action@e1a6df141d8cfc2be868532e7a6137ff672e17c7 # v1.1.1
         with:
           target: ${{ github.repository }}#${{ steps.stage.outputs.artifact-id }}
-          output: ${{ runner.temp }}/integration-report
+          output: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
+      - name: Assemble the fail or advisory report in the image
+        if: matrix.mock != 'pass'
+        env:
+          RESULTS: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
+          OUTPUT: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
+        run: livingproof report assemble --results-dir "$RESULTS" --output "$OUTPUT"
+      - name: Upload the case report
+        if: matrix.mock != 'pass'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: livingproof-report-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
       - name: Check the publish folder
         env:
-          PUBLISH: ${{ runner.temp }}/integration-report
+          PUBLISH: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
           RUN_ID: ${{ steps.verify.outputs.run_id }}
+          EXPECTED: ${{ matrix.verdict }}
         run: |
           set -euo pipefail
           test -s "$PUBLISH/index.html"
@@ -129,16 +163,30 @@ jobs:
           test -f "$PUBLISH/.nojekyll"
           test -n "$RUN_ID"
           test -s "$PUBLISH/runs/$RUN_ID/run.json"
+          python - "$EXPECTED" "$PUBLISH/runs/$RUN_ID/run.json" <<'PY'
+          import json
+          import sys
+          expected, path = sys.argv[1], sys.argv[2]
+          verdict = json.load(open(path))["verdict"]
+          if verdict != expected:
+              raise SystemExit(f"run.json verdict {verdict!r} != expected {expected!r}")
+          PY
       - name: Record the integration run
         id: record
         env:
+          MOCK: ${{ matrix.mock }}
           RUN_ID: ${{ steps.verify.outputs.run_id }}
           VERDICT: ${{ steps.verify.outputs.verdict }}
-          RESULTS_ARTIFACT: integration-results-${{ github.run_id }}-${{ github.run_attempt }}
-          REPORT_ARTIFACT: livingproof-report-${{ github.run_id }}-${{ github.run_attempt }}
+          RESULTS_ARTIFACT: integration-results-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          echo "report-name=$REPORT_ARTIFACT" >> "$GITHUB_OUTPUT"
+          if [[ "$MOCK" == pass ]]; then
+            report_name="livingproof-report-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            echo "report-name=$report_name" >> "$GITHUB_OUTPUT"
+            echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
+          else
+            report_name="livingproof-report-${MOCK}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          fi
           image_id=$(docker image inspect --format '{{.Id}}' "$IMAGE")
           versions=$(docker run --rm --entrypoint python "$IMAGE" -c '
           import importlib.metadata as m
@@ -154,14 +202,15 @@ jobs:
               print(f"{name} {m.version(name)}")
           ')
           {
-            echo "### Integration run"
+            echo "### Integration run ($MOCK)"
             echo
             echo "- Image: \`$IMAGE\`"
             echo "- Image id: \`$image_id\`"
+            echo "- Case: $MOCK"
             echo "- Run id: \`$RUN_ID\`"
             echo "- Verdict: $VERDICT"
             echo "- Results artifact: \`$RESULTS_ARTIFACT\`"
-            echo "- Report artifact: \`$REPORT_ARTIFACT\`"
+            echo "- Report artifact: \`$report_name\`"
             echo
             echo '```'
             printf '%s\n' "$versions"

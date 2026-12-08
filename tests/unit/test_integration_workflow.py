@@ -106,6 +106,39 @@ def test_stable_manual_publishes_the_integration_report():
     assert jobs["integration"]["outputs"]["report-name"] == "${{ steps.record.outputs.report-name }}"
 
 
+def test_recorded_verdict_gate_fails_the_job():
+    steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["integration"]["steps"]
+    matches = [step for step in steps if step.get("name") == "Require a recorded PASS"]
+    assert len(matches) == 1
+    assert "continue-on-error" not in matches[0]
+    assert matches[0]["env"]["EXPECTED"] == "${{ matrix.verdict }}"
+
+
+def test_integration_matrix_artifacts_are_unique_per_case():
+    job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["integration"]
+    matrix = job["strategy"]["matrix"]
+    assert matrix["mock"] == ["pass", "fail", "advisory"]
+    assert {row["mock"]: row["verdict"] for row in matrix["include"]} == {
+        "pass": "PASS", "fail": "FAIL", "advisory": "INCONCLUSIVE"}
+    steps = job["steps"]
+    verify = next(step for step in steps if step.get("id") == "verify")
+    stage = next(step for step in steps if step.get("id") == "stage")
+    report = next(
+        step for step in steps
+        if step.get("uses", "").startswith("Living-Proof-Labs/report-action@"))
+    upload = next(step for step in steps if step.get("name") == "Upload the case report")
+    assert verify["with"]["output"] == "${{ runner.temp }}/integration-results-${{ matrix.mock }}"
+    assert stage["with"]["source"] == "${{ runner.temp }}/integration-results-${{ matrix.mock }}"
+    assert stage["with"]["artifact-name"] == (
+        "integration-results-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}")
+    assert report["if"] == "matrix.mock == 'pass'"
+    assert report["with"]["output"] == "${{ runner.temp }}/integration-report-${{ matrix.mock }}"
+    assert upload["if"] == "matrix.mock != 'pass'"
+    assert upload["with"]["path"] == "${{ runner.temp }}/integration-report-${{ matrix.mock }}"
+    assert upload["with"]["name"] == (
+        "livingproof-report-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}")
+
+
 def test_shim_runs_image_with_same_path_mounts(tmp_path):
     workspace = tmp_path / "workspace"
     runner = tmp_path / "runner"
@@ -148,14 +181,13 @@ def test_shim_runs_image_with_same_path_mounts(tmp_path):
         "run", "--rm", "-i", "--user", user,
         "-e", "HOME=/tmp",
         "-e", "GH_TOKEN",
-        "-e", "GITHUB_TOKEN",
         "-e", "LIVINGPROOF_VERIFIER_CONFIG",
         "-e", "LIVINGPROOF_VERIFIER_OUTPUT",
         "-e", "LIVINGPROOF_VERIFIER_EVALUATOR",
         "-e", "LIVINGPROOF_VERIFIER_SCENARIO",
         "-e", "LIVINGPROOF_VERIFIER_ROBOT",
         "-e", "LIVINGPROOF_VERIFIER_RESULT_FILE",
-        "-v", f"{workspace}:{workspace}",
+        "-v", f"{workspace}:{workspace}:ro",
         "-v", f"{runner}:{runner}",
         "-w", os.getcwd(),
         image,
