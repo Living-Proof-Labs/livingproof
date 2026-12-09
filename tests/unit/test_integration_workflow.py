@@ -258,6 +258,8 @@ def test_advisory_cell_requires_the_advisory_key(tmp_path):
 
 def test_only_the_pass_cell_sets_outputs_stable_manual_consumes(tmp_path):
     record = next(step for step in _integration()["steps"] if step.get("id") == "record")
+    assert record["uses"] == "$/.github/actions/system-test"
+    assert record["with"]["step"] == "record"
     manual = yaml.safe_load(WORKFLOW.read_text())["jobs"]["stable-manual"]
     download = next(
         step for step in manual["steps"]
