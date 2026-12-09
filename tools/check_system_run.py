@@ -41,22 +41,22 @@ def check_candidate_checksums(dist_dir: Path) -> tuple[Path, str, str]:
     if not entries:
         raise SystemRunError(f"No entries found in {sums_path}")
 
-    for filename, expected_digest in entries.items():
-        target = dist_dir / filename
-        if not target.is_file():
-            raise SystemRunError(f"File listed in SHA256SUMS is missing: {target}")
-        actual = hashlib.sha256(target.read_bytes()).hexdigest()
-        if actual != expected_digest:
-            raise SystemRunError(
-                f"Checksum mismatch for {filename}: expected {expected_digest}, got {actual}"
-            )
-
     wheels = sorted(dist_dir.glob("*.whl"))
     if len(wheels) != 1:
         raise SystemRunError(f"Expected 1 wheel in {dist_dir}, found {len(wheels)}")
     wheel = wheels[0]
     if wheel.name not in entries:
         raise SystemRunError(f"Wheel {wheel.name} is not listed in {sums_path}")
+
+    for filename, expected_digest in entries.items():
+        target = dist_dir / filename
+        if not target.is_file():
+            continue
+        actual = hashlib.sha256(target.read_bytes()).hexdigest()
+        if actual != expected_digest:
+            raise SystemRunError(
+                f"Checksum mismatch for {filename}: expected {expected_digest}, got {actual}"
+            )
 
     parts = wheel.name.split("-")
     if len(parts) < 5:

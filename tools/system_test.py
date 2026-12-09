@@ -247,26 +247,29 @@ def verify_verdict(
 def _inspect_image_summary(image: str, runner=subprocess.run) -> tuple[str, str]:
     if not image:
         return "", ""
-    inspect = runner(
-        ["docker", "image", "inspect", "--format", "{{.Id}}", image],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    image_id = inspect.stdout.strip() if inspect.returncode == 0 else ""
-    pkg_code = (
-        "import importlib.metadata as m\n"
-        f"for name in {PACKAGE_NAMES!r}:\n"
-        '    print(f"{name} {m.version(name)}")\n'
-    )
-    pkgs = runner(
-        ["docker", "run", "--rm", "--entrypoint", "python", image, "-c", pkg_code],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    versions = ", ".join(pkgs.stdout.strip().splitlines()) if pkgs.returncode == 0 else ""
-    return image_id, versions
+    try:
+        inspect = runner(
+            ["docker", "image", "inspect", "--format", "{{.Id}}", image],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        image_id = inspect.stdout.strip() if inspect.returncode == 0 else ""
+        pkg_code = (
+            "import importlib.metadata as m\n"
+            f"for name in {PACKAGE_NAMES!r}:\n"
+            '    print(f"{name} {m.version(name)}")\n'
+        )
+        pkgs = runner(
+            ["docker", "run", "--rm", "--entrypoint", "python", image, "-c", pkg_code],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        versions = ", ".join(pkgs.stdout.strip().splitlines()) if pkgs.returncode == 0 else ""
+        return image_id, versions
+    except OSError:
+        return "", ""
 
 
 def record_run(

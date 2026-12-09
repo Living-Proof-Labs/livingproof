@@ -161,3 +161,34 @@ def test_record_run_writes_summary_and_pass_outputs(tmp_path, monkeypatch):
     assert "### Verifier candidate (pass: success)" in summary_text
     assert "Candidate wheel: `livingproof_verifier-11.4.0-py3-none-any.whl`" in summary_text
     assert "livingproof-sim 1.2.1" in summary_text
+
+
+def test_record_run_handles_missing_docker_cli(tmp_path, monkeypatch):
+    out = tmp_path / "gh_output"
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+
+    def missing_docker(cmd, **kwargs):
+        raise FileNotFoundError("docker")
+
+    outputs = system_test.record_run(
+        mock="pass",
+        label="Integration run",
+        prefix="integration",
+        candidate_artifact="",
+        run_id="run-1",
+        verdict="PASS",
+        expected_verifier="11.2.0",
+        wheel_name="",
+        wheel_sha256="",
+        results_artifact="results",
+        run_json="",
+        job_status="success",
+        image="unused",
+        github_run_id="100",
+        github_run_attempt="1",
+        runner=missing_docker,
+    )
+    assert outputs["report-name"] == "livingproof-report-100-1"
+    assert "Image: `unused` (unknown)" in summary.read_text()

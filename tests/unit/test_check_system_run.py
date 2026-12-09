@@ -74,7 +74,10 @@ def test_check_candidate_checksums_accepts_valid_and_rejects_tamper(tmp_path):
     whl.write_bytes(b"wheel-bytes")
     digest = hashlib.sha256(b"wheel-bytes").hexdigest()
     sums = tmp_path / "SHA256SUMS"
-    sums.write_text(f"{digest}  {whl.name}\n", encoding="utf-8")
+    sums.write_text(
+        f"{digest}  {whl.name}\n{'f' * 64}  livingproof_verifier-11.3.1.tar.gz\n",
+        encoding="utf-8",
+    )
 
     path, actual_digest, version = check_system_run.check_candidate_checksums(tmp_path)
     assert path == whl and actual_digest == digest and version == "11.3.1"
