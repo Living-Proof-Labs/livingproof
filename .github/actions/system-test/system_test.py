@@ -108,7 +108,7 @@ def prepare_image(
     """Install a candidate wheel offline into a committed image or inspect base_image."""
     if candidate_artifact:
         try:
-            wheel_path, wheel_sha256, expected_ver = check_system_run.check_candidate_checksums(
+            wheel_path, wheel_sha256, _ = check_system_run.check_candidate_checksums(
                 candidate_dir
             )
         except check_system_run.SystemRunError as exc:
@@ -122,19 +122,26 @@ def prepare_image(
                 [
                     "docker", "create", "--name", cname, "--network", "none",
                     "-v", f"{candidate_dir.resolve()}:/mnt/candidate:ro",
+                    "-v", f"{ACTION_DIR / 'installed_identity.py'}:/tmp/installed_identity.py:ro",
                     "--entrypoint", "/bin/sh", base_image,
                     "-c",
                     (
                         "set -eu; "
-                        "/opt/livingproof/bin/livingproof install "
+                        "receipt=$(/opt/livingproof/bin/livingproof install "
                         "--artifact /mnt/candidate/*.whl "
-                        "--checksums /mnt/candidate/SHA256SUMS --json && "
-                        "/opt/livingproof/bin/python -m pip check"
+                        "--checksums /mnt/candidate/SHA256SUMS --json); "
+                        "/opt/livingproof/bin/python -m pip check >&2; "
+                        'printf "%s" "$receipt" | /opt/livingproof/bin/python -I '
+                        "/tmp/installed_identity.py /mnt/candidate/*.whl"
                     ),
                 ],
                 check=True,
             )
-            runner(["docker", "start", "-a", cname], check=True)
+            result = runner(["docker", "start", "-a", cname], check=True,
+                            stdout=subprocess.PIPE, text=True)
+            expected_ver = result.stdout.strip()
+            if not expected_ver or len(expected_ver.splitlines()) != 1:
+                raise SystemTestError("Expected one installed Verifier version from the candidate image")
             runner(
                 [
                     "docker", "commit",

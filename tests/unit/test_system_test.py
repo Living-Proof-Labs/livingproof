@@ -63,10 +63,11 @@ def test_load_image_pulls_pinned_ref_when_no_artifact(tmp_path, monkeypatch):
     assert calls == [["docker", "pull", ref]]
 
 
-def test_prepare_image_installs_candidate_offline_and_commits(tmp_path, monkeypatch):
+@pytest.mark.parametrize("candidate", ["livingproof_verifier-11.4.0", "livingproof_common-1.1.2"])
+def test_prepare_image_installs_candidate_offline_and_commits(tmp_path, monkeypatch, candidate):
     cand = tmp_path / "candidate-dist"
     cand.mkdir()
-    wheel = cand / "livingproof_verifier-11.4.0-py3-none-any.whl"
+    wheel = cand / f"{candidate}-py3-none-any.whl"
     wheel.write_bytes(b"wheel-bytes")
     digest = hashlib.sha256(b"wheel-bytes").hexdigest()
     (cand / "SHA256SUMS").write_text(f"{digest}  {wheel.name}\n")
@@ -77,7 +78,7 @@ def test_prepare_image_installs_candidate_offline_and_commits(tmp_path, monkeypa
 
     def fake_run(cmd, **kwargs):
         calls.append(cmd)
-        return SimpleNamespace(returncode=0, stdout="")
+        return SimpleNamespace(returncode=0, stdout="11.4.0\n")
 
     result = system_test.prepare_image(
         base_image="base:tag",
@@ -97,6 +98,7 @@ def test_prepare_image_installs_candidate_offline_and_commits(tmp_path, monkeypa
     assert create_cmd[create_cmd.index("--network") + 1] == "none"
     assert "livingproof install --artifact" in create_cmd[-1]
     assert "pip check" in create_cmd[-1]
+    assert "/tmp/installed_identity.py /mnt/candidate/*.whl" in create_cmd[-1]
 
 
 def test_prepare_image_without_candidate_queries_base_image(tmp_path, monkeypatch):
