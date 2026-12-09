@@ -36,6 +36,11 @@ on:
         type: string
         required: false
         default: integration
+      livingproof-ref:
+        description: Git ref (tag, branch, or SHA) of Living-Proof-Labs/livingproof to check out for helpers when called from another repository.
+        type: string
+        required: false
+        default: ''
     outputs:
       verdict:
         description: Recorded verdict from the pass case.
@@ -79,7 +84,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
         with:
           repository: Living-Proof-Labs/livingproof
-          ref: ${{ github.workflow_sha }}
+          ref: ${{ inputs.livingproof-ref || (github.repository == 'Living-Proof-Labs/livingproof' && (github.event.pull_request.head.sha || github.sha)) || 'main' }}
           path: _livingproof
           persist-credentials: false
       - name: Download in-run runtime image artifact

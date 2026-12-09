@@ -852,7 +852,7 @@ def _external_caller_problems(workflow_text):
     with_cfg = checkout.get("with") or {}
     if with_cfg.get("repository") != "Living-Proof-Labs/livingproof":
         problems.append("wrong-repository")
-    if with_cfg.get("ref") != "${{ github.workflow_sha }}":
+    if "inputs.livingproof-ref" not in str(with_cfg.get("ref", "")):
         problems.append("wrong-ref")
     if with_cfg.get("path") != "_livingproof":
         problems.append("wrong-path")
