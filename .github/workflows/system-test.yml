@@ -1,4 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
+# Reusable end-to-end mock system test (#298).
+# Downstream Python package callers build their candidate wheel + SHA256SUMS in a job
+# with uv, Python, and git using:
+#   uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@0b04d5f1df5ba15dd58831a35e4004f4e1dfe796 # v1.2.1
+#   with:
+#     version: ${{ needs.release-candidate.outputs.pep440-version }}
+#     smoke-import: <package_module>
+# and upload `dist/` as the artifact passed via `candidate-artifact` (#300).
 name: System test
 on:
   workflow_call:
@@ -111,7 +119,7 @@ jobs:
         run: python3 tools/system_test.py check-image
       - name: Run verify-action on the tested image
         id: verify
-        uses: Living-Proof-Labs/verify-action@56bcb1db080eda4296d6f3c4280556f5c6bc0e79 # v1.2.0
+        uses: Living-Proof-Labs/verify-action@84fc464b22b1719042cb3207f290844c862f23b4 # v1.2.1
         with:
           config: tests/fixtures/integration/config.json
           output: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
@@ -170,7 +178,7 @@ jobs:
           retention-days: 14
       - name: Assemble and upload the pass report
         if: matrix.mock == 'pass' && inputs.candidate-artifact == ''
-        uses: Living-Proof-Labs/report-action@e1a6df141d8cfc2be868532e7a6137ff672e17c7 # v1.1.1
+        uses: Living-Proof-Labs/report-action@850bfc4986d7c6944adfa2a3b4632890e032bd8a # v1.1.2
         with:
           target: ${{ github.repository }}#${{ steps.upload-results.outputs.artifact-id }}
           output: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
