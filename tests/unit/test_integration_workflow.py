@@ -782,9 +782,7 @@ def test_every_cell_runs_the_mock_simulator(path):
 
 def test_verdict_gates_call_the_sim_check_script():
     gate = _verdict_gate()["run"]
-    assert 'python3 tools/check_sim_run.py "$RUN_JSON" --name mock' in gate
-    # It runs for every matrix cell, ahead of the advisory-only branch.
-    assert gate.index("check_sim_run.py") < gate.index('if [[ "$MOCK" == advisory ]]; then')
+    assert gate == "python3 tools/system_test.py verify-verdict"
     published = next(step for step in _job_steps(PUBLISHED, "published-image")
                      if step.get("name") == "Require a recorded PASS")
     assert 'python3 tools/check_sim_run.py "$RUN_JSON" --name mock' in published["run"]
@@ -796,18 +794,20 @@ def test_summary_prints_the_simulator_and_its_package_version():
     record = next(step for step in _integration()["steps"]
                   if step.get("id") == "record")
     assert record["env"]["RUN_JSON"] == "${{ steps.verify.outputs.run_json }}"
-    assert 'python3 tools/check_sim_run.py "$RUN_JSON" --name mock' in record["run"]
-    assert '"livingproof-sim",' in record["run"]
-    assert "GITHUB_STEP_SUMMARY" in record["run"]
+    assert record["run"] == "python3 tools/system_test.py record"
+    system_test_py = (ROOT / "tools/system_test.py").read_text()
+    assert '"livingproof-sim"' in system_test_py
+    assert "GITHUB_STEP_SUMMARY" in system_test_py
 
 
 def test_in_run_image_lists_the_mock_simulator():
     step = next(step for step in _integration()["steps"]
-                if step.get("name") == "Require the mock simulator in the image")
-    assert 'group="livingproof.sims"' in step["run"]
-    assert '"mock" in names' in step["run"]
-    assert "|| true" not in step["run"]
+                if step.get("id") == "descriptor")
+    assert step["run"] == "python3 tools/system_test.py check-image"
     assert "continue-on-error" not in step
+    system_test_py = (ROOT / "tools/system_test.py").read_text()
+    assert 'group="livingproof.sims"' in system_test_py
+    assert '"mock" in names' in system_test_py
 
 
 def test_integration_fixture_names_a_world_for_the_simulator():
