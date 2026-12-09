@@ -304,3 +304,93 @@ def test_verify_verdict_advisory_requires_exactly_one_evaluator_result(tmp_path)
             run_json=missing_key_run,
             mock="advisory",
         )
+
+
+def _registry(index, *, digest_header=None, tag_digest=None, missing=()):
+    """Fake urlopen serving a ghcr token, a manifest by digest and the same manifest by tag."""
+    import io
+    import json
+    import urllib.error
+
+    digest = system_test.IMAGE_REF_PATTERN.fullmatch(system_test.DEFAULT_IMAGE_REF)["digest"]
+    seen = []
+
+    class Response(io.BytesIO):
+        def __init__(self, body, headers):
+            super().__init__(body)
+            self.headers = headers
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def opener(request, timeout):
+        url = request.full_url
+        seen.append(url)
+        if any(url.endswith(item) for item in missing):
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        if "/token?" in url:
+            return Response(json.dumps({"token": "anonymous"}).encode(), {})
+        assert request.get_header("Authorization") == "Bearer anonymous"
+        assert "manifest.list.v2+json" in request.get_header("Accept")
+        header = tag_digest if url.endswith("/4.8.3") and tag_digest else digest_header or digest
+        return Response(json.dumps(index).encode(), {"Docker-Content-Digest": header})
+
+    return opener, seen, digest
+
+
+MULTI_ARCH = {"manifests": [
+    {"platform": {"os": "linux", "architecture": "amd64"}},
+    {"platform": {"os": "linux", "architecture": "arm64"}},
+]}
+
+
+def test_default_image_ref_is_a_full_release_tag_and_digest():
+    match = system_test.IMAGE_REF_PATTERN.fullmatch(system_test.DEFAULT_IMAGE_REF)
+    assert match, system_test.DEFAULT_IMAGE_REF
+    assert match["repository"] == "living-proof-labs/livingproof"
+    assert system_test.DEFAULT_IMAGE_PLATFORMS == ("linux/amd64", "linux/arm64")
+
+
+def test_resolve_image_ref_accepts_a_published_multi_arch_index():
+    opener, seen, digest = _registry(MULTI_ARCH)
+    assert system_test.resolve_image_ref(opener=opener) == digest
+    assert seen == [
+        "https://ghcr.io/token?scope=repository:living-proof-labs/livingproof:pull",
+        f"https://ghcr.io/v2/living-proof-labs/livingproof/manifests/{digest}",
+        "https://ghcr.io/v2/living-proof-labs/livingproof/manifests/4.8.3",
+    ]
+
+
+def test_resolve_image_ref_rejects_a_digest_ghcr_does_not_have():
+    digest = system_test.IMAGE_REF_PATTERN.fullmatch(system_test.DEFAULT_IMAGE_REF)["digest"]
+    opener, _, _ = _registry(MULTI_ARCH, missing=(digest,))
+    with pytest.raises(system_test.SystemTestError, match="HTTP 404"):
+        system_test.resolve_image_ref(opener=opener)
+
+
+def test_resolve_image_ref_rejects_a_digest_that_is_not_the_tag():
+    opener, _, _ = _registry(MULTI_ARCH, tag_digest="sha256:" + "b" * 64)
+    with pytest.raises(system_test.SystemTestError, match="tag 4.8.3 resolves to sha256:b"):
+        system_test.resolve_image_ref(opener=opener)
+
+
+def test_resolve_image_ref_rejects_a_single_arch_image():
+    opener, _, _ = _registry({"manifests": MULTI_ARCH["manifests"][:1]})
+    with pytest.raises(system_test.SystemTestError, match="lacks linux/arm64"):
+        system_test.resolve_image_ref(opener=opener)
+    opener, _, _ = _registry({"schemaVersion": 2, "layers": []})
+    with pytest.raises(system_test.SystemTestError, match="not a multi-platform image index"):
+        system_test.resolve_image_ref(opener=opener)
+
+
+def test_resolve_image_ref_rejects_a_tagless_or_digestless_ref():
+    for ref in (
+        "ghcr.io/living-proof-labs/livingproof:4.8.3",
+        "ghcr.io/living-proof-labs/livingproof@sha256:" + "a" * 64,
+        "ghcr.io/living-proof-labs/livingproof:latest@sha256:" + "a" * 64,
+    ):
+        with pytest.raises(system_test.SystemTestError, match="is not a ghcr.io"):
+            system_test.resolve_image_ref(ref, opener=lambda *a, **k: None)
