@@ -102,14 +102,24 @@ jobs:
           set -euo pipefail
           path=$(docker run --rm --entrypoint python "$IMAGE" -c 'from livingproof_evaluator_mock import DESCRIPTORS_ROOT; print(DESCRIPTORS_ROOT / "mock-evaluator-${{ matrix.mock }}.json")')
           echo "path=$path" >> "$GITHUB_OUTPUT"
+      - name: Require the mock simulator in the image
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint python "$IMAGE" -c '
+          from importlib.metadata import entry_points
+          names = sorted(item.name for item in entry_points(group="livingproof.sims"))
+          print("livingproof.sims:", ", ".join(names) or "(none)")
+          raise SystemExit(0 if "mock" in names else 1)
+          '
       - name: Run verify-action on the in-run image
         id: verify
-        uses: Living-Proof-Labs/verify-action@a998c2d552b9716b64e3972c5255a054c5d3d719 # v1.1.1
+        uses: Living-Proof-Labs/verify-action@56bcb1db080eda4296d6f3c4280556f5c6bc0e79 # v1.2.0
         with:
           config: tests/fixtures/integration/config.json
           output: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
           evaluators: ${{ steps.descriptor.outputs.path }}
           robot: mock
+          sim: mock
       - name: Require the expected verdict
         env:
           VERDICT: ${{ steps.verify.outputs.verdict }}
@@ -124,6 +134,8 @@ jobs:
               "$EXPECTED" "${VERDICT:-}" "${RUN_ID:-}" "${RUN_JSON:-}" >&2
             exit 1
           fi
+          # Every cell runs the mock simulator and has to show it in run.json.
+          python3 tools/check_sim_run.py "$RUN_JSON" --name mock
           # INCONCLUSIVE is also the fallback for a result with no recognised verdict.
           # The advisory cell has to carry the advisory evaluator's own output.
           if [[ "$MOCK" == advisory ]]; then
@@ -224,6 +236,7 @@ jobs:
           RUN_ID: ${{ steps.verify.outputs.run_id }}
           VERDICT: ${{ steps.verify.outputs.verdict }}
           RESULTS_ARTIFACT: integration-results-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}
+          RUN_JSON: ${{ steps.verify.outputs.run_json }}
         run: |
           set -euo pipefail
           if [[ "$MOCK" == pass ]]; then
@@ -241,6 +254,7 @@ jobs:
               "livingproof-verifier",
               "livingproof-results",
               "livingproof-robot",
+              "livingproof-sim",
               "livingproof-evaluator",
               "livingproof-reporter",
           )
@@ -257,6 +271,7 @@ jobs:
             echo "- Verdict: $VERDICT"
             echo "- Results artifact: \`$RESULTS_ARTIFACT\`"
             echo "- Report artifact: \`$report_name\`"
+            python3 tools/check_sim_run.py "$RUN_JSON" --name mock
             echo
             echo '```'
             printf '%s\n' "$versions"

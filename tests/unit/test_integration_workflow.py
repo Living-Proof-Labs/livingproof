@@ -27,7 +27,7 @@ USES = re.compile(
     re.MULTILINE,
 )
 ACTION_PINS = {
-    "Living-Proof-Labs/verify-action": ("a998c2d552b9716b64e3972c5255a054c5d3d719", "v1.1.1"),
+    "Living-Proof-Labs/verify-action": ("56bcb1db080eda4296d6f3c4280556f5c6bc0e79", "v1.2.0"),
     "Living-Proof-Labs/report-action": ("e1a6df141d8cfc2be868532e7a6137ff672e17c7", "v1.1.1"),
 }
 RESULTS_ACTION = "Living-Proof-Labs/livingproof-results-github-actions"
@@ -157,11 +157,39 @@ def test_recorded_verdict_gate_fails_the_job():
     assert "exit 0" not in step["run"]
 
 
+SIM_OBSERVATION = "trials/t/observation/sim-observations.mcap"
+SIMULATOR = {
+    "name": "mock",
+    "distribution": "livingproof-sim",
+    "version": "1.2.1",
+    "entry_point": "livingproof_sim.contract:FakeSimulator",
+}
+
+
+def _write_run(folder, verdict, artifacts=(), simulator=SIMULATOR, observation=True):
+    """Write a run.json that records the simulator and its observation, unless told not to."""
+    folder.mkdir(parents=True, exist_ok=True)
+    listed = list(artifacts)
+    provenance = {"verifier_version": "11.3.1"}
+    if simulator is not None:
+        provenance["simulator"] = simulator
+    if observation:
+        listed.append({"role": "observation", "path": SIM_OBSERVATION})
+        mcap = folder / SIM_OBSERVATION
+        mcap.parent.mkdir(parents=True, exist_ok=True)
+        mcap.write_bytes(b"mcap")
+    run_json = folder / "run.json"
+    run_json.write_text(json.dumps(
+        {"verdict": verdict, "provenance": provenance, "artifacts": listed}))
+    return run_json
+
+
 def _run_gate(verdict, expected, run_json, mock="pass"):
     return subprocess.run(
         ["bash", "-c", _verdict_gate()["run"]],
         capture_output=True,
         text=True,
+        cwd=ROOT,
         env={
             **os.environ,
             "VERDICT": verdict,
@@ -174,8 +202,7 @@ def _run_gate(verdict, expected, run_json, mock="pass"):
 
 
 def test_verdict_gate_rejects_a_recorded_mismatch(tmp_path):
-    run_json = tmp_path / "run.json"
-    run_json.write_text('{"verdict": "FAIL"}\n')
+    run_json = _write_run(tmp_path, "FAIL")
     matched = _run_gate("PASS", "PASS", run_json)
     assert matched.returncode == 0, matched.stderr
     mismatched = _run_gate("FAIL", "PASS", run_json)
@@ -190,11 +217,8 @@ def test_advisory_cell_requires_the_advisory_key(tmp_path):
         result = folder / relative
         result.parent.mkdir(parents=True)
         result.write_text(json.dumps(payload))
-        run_json = folder / "run.json"
-        run_json.write_text(json.dumps({
-            "verdict": "INCONCLUSIVE",
-            "artifacts": [{"role": "evaluator-result", "path": relative}],
-        }))
+        run_json = _write_run(
+            folder, "INCONCLUSIVE", [{"role": "evaluator-result", "path": relative}])
         return _run_gate("INCONCLUSIVE", "INCONCLUSIVE", run_json, mock="advisory")
 
     recorded = run_case("recorded", {"advisory": {"summary": "fixture", "details": "fixture"}})
@@ -694,6 +718,7 @@ def test_shim_runs_image_with_same_path_mounts(tmp_path):
         "-e", "LIVINGPROOF_VERIFIER_EVALUATOR",
         "-e", "LIVINGPROOF_VERIFIER_SCENARIO",
         "-e", "LIVINGPROOF_VERIFIER_ROBOT",
+        "-e", "LIVINGPROOF_VERIFIER_SIM",
         "-e", "LIVINGPROOF_VERIFIER_RESULT_FILE",
         "-v", f"{workspace}:{workspace}:ro",
         "-v", f"{runner}:{runner}",
@@ -701,3 +726,75 @@ def test_shim_runs_image_with_same_path_mounts(tmp_path):
         image,
         *forwarded,
     ]
+
+
+# The simulator cells (#294). Both workflows pass `sim: mock` next to `robot: mock` and
+# fail unless run.json records the simulator and its observation artifact.
+def _verify_step(path):
+    jobs = yaml.safe_load(path.read_text())["jobs"]
+    steps = [step for job in jobs.values() for step in job.get("steps", [])
+             if step.get("uses", "").startswith("Living-Proof-Labs/verify-action@")]
+    assert len(steps) == 1, path.name
+    return steps[0]
+
+
+def _job_steps(path, name):
+    return yaml.safe_load(path.read_text())["jobs"][name]["steps"]
+
+
+@pytest.mark.parametrize("path", [WORKFLOW, PUBLISHED], ids=lambda path: path.name)
+def test_every_cell_runs_the_mock_simulator(path):
+    step = _verify_step(path)
+    assert step["with"]["robot"] == "mock"
+    assert step["with"]["sim"] == "mock"
+    sha, tag = ACTION_PINS["Living-Proof-Labs/verify-action"]
+    assert step["uses"] == f"Living-Proof-Labs/verify-action@{sha}"
+    assert f"verify-action@{sha} # {tag}" in path.read_text()
+    # v1.2.0 is the first verify-action release with the `sim` input.
+    assert Version(tag[1:]) >= Version("1.2.0")
+
+
+def test_verdict_gates_call_the_sim_check_script():
+    gate = _verdict_gate()["run"]
+    assert 'python3 tools/check_sim_run.py "$RUN_JSON" --name mock' in gate
+    # It runs for every matrix cell, ahead of the advisory-only branch.
+    assert gate.index("check_sim_run.py") < gate.index("INCONCLUSIVE is also")
+    published = next(step for step in _job_steps(PUBLISHED, "published-image")
+                     if step.get("name") == "Require a recorded PASS")
+    assert 'python3 tools/check_sim_run.py "$RUN_JSON" --name mock' in published["run"]
+    assert "continue-on-error" not in published
+    assert "|| true" not in published["run"]
+
+
+def test_summary_prints_the_simulator_and_its_package_version():
+    record = next(step for step in _integration()["steps"]
+                  if step.get("id") == "record")
+    assert record["env"]["RUN_JSON"] == "${{ steps.verify.outputs.run_json }}"
+    assert 'python3 tools/check_sim_run.py "$RUN_JSON" --name mock' in record["run"]
+    assert '"livingproof-sim",' in record["run"]
+    assert "GITHUB_STEP_SUMMARY" in record["run"]
+
+
+def test_in_run_image_lists_the_mock_simulator():
+    step = next(step for step in _integration()["steps"]
+                if step.get("name") == "Require the mock simulator in the image")
+    assert 'group="livingproof.sims"' in step["run"]
+    assert '"mock" in names' in step["run"]
+    assert "|| true" not in step["run"]
+    assert "continue-on-error" not in step
+
+
+def test_integration_fixture_names_a_world_for_the_simulator():
+    config = json.loads((ROOT / "tests/fixtures/integration/config.json").read_text())
+    assert config["trial"]["world"] == {"id": "hallway-open", "version": "0.1.0"}
+
+
+def test_gate_rejects_a_run_without_the_simulator(tmp_path):
+    ok = _run_gate("PASS", "PASS", _write_run(tmp_path / "ok", "PASS"))
+    assert ok.returncode == 0, ok.stderr
+    missing = _run_gate("PASS", "PASS", _write_run(tmp_path / "bare", "PASS", simulator=None))
+    assert missing.returncode != 0
+    assert "provenance.simulator" in missing.stderr
+    no_file = _run_gate("PASS", "PASS", _write_run(tmp_path / "none", "PASS", observation=False))
+    assert no_file.returncode != 0
+    assert "sim-observations.mcap" in no_file.stderr
