@@ -11,11 +11,11 @@ import re
 import sys
 from typing import Callable
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+ACTION_DIR = Path(__file__).resolve().parent
+if str(ACTION_DIR) not in sys.path:
+    sys.path.insert(0, str(ACTION_DIR))
 
-import tools.check_sim_run as check_sim_run  # noqa: E402
+import check_sim_run  # noqa: E402
 
 
 class SystemRunError(Exception):

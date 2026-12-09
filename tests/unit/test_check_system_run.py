@@ -10,8 +10,8 @@ import sys
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-import tools.check_system_run as check_system_run  # noqa: E402
+sys.path.insert(0, str(ROOT / ".github/actions/system-test"))
+import check_system_run  # noqa: E402
 
 SIMULATOR = {
     "name": "mock",

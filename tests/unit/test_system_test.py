@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+from pathlib import Path
+import sys
 from types import SimpleNamespace
 
 import pytest
 
-import tools.system_test as system_test
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / ".github/actions/system-test"))
+import system_test  # noqa: E402
 
 
 def test_load_image_verifies_archive_checksum_and_rejects_tamper(tmp_path, monkeypatch):
@@ -219,3 +223,84 @@ def test_record_run_handles_missing_docker_cli(tmp_path, monkeypatch):
     summary_text = summary.read_text()
     assert "Image: `unused` (unknown)" in summary_text
     assert "Simulator: `mock`, livingproof-sim 1.2.1" in summary_text
+
+
+def _write_advisory_run(tmp_path, *, evaluator_results):
+    import json
+
+    run_dir = tmp_path / "run"
+    obs = run_dir / "trials/t/observation/sim-observations.mcap"
+    obs.parent.mkdir(parents=True, exist_ok=True)
+    obs.write_bytes(b"mcap")
+    artifacts = [{"role": "observation", "path": "trials/t/observation/sim-observations.mcap"}]
+    for idx, payload in enumerate(evaluator_results):
+        rel = f"evaluators/mock-{idx}/t.json"
+        target = run_dir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(payload))
+        artifacts.append({"role": "evaluator-result", "path": rel})
+    run_json = run_dir / "run.json"
+    run_json.write_text(
+        json.dumps(
+            {
+                "verdict": "INCONCLUSIVE",
+                "provenance": {
+                    "simulator": {
+                        "name": "mock",
+                        "distribution": "livingproof-sim",
+                        "version": "1.2.1",
+                        "entry_point": "livingproof_sim.contract:FakeSimulator",
+                    }
+                },
+                "artifacts": artifacts,
+            }
+        )
+    )
+    return run_json
+
+
+def test_verify_verdict_advisory_requires_exactly_one_evaluator_result(tmp_path):
+    ok_run = _write_advisory_run(
+        tmp_path / "ok",
+        evaluator_results=[{"advisory": {"note": "check"}}],
+    )
+    system_test.verify_verdict(
+        verdict="INCONCLUSIVE",
+        expected="INCONCLUSIVE",
+        run_id="run-1",
+        run_json=ok_run,
+        mock="advisory",
+    )
+
+    zero_run = _write_advisory_run(tmp_path / "zero", evaluator_results=[])
+    with pytest.raises(system_test.SystemTestError, match="expected one evaluator result, found 0"):
+        system_test.verify_verdict(
+            verdict="INCONCLUSIVE",
+            expected="INCONCLUSIVE",
+            run_id="run-2",
+            run_json=zero_run,
+            mock="advisory",
+        )
+
+    two_run = _write_advisory_run(
+        tmp_path / "two",
+        evaluator_results=[{"advisory": {"a": 1}}, {"advisory": {"b": 2}}],
+    )
+    with pytest.raises(system_test.SystemTestError, match="expected one evaluator result, found 2"):
+        system_test.verify_verdict(
+            verdict="INCONCLUSIVE",
+            expected="INCONCLUSIVE",
+            run_id="run-3",
+            run_json=two_run,
+            mock="advisory",
+        )
+
+    missing_key_run = _write_advisory_run(tmp_path / "missing", evaluator_results=[{}])
+    with pytest.raises(system_test.SystemTestError, match="no advisory key"):
+        system_test.verify_verdict(
+            verdict="INCONCLUSIVE",
+            expected="INCONCLUSIVE",
+            run_id="run-4",
+            run_json=missing_key_run,
+            mock="advisory",
+        )
