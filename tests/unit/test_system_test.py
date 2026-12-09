@@ -164,10 +164,35 @@ def test_record_run_writes_summary_and_pass_outputs(tmp_path, monkeypatch):
 
 
 def test_record_run_handles_missing_docker_cli(tmp_path, monkeypatch):
+    import json
+
     out = tmp_path / "gh_output"
     summary = tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+
+    obs = tmp_path / "trials/t/observation/sim-observations.mcap"
+    obs.parent.mkdir(parents=True)
+    obs.write_bytes(b"mcap")
+    run_json = tmp_path / "run.json"
+    run_json.write_text(
+        json.dumps(
+            {
+                "verdict": "PASS",
+                "provenance": {
+                    "simulator": {
+                        "name": "mock",
+                        "distribution": "livingproof-sim",
+                        "version": "1.2.1",
+                        "entry_point": "livingproof_sim.contract:FakeSimulator",
+                    }
+                },
+                "artifacts": [
+                    {"role": "observation", "path": "trials/t/observation/sim-observations.mcap"}
+                ],
+            }
+        )
+    )
 
     def missing_docker(cmd, **kwargs):
         raise FileNotFoundError("docker")
@@ -183,7 +208,7 @@ def test_record_run_handles_missing_docker_cli(tmp_path, monkeypatch):
         wheel_name="",
         wheel_sha256="",
         results_artifact="results",
-        run_json="",
+        run_json=str(run_json),
         job_status="success",
         image="unused",
         github_run_id="100",
@@ -191,4 +216,6 @@ def test_record_run_handles_missing_docker_cli(tmp_path, monkeypatch):
         runner=missing_docker,
     )
     assert outputs["report-name"] == "livingproof-report-100-1"
-    assert "Image: `unused` (unknown)" in summary.read_text()
+    summary_text = summary.read_text()
+    assert "Image: `unused` (unknown)" in summary_text
+    assert "Simulator: `mock`, livingproof-sim 1.2.1" in summary_text

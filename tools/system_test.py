@@ -326,8 +326,8 @@ def record_run(
         lines.append(f"- Image packages: `{versions}`")
     if run_json and Path(run_json).is_file():
         try:
-            check_sim_run.check(Path(run_json), "mock")
-            lines.append(check_sim_run.summary_line("mock"))
+            simulator = check_sim_run.check(Path(run_json), "mock")
+            lines.append(check_sim_run.summary_line(simulator))
         except check_sim_run.SimCheckError:
             pass
 
