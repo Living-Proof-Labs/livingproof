@@ -183,18 +183,20 @@ jobs:
           target: ${{ github.repository }}#${{ steps.upload-results.outputs.artifact-id }}
           output: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
       - name: Assemble the report in the image
+        id: assemble
         if: matrix.mock != 'pass' || inputs.candidate-artifact != ''
         env:
           RESULTS: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
           OUTPUT: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
         run: livingproof report assemble --results-dir "$RESULTS" --output "$OUTPUT"
       - name: Upload the case report
-        if: always() && (matrix.mock != 'pass' || inputs.candidate-artifact != '') && hashFiles(format('{0}/integration-report-{1}/index.html', runner.temp, matrix.mock)) != ''
+        if: always() && steps.assemble.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ inputs.artifact-prefix }}-report-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
           include-hidden-files: true
+          if-no-files-found: error
           retention-days: 14
       - name: Verify the assembled report and verdict
         env:

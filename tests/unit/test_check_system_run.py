@@ -139,3 +139,38 @@ def test_check_run_and_report_accept_valid_and_reject_mismatches(tmp_path):
             expected_verifier_version="11.3.1",
             mcap_counter=lambda _: 1,
         )
+
+
+def test_check_run_rejects_wrong_run_verdict(tmp_path):
+    run_json, _ = _make_run_tree(tmp_path, verdict="FAIL")
+    with pytest.raises(check_system_run.SystemRunError, match="run.json verdict"):
+        check_system_run.check_run(
+            run_json,
+            expected_verdict="PASS",
+            expected_verifier_version="11.3.1",
+            mcap_counter=lambda _: 1,
+        )
+
+
+def test_check_candidate_checksums_requires_exactly_one_wheel(tmp_path):
+    names = ("livingproof_verifier-11.3.1-py3-none-any.whl", "livingproof_verifier-11.3.2-py3-none-any.whl")
+    lines = []
+    for name in names:
+        (tmp_path / name).write_bytes(b"wheel-bytes")
+        lines.append(f"{hashlib.sha256(b'wheel-bytes').hexdigest()}  {name}\n")
+    (tmp_path / "SHA256SUMS").write_text("".join(lines), encoding="utf-8")
+    with pytest.raises(check_system_run.SystemRunError, match="Expected 1 wheel"):
+        check_system_run.check_candidate_checksums(tmp_path)
+
+
+def test_check_report_requires_the_report_viewer_elements(tmp_path):
+    _, publish = _make_run_tree(tmp_path)
+    (publish / "index.html").write_text("<html>not the viewer</html>", encoding="utf-8")
+    with pytest.raises(check_system_run.SystemRunError, match="report viewer elements"):
+        check_system_run.check_report(
+            publish,
+            run_id="01a25820-1df9-7781-b9f7-086e1e398e46",
+            expected_verdict="PASS",
+            expected_verifier_version="11.3.1",
+            mcap_counter=lambda _: 1,
+        )

@@ -344,10 +344,13 @@ def test_integration_matrix_artifacts_are_unique_per_case():
         "${{ inputs.artifact-prefix }}-results-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}")
     assert report["if"] == "matrix.mock == 'pass' && inputs.candidate-artifact == ''"
     assert report["with"]["output"] == "${{ runner.temp }}/integration-report-${{ matrix.mock }}"
-    assert upload["if"] == (
-        "always() && (matrix.mock != 'pass' || inputs.candidate-artifact != '') && "
-        "hashFiles(format('{0}/integration-report-{1}/index.html', runner.temp, matrix.mock)) != ''"
-    )
+    # hashFiles() only sees GITHUB_WORKSPACE, never runner.temp, so gating on it silently
+    # skipped every fail and advisory report upload. Gate on the assemble step instead.
+    assert "hashFiles" not in upload["if"]
+    assert upload["if"] == "always() && steps.assemble.outcome == 'success'"
+    assemble = next(step for step in steps if step.get("id") == "assemble")
+    assert assemble["if"] == "matrix.mock != 'pass' || inputs.candidate-artifact != ''"
+    assert upload["with"]["if-no-files-found"] == "error"
     assert upload["with"]["path"] == "${{ runner.temp }}/integration-report-${{ matrix.mock }}"
     assert upload["with"]["name"] == (
         "${{ inputs.artifact-prefix }}-report-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}")
