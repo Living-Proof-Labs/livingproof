@@ -334,3 +334,289 @@ def test_stage_plan_refuses_unnamed_change_before_download(tmp_path, monkeypatch
     plan['install'] += report('retained', '3')['install']
     with pytest.raises(ValueError, match='would change retained 2 -> 3, which was not named'):
         installer.stage_plan(plan, {'retained': ('2', ())}, {'example': '1.0'}, tmp_path)
+
+
+def _make_wheel(
+    directory: Path,
+    name: str,
+    version: str,
+    *,
+    requires: tuple[str, ...] = (),
+    tag: str = 'py3-none-any',
+    meta_name: str | None = None,
+    meta_version: str | None = None,
+    requires_python: str | None = None,
+    files: dict[str, str] | None = None,
+) -> tuple[Path, str]:
+    import zipfile
+
+    dist_name = name.replace('-', '_')
+    wheel_path = directory / f'{dist_name}-{version}-{tag}.whl'
+    lines = [
+        'Metadata-Version: 2.1',
+        f'Name: {meta_name or name}',
+        f'Version: {meta_version or version}',
+        *([f'Requires-Python: {requires_python}'] if requires_python else []),
+        *(f'Requires-Dist: {req}' for req in requires),
+    ]
+    dist_info = f'{dist_name}-{version}.dist-info'
+    with zipfile.ZipFile(wheel_path, 'w') as archive:
+        archive.writestr(f'{dist_info}/METADATA', '\n'.join(lines) + '\n')
+        archive.writestr(f'{dist_info}/WHEEL', 'Wheel-Version: 1.0\n')
+        archive.writestr(f'{dist_info}/RECORD', '')
+        for member, text in (files or {}).items():
+            archive.writestr(member, text)
+    digest = hashlib.sha256(wheel_path.read_bytes()).hexdigest()
+    return wheel_path, digest
+
+
+def _write_sums(directory: Path, entries: list[tuple[Path, str]]) -> Path:
+    sums = directory / 'SHA256SUMS'
+    sums.write_text(''.join(f'{digest}  {path.name}\n' for path, digest in entries))
+    return sums
+
+
+def test_artifact_cli_validation_rejects_bad_combinations(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer, 'pip', lambda _: pytest.fail('pip must not run'))
+    whl, digest = _make_wheel(tmp_path, 'example', '1.0')
+    sums = _write_sums(tmp_path, [(whl, digest)])
+
+    for args, message in (
+        (['install'], 'Name at least one package or pass --artifact'),
+        (['install', '--artifact', str(whl)], '--artifact requires --checksums'),
+        (['install', '--checksums', str(sums)], '--checksums requires --artifact'),
+        (['install', '--artifact', str(whl), '--checksums', str(sums), 'example=1.0'],
+         'Do not mix package specs with --artifact'),
+    ):
+        result = CliRunner().invoke(main, args)
+        assert result.exit_code == 2 and message in result.output, (args, result.output)
+
+
+def test_artifact_rejects_non_wheel_incompatible_tag_duplicate_and_bad_checksums(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(installer, 'pip', lambda _: pytest.fail('pip must not run'))
+    monkeypatch.setattr(installer, '_require_venv', lambda: None)
+
+    tarball = tmp_path / 'example-1.0.tar.gz'
+    tarball.write_bytes(b'not-a-wheel')
+    sums = _write_sums(tmp_path, [(tarball, hashlib.sha256(b'not-a-wheel').hexdigest())])
+    with pytest.raises(ValueError, match='only local .whl files are supported'):
+        installer.install_artifacts([tarball], sums)
+
+    bad_tag, bad_digest = _make_wheel(tmp_path, 'example', '1.0', tag='cp399-cp399-win_amd64')
+    sums_bad_tag = _write_sums(tmp_path, [(bad_tag, bad_digest)])
+    with pytest.raises(ValueError, match='not compatible with this Python interpreter'):
+        installer.install_artifacts([bad_tag], sums_bad_tag)
+
+    whl1, d1 = _make_wheel(tmp_path, 'example', '1.0')
+    whl2, d2 = _make_wheel(tmp_path, 'Example_Pkg', '2.0', meta_name='example')
+    sums_dup = _write_sums(tmp_path, [(whl1, d1), (whl2, d2)])
+    with pytest.raises(ValueError, match='differs from filename'):
+        installer.install_artifacts([whl2], sums_dup)
+
+    d_other = tmp_path / 'other'
+    d_other.mkdir()
+    whl_dup, d_dup = _make_wheel(d_other, 'example', '2.0')
+    sums_both = _write_sums(tmp_path, [(whl1, d1), (whl_dup, d_dup)])
+    with pytest.raises(ValueError, match='named more than once'):
+        installer.install_artifacts([whl1, whl_dup], sums_both)
+
+    sums_missing = _write_sums(tmp_path, [(whl_dup, d_dup)])
+    with pytest.raises(ValueError, match='No SHA-256 checksum'):
+        installer.install_artifacts([whl1], sums_missing)
+
+    sums_mismatch = _write_sums(tmp_path, [(whl1, '0' * 64)])
+    monkeypatch.setattr(installer, 'snapshot', lambda: {})
+    with pytest.raises(ValueError, match='checksum mismatch'):
+        installer.install_artifacts([whl1], sums_mismatch)
+
+
+def test_artifact_install_checks_dependencies_and_installs_offline(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer, '_require_venv', lambda: None)
+    calls = []
+    monkeypatch.setattr(installer, 'pip', lambda args: calls.append(args))
+
+    # Same-version replacement succeeds with --no-index --no-deps --require-hashes.
+    whl, digest = _make_wheel(tmp_path, 'example', '1.0', requires=('dep>=1.0',))
+    sums = _write_sums(tmp_path, [(whl, digest)])
+    monkeypatch.setattr(installer, 'snapshot', lambda: {'example': ('1.0', ()), 'dep': ('1.2', ())})
+
+    result = CliRunner().invoke(
+        main, ['install', '--artifact', str(whl), '--checksums', str(sums), '--json']
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)['installed'] == [{'name': 'example', 'version': '1.0'}]
+    assert len(calls) == 1
+    assert '--no-index' in calls[0] and '--no-deps' in calls[0] and '--require-hashes' in calls[0]
+
+
+def test_artifact_install_dependency_conflicts_and_mutual_satisfaction(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer, '_require_venv', lambda: None)
+    monkeypatch.setattr(installer, 'pip', lambda _: pytest.fail('pip must not run on conflict'))
+
+    # Missing dependency reports package, required range, and absence.
+    whl_missing, d_missing = _make_wheel(tmp_path, 'a', '2.0', requires=('missing>=1.0',))
+    sums_missing = _write_sums(tmp_path, [(whl_missing, d_missing)])
+    monkeypatch.setattr(installer, 'snapshot', lambda: {})
+    with pytest.raises(ValueError, match='requires missing>=1.0, but missing is not installed'):
+        installer.install_artifacts([whl_missing], sums_missing)
+
+    # Incompatible installed version reports installed version.
+    whl_old, d_old = _make_wheel(tmp_path, 'a', '2.0', requires=('b>=2.0',))
+    sums_old = _write_sums(tmp_path, [(whl_old, d_old)])
+    monkeypatch.setattr(installer, 'snapshot', lambda: {'b': ('1.0', ())})
+    with pytest.raises(ValueError, match='requires b>=2.0, but b==1.0 is installed'):
+        installer.install_artifacts([whl_old], sums_old)
+
+    # Retained package rejecting candidate version fails before pip.
+    whl_cand, d_cand = _make_wheel(tmp_path, 'candidate', '2.0')
+    sums_cand = _write_sums(tmp_path, [(whl_cand, d_cand)])
+    monkeypatch.setattr(
+        installer, 'snapshot', lambda: {'retained': ('1.0', ('candidate<2',)), 'candidate': ('1.0', ())}
+    )
+    with pytest.raises(
+        ValueError, match='Plan conflicts with retained: requires candidate<2, but candidate==2.0'
+    ):
+        installer.install_artifacts([whl_cand], sums_cand)
+
+    # Two explicitly supplied wheels satisfying each other's requirements succeed together.
+    calls = []
+    monkeypatch.setattr(installer, 'pip', lambda args: calls.append(args))
+    d_pair = tmp_path / 'pair'
+    d_pair.mkdir()
+    whl_a, da = _make_wheel(d_pair, 'a', '2.0', requires=('b>=2.0',))
+    whl_b, db = _make_wheel(d_pair, 'b', '2.0', requires=('a>=2.0',))
+    sums_pair = _write_sums(d_pair, [(whl_a, da), (whl_b, db)])
+    monkeypatch.setattr(installer, 'snapshot', lambda: {'a': ('1.0', ()), 'b': ('1.0', ())})
+    installed = installer.install_artifacts([whl_a, whl_b], sums_pair)
+    assert installed == [('a', '2.0'), ('b', '2.0')]
+    assert len(calls) == 1
+
+
+def test_artifact_rejects_metadata_version_and_python_requirement_before_pip(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer, '_require_venv', lambda: None)
+    monkeypatch.setattr(installer, 'snapshot', lambda: {})
+    monkeypatch.setattr(installer, 'pip', lambda _: pytest.fail('pip must not run'))
+
+    skewed, d_skewed = _make_wheel(tmp_path, 'example', '1.0', meta_version='1.1')
+    sums = _write_sums(tmp_path, [(skewed, d_skewed)])
+    with pytest.raises(ValueError, match='differs from filename'):
+        installer.install_artifacts([skewed], sums)
+
+    # A wheel whose Requires-Python excludes this interpreter fails before pip runs.
+    future, d_future = _make_wheel(tmp_path, 'future', '1.0', requires_python='>=99')
+    sums = _write_sums(tmp_path, [(future, d_future)])
+    with pytest.raises(ValueError, match=r'future-1.0-py3-none-any.whl requires Python >=99'):
+        installer.install_artifacts([future], sums)
+
+
+def test_artifact_metadata_comes_from_the_verified_staged_copy(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer, '_require_venv', lambda: None)
+    monkeypatch.setattr(installer, 'snapshot', lambda: {})
+    monkeypatch.setattr(installer, 'pip', lambda _: None)
+    whl, digest = _make_wheel(tmp_path, 'example', '1.0')
+    sums = _write_sums(tmp_path, [(whl, digest)])
+
+    inspected = []
+    real = installer._read_wheel_metadata
+
+    def spy(path):
+        inspected.append((path, hashlib.sha256(path.read_bytes()).hexdigest()))
+        return real(path)
+
+    monkeypatch.setattr(installer, '_read_wheel_metadata', spy)
+    installer.install_artifacts([whl], sums)
+    # Metadata is read from a private copy whose bytes match the checksum, never the
+    # caller's path, so it cannot be swapped between verification and inspection.
+    assert [(path.parent != whl.parent, found) for path, found in inspected] == [(True, digest)]
+
+
+def test_checksum_file_parsing(tmp_path):
+    good = hashlib.sha256(b'a').hexdigest()
+    sums = tmp_path / 'SHA256SUMS'
+    sums.write_text(f'{good.upper()}  one.whl\n\n{good} *dist/two.whl\n{good}  one.whl\n')
+    assert installer.parse_checksums(sums) == {'one.whl': good, 'two.whl': good}
+
+    for text, message in (
+        ('', 'No checksums found'),
+        ('not-a-digest  one.whl\n', 'Malformed SHA256SUMS entry'),
+        (f'{good}  one.whl\n{"1" * 64}  one.whl\n', 'Conflicting checksums for one.whl'),
+    ):
+        sums.write_text(text)
+        with pytest.raises(ValueError, match=message):
+            installer.parse_checksums(sums)
+
+
+def test_artifact_install_with_real_pip_offline_replaces_same_version(tmp_path, monkeypatch):
+    """Real pip in a throwaway venv: same-version replacement, hashes, no network."""
+    import subprocess
+    import sys
+
+    venv = tmp_path / 'venv'
+    try:
+        subprocess.run([sys.executable, '-m', 'venv', str(venv)], check=True,
+                       capture_output=True)
+    except subprocess.CalledProcessError:
+        pytest.skip('venv with ensurepip is unavailable')
+    python = venv / 'bin' / 'python'
+
+    def run(code):
+        return subprocess.run([str(python), '-c', code], check=True, capture_output=True,
+                              text=True).stdout.strip()
+
+    bundled_dir, candidate_dir = tmp_path / 'bundled', tmp_path / 'candidate'
+    bundled_dir.mkdir()
+    candidate_dir.mkdir()
+    bundled, bundled_digest = _make_wheel(bundled_dir, 'example', '1.0',
+                                          files={'example.py': "ORIGIN = 'bundled'\n"})
+    candidate, candidate_digest = _make_wheel(candidate_dir, 'example', '1.0',
+                                              files={'example.py': "ORIGIN = 'candidate'\n"})
+    retained, retained_digest = _make_wheel(bundled_dir, 'retained', '3.0',
+                                            files={'retained.py': 'X = 1\n'})
+    subprocess.run([str(python), '-m', 'pip', 'install', '--no-index', '--no-deps',
+                    str(bundled), str(retained)], check=True, capture_output=True)
+    assert run('import example; print(example.ORIGIN)') == 'bundled'
+
+    def installed_state():
+        return run('from importlib.metadata import distributions as d;'
+                   'print(sorted((x.metadata["Name"], x.version) for x in d()'
+                   ' if x.metadata["Name"] in ("example", "retained")))')
+
+    before = installed_state()
+    # Run the installer against the throwaway venv, with any network access refused.
+    monkeypatch.setattr(installer, '_require_venv', lambda: None)
+    monkeypatch.setattr(installer.sys, 'executable', str(python))
+    monkeypatch.setattr(installer, 'snapshot', lambda: {'example': ('1.0', ()),
+                                                       'retained': ('3.0', ())})
+    for proxy in ('https_proxy', 'HTTPS_PROXY', 'http_proxy', 'HTTP_PROXY'):
+        monkeypatch.setenv(proxy, 'http://127.0.0.1:9')
+    sums = _write_sums(candidate_dir, [(candidate, candidate_digest)])
+
+    wrong = _write_sums(tmp_path, [(candidate, '0' * 64)])
+    with pytest.raises(ValueError, match='checksum mismatch'):
+        installer.install_artifacts([candidate], wrong)
+    assert run('import example; print(example.ORIGIN)') == 'bundled'
+
+    assert installer.install_artifacts([candidate], sums) == [('example', '1.0')]
+    assert run('import example; print(example.ORIGIN)') == 'candidate'
+    assert installed_state() == before
+
+
+def test_artifact_install_refuses_a_changing_or_unsuitable_environment(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer, 'pip', lambda _: pytest.fail('pip must not run'))
+    whl, digest = _make_wheel(tmp_path, 'example', '1.0')
+    sums = _write_sums(tmp_path, [(whl, digest)])
+
+    def not_a_venv():
+        raise ValueError('Use a dedicated virtualenv')
+
+    monkeypatch.setattr(installer, '_require_venv', not_a_venv)
+    with pytest.raises(ValueError, match='dedicated virtualenv'):
+        installer.install_artifacts([whl], sums)
+
+    monkeypatch.setattr(installer, '_require_venv', lambda: None)
+    states = iter([{}, {'other': ('1', ())}])
+    monkeypatch.setattr(installer, 'snapshot', lambda: next(states))
+    with pytest.raises(ValueError, match='environment changed during preflight'):
+        installer.install_artifacts([whl], sums)
