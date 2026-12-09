@@ -97,13 +97,26 @@ jobs:
       candidate-artifact: verifier-candidate-dist-${{ github.run_id }}-${{ github.run_attempt }}
       summary-label: Verifier candidate
       artifact-prefix: verifier-candidate
+  default-image:
+    name: System-test default image resolves
+    # Callers of system-test.yml without image-artifact or image-ref pull DEFAULT_IMAGE_REF (#313).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Resolve the default runtime image digest on ghcr
+        run: python3 .github/actions/system-test/system_test.py check-default-image
   verification-gate:
     name: Repository verification gate
     # Always runs, so a failed or cancelled job still reports this required check.
     # Only the skips listed per event in ALLOWED_SKIPS pass; every other job must succeed.
     # Adding a verification job to this workflow requires adding it to `needs` here.
     if: always()
-    needs: [verify, development, integration]
+    needs: [verify, development, integration, default-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {}

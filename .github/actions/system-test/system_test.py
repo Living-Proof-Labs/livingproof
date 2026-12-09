@@ -11,6 +11,8 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 
 ACTION_DIR = Path(__file__).resolve().parent
 if str(ACTION_DIR) not in sys.path:
@@ -19,9 +21,21 @@ if str(ACTION_DIR) not in sys.path:
 import check_sim_run  # noqa: E402
 import check_system_run  # noqa: E402
 
+# Callers that pass neither image-artifact nor image-ref pull this image (#313). It must be a
+# published multi-arch release index; the verify workflow's default-image job resolves it on
+# ghcr so a digest that does not exist fails CI instead of every downstream caller.
 DEFAULT_IMAGE_REF = (
-    "ghcr.io/living-proof-labs/livingproof:4.7.1"
-    "@sha256:04f3d587f6d9e0f5f1e7b0e8b36d5b20e9b9b3a7d7b6f2b27b67c5c9e15e1d49"
+    "ghcr.io/living-proof-labs/livingproof:4.8.3"
+    "@sha256:9616a3c49f17d53e06939ae7fe00cdf3acbbd35572917d80c7a4c4c8d662cd8c"
+)
+DEFAULT_IMAGE_PLATFORMS = ("linux/amd64", "linux/arm64")
+IMAGE_REF_PATTERN = re.compile(
+    r"ghcr\.io/(?P<repository>[a-z0-9._/-]+):(?P<tag>[0-9]+\.[0-9]+\.[0-9]+)"
+    r"@(?P<digest>sha256:[0-9a-f]{64})"
+)
+INDEX_MEDIA_TYPES = (
+    "application/vnd.oci.image.index.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
 )
 LOCAL_ARTIFACT_IMAGE = "ghcr.io/living-proof-labs/livingproof:0.0.0-amd64"
 PACKAGE_NAMES = (
@@ -73,6 +87,59 @@ def _verify_archive_checksum(dist_dir: Path, sums_name: str, archive_name: str) 
         raise SystemTestError(
             f"Checksum mismatch for {archive_name}: expected {expected}, got {actual}"
         )
+
+
+def _registry_get(url: str, headers: dict[str, str], opener) -> tuple[dict[str, str], bytes]:
+    request = urllib.request.Request(url, headers=headers)
+    try:
+        with opener(request, timeout=30) as response:
+            return {k.lower(): v for k, v in response.headers.items()}, response.read()
+    except urllib.error.HTTPError as exc:
+        raise SystemTestError(f"GET {url} returned HTTP {exc.code}") from exc
+    except urllib.error.URLError as exc:
+        raise SystemTestError(f"GET {url} failed: {exc.reason}") from exc
+
+
+def resolve_image_ref(
+    image_ref: str = DEFAULT_IMAGE_REF,
+    *,
+    platforms: tuple[str, ...] = DEFAULT_IMAGE_PLATFORMS,
+    opener=urllib.request.urlopen,
+) -> str:
+    """Confirm a ghcr tag@digest exists anonymously, matches its tag and is multi-arch."""
+    match = IMAGE_REF_PATTERN.fullmatch(image_ref)
+    if not match:
+        raise SystemTestError(f"{image_ref} is not a ghcr.io/<repo>:<x.y.z>@sha256:<digest> ref")
+    repository, tag, digest = match["repository"], match["tag"], match["digest"]
+    _, token_body = _registry_get(
+        f"https://ghcr.io/token?scope=repository:{repository}:pull", {}, opener
+    )
+    try:
+        token = json.loads(token_body)["token"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise SystemTestError("ghcr returned no anonymous pull token") from exc
+    headers = {"Authorization": f"Bearer {token}", "Accept": ", ".join(INDEX_MEDIA_TYPES)}
+    base = f"https://ghcr.io/v2/{repository}/manifests"
+    by_digest_headers, body = _registry_get(f"{base}/{digest}", headers, opener)
+    by_tag_headers, _ = _registry_get(f"{base}/{tag}", headers, opener)
+    if by_digest_headers.get("docker-content-digest", digest) != digest:
+        raise SystemTestError(f"ghcr served a different manifest for {digest}")
+    tag_digest = by_tag_headers.get("docker-content-digest", "")
+    if tag_digest != digest:
+        raise SystemTestError(f"tag {tag} resolves to {tag_digest or 'nothing'}, not {digest}")
+    try:
+        index = json.loads(body)
+        found = {
+            f"{item['platform']['os']}/{item['platform']['architecture']}"
+            for item in index["manifests"]
+        }
+    except (ValueError, KeyError, TypeError) as exc:
+        raise SystemTestError(f"{image_ref} is not a multi-platform image index") from exc
+    missing = [platform for platform in platforms if platform not in found]
+    if missing:
+        raise SystemTestError(f"{image_ref} lacks {', '.join(missing)}")
+    print(f"{image_ref} resolves on ghcr with {', '.join(sorted(found))}")
+    return digest
 
 
 def load_image(
@@ -350,6 +417,9 @@ def main(argv: list[str] | None = None) -> int:
     p_load.add_argument("--image-ref", default=os.environ.get("IMAGE_REF", ""))
     p_load.add_argument("--dist-dir", type=Path, default=Path("dist"))
 
+    p_def = sub.add_parser("check-default-image")
+    p_def.add_argument("--image-ref", default=DEFAULT_IMAGE_REF)
+
     p_prep = sub.add_parser("prepare-image")
     p_prep.add_argument("--base-image", default=os.environ.get("BASE_IMAGE", ""))
     p_prep.add_argument(
@@ -408,6 +478,8 @@ def main(argv: list[str] | None = None) -> int:
                 image_ref=args.image_ref,
                 dist_dir=args.dist_dir,
             )
+        elif args.command == "check-default-image":
+            resolve_image_ref(args.image_ref)
         elif args.command == "prepare-image":
             if not args.base_image:
                 raise SystemTestError("--base-image is required")
