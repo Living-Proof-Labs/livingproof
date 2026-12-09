@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 import tools.published_image as published_image  # noqa: E402
 
 WORKFLOW = ROOT / ".github/workflows" / "verify.yml"
+SYSTEM_TEST = ROOT / ".github/workflows" / "system-test.yml"
 PUBLISHED = ROOT / ".github/workflows" / "published-image.yml"
 DISPATCH = ROOT / ".github/workflows" / "dispatch-pypi.yml"
 USES = re.compile(
@@ -27,8 +28,8 @@ USES = re.compile(
     re.MULTILINE,
 )
 ACTION_PINS = {
-    "Living-Proof-Labs/verify-action": ("56bcb1db080eda4296d6f3c4280556f5c6bc0e79", "v1.2.0"),
-    "Living-Proof-Labs/report-action": ("e1a6df141d8cfc2be868532e7a6137ff672e17c7", "v1.1.1"),
+    "Living-Proof-Labs/verify-action": ("84fc464b22b1719042cb3207f290844c862f23b4", "v1.2.1"),
+    "Living-Proof-Labs/report-action": ("850bfc4986d7c6944adfa2a3b4632890e032bd8a", "v1.1.2"),
 }
 RESULTS_ACTION = "Living-Proof-Labs/livingproof-results-github-actions"
 # v2.0.8 retries the artifact zip GET. Later releases still pass.
@@ -37,7 +38,6 @@ RELEASE_CLOSURE = (
     "release-boundary",
     "release",
     "assets",
-    "registry",
     "manifest",
     "publish",
     "consume-public",
@@ -48,6 +48,9 @@ RELEASE_CLOSURE = (
 
 
 def _job_text(name, path=WORKFLOW):
+    if path == WORKFLOW and name == "integration":
+        path = SYSTEM_TEST
+        name = "system-test"
     text = path.read_text()
     rest = text.split(f"\n  {name}:\n", 1)[1]
     lines = rest.splitlines()
@@ -96,13 +99,22 @@ def test_results_action_pin_is_at_least_the_retry_release():
         assert Version(tag[1:]) >= RESULTS_ACTION_FLOOR, f"{name} comment {tag} is below v2.0.8"
 
 
-def test_integration_does_not_gate_release():
-    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+def test_integration_gates_registry_and_verifier_candidate_is_not_required():
+    text = WORKFLOW.read_text()
+    assert "breaking-change" not in text
+    jobs = yaml.safe_load(text)["jobs"]
     assert _needs(jobs["integration"]) == ["verify"]
+    assert jobs["integration"]["uses"] == "./.github/workflows/system-test.yml"
+    assert "integration" in _needs(jobs["registry"])
+    assert "integration" in _needs(jobs["verification-gate"])
     assert [name for name in RELEASE_CLOSURE if name not in jobs] == []
     for name in RELEASE_CLOSURE:
         assert "integration" not in _needs(jobs[name])
-    assert "integration" in _needs(jobs["verification-gate"])
+    verifier_job = jobs["system-test-verifier"]
+    assert verifier_job["name"] == "system-test (verifier candidate, not required)"
+    assert verifier_job["uses"] == "./.github/workflows/system-test.yml"
+    assert "system-test-verifier" not in _needs(jobs["verification-gate"])
+    assert "system-test-verifier" not in _needs(jobs["registry"])
 
 
 def test_stable_manual_publishes_the_integration_report():
@@ -129,11 +141,14 @@ def test_stable_manual_publishes_the_integration_report():
     assert "-C artifacts/docs/html" in steps[package_at]["run"]
     assert text.count("uses: actions/deploy-pages@") == 1
     assert _needs(jobs["documentation"]) == ["stable-manual"]
-    assert jobs["integration"]["outputs"]["report-name"] == "${{ steps.record.outputs.report-name }}"
+    st = yaml.safe_load(SYSTEM_TEST.read_text())
+    assert st[True]["workflow_call"]["outputs"]["report-name"]["value"] == (
+        "${{ jobs.system-test.outputs.report-name }}"
+    )
 
 
 def _integration():
-    return yaml.safe_load(WORKFLOW.read_text())["jobs"]["integration"]
+    return yaml.safe_load(SYSTEM_TEST.read_text())["jobs"]["system-test"]
 
 
 def _verdict_gate():
@@ -250,13 +265,21 @@ def test_only_the_pass_cell_sets_outputs_stable_manual_consumes(tmp_path):
         output = tmp_path / f"{mock}.out"
         subprocess.run(
             ["bash", "-c", record["run"]],
+            check=True,
             capture_output=True,
             text=True,
             env={
                 **os.environ,
                 "MOCK": mock,
+                "LABEL": "integration",
+                "PREFIX": "integration",
+                "CANDIDATE_ARTIFACT": "",
                 "VERDICT": verdict,
                 "RUN_ID": "run-1",
+                "EXPECTED_VERIFIER": "11.2.0",
+                "WHEEL_NAME": "",
+                "WHEEL_SHA256": "",
+                "JOB_STATUS": "success",
                 "GITHUB_OUTPUT": str(output),
                 "GITHUB_RUN_ID": "100",
                 "GITHUB_RUN_ATTEMPT": "1",
@@ -303,7 +326,7 @@ def test_integration_stages_with_the_image_adapter():
 
 
 def test_integration_matrix_artifacts_are_unique_per_case():
-    job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["integration"]
+    job = yaml.safe_load(SYSTEM_TEST.read_text())["jobs"]["system-test"]
     matrix = job["strategy"]["matrix"]
     assert matrix["mock"] == ["pass", "fail", "advisory"]
     assert {row["mock"]: row["verdict"] for row in matrix["include"]} == {
@@ -318,13 +341,19 @@ def test_integration_matrix_artifacts_are_unique_per_case():
     assert verify["with"]["output"] == "${{ runner.temp }}/integration-results-${{ matrix.mock }}"
     assert results["with"]["path"] == "${{ runner.temp }}/integration-stage-${{ matrix.mock }}"
     assert results["with"]["name"] == (
-        "integration-results-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}")
-    assert report["if"] == "matrix.mock == 'pass'"
+        "${{ inputs.artifact-prefix }}-results-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}")
+    assert report["if"] == "matrix.mock == 'pass' && inputs.candidate-artifact == ''"
     assert report["with"]["output"] == "${{ runner.temp }}/integration-report-${{ matrix.mock }}"
-    assert upload["if"] == "matrix.mock != 'pass'"
+    # hashFiles() only sees GITHUB_WORKSPACE, never runner.temp, so gating on it silently
+    # skipped every fail and advisory report upload. Gate on the assemble step instead.
+    assert "hashFiles" not in upload["if"]
+    assert upload["if"] == "always() && steps.assemble.outcome == 'success'"
+    assemble = next(step for step in steps if step.get("id") == "assemble")
+    assert assemble["if"] == "matrix.mock != 'pass' || inputs.candidate-artifact != ''"
+    assert upload["with"]["if-no-files-found"] == "error"
     assert upload["with"]["path"] == "${{ runner.temp }}/integration-report-${{ matrix.mock }}"
     assert upload["with"]["name"] == (
-        "livingproof-report-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}")
+        "${{ inputs.artifact-prefix }}-report-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}")
 
 
 ROOT_DIGEST = "ab" * 32
@@ -742,7 +771,7 @@ def _job_steps(path, name):
     return yaml.safe_load(path.read_text())["jobs"][name]["steps"]
 
 
-@pytest.mark.parametrize("path", [WORKFLOW, PUBLISHED], ids=lambda path: path.name)
+@pytest.mark.parametrize("path", [SYSTEM_TEST, PUBLISHED], ids=lambda path: path.name)
 def test_every_cell_runs_the_mock_simulator(path):
     step = _verify_step(path)
     assert step["with"]["robot"] == "mock"
@@ -756,9 +785,7 @@ def test_every_cell_runs_the_mock_simulator(path):
 
 def test_verdict_gates_call_the_sim_check_script():
     gate = _verdict_gate()["run"]
-    assert 'python3 tools/check_sim_run.py "$RUN_JSON" --name mock' in gate
-    # It runs for every matrix cell, ahead of the advisory-only branch.
-    assert gate.index("check_sim_run.py") < gate.index("INCONCLUSIVE is also")
+    assert gate == "python3 tools/system_test.py verify-verdict"
     published = next(step for step in _job_steps(PUBLISHED, "published-image")
                      if step.get("name") == "Require a recorded PASS")
     assert 'python3 tools/check_sim_run.py "$RUN_JSON" --name mock' in published["run"]
@@ -770,18 +797,20 @@ def test_summary_prints_the_simulator_and_its_package_version():
     record = next(step for step in _integration()["steps"]
                   if step.get("id") == "record")
     assert record["env"]["RUN_JSON"] == "${{ steps.verify.outputs.run_json }}"
-    assert 'python3 tools/check_sim_run.py "$RUN_JSON" --name mock' in record["run"]
-    assert '"livingproof-sim",' in record["run"]
-    assert "GITHUB_STEP_SUMMARY" in record["run"]
+    assert record["run"] == "python3 tools/system_test.py record"
+    system_test_py = (ROOT / "tools/system_test.py").read_text()
+    assert '"livingproof-sim"' in system_test_py
+    assert "GITHUB_STEP_SUMMARY" in system_test_py
 
 
 def test_in_run_image_lists_the_mock_simulator():
     step = next(step for step in _integration()["steps"]
-                if step.get("name") == "Require the mock simulator in the image")
-    assert 'group="livingproof.sims"' in step["run"]
-    assert '"mock" in names' in step["run"]
-    assert "|| true" not in step["run"]
+                if step.get("id") == "descriptor")
+    assert step["run"] == "python3 tools/system_test.py check-image"
     assert "continue-on-error" not in step
+    system_test_py = (ROOT / "tools/system_test.py").read_text()
+    assert 'group="livingproof.sims"' in system_test_py
+    assert '"mock" in names' in system_test_py
 
 
 def test_integration_fixture_names_a_world_for_the_simulator():

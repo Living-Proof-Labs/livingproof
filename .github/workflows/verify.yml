@@ -53,230 +53,50 @@ jobs:
           path: artifacts/devcontainer-tests.xml
   integration:
     needs: verify
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    uses: ./.github/workflows/system-test.yml
     permissions:
       contents: read
       actions: read
-    # One job definition for pass, fail, and advisory. Matrix outputs combine:
-    # only the pass case sets report-name and verdict, and an empty value does
-    # not override that. report-action v1.1.1 always uploads
-    # livingproof-report-<run>-<attempt> and does not set overwrite, so only
-    # the pass case calls it. Fail and advisory upload their own report names.
-    strategy:
-      fail-fast: false
-      matrix:
-        mock: [pass, fail, advisory]
-        include:
-          - mock: pass
-            verdict: PASS
-          - mock: fail
-            verdict: FAIL
-          - mock: advisory
-            verdict: INCONCLUSIVE
-    outputs:
-      report-name: ${{ steps.record.outputs.report-name }}
-      verdict: ${{ steps.record.outputs.verdict }}
+    with:
+      image-artifact: packages-0.0.0-amd64
+      summary-label: Integration run
+      artifact-prefix: integration
+  verifier-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: packages-0.0.0-amd64
-          path: dist
-      - name: Check and load the in-run runtime image
-        run: |
-          set -euo pipefail
-          (cd dist && sha256sum --ignore-missing -c SHA256SUMS-amd64)
-          docker load -i dist/image-amd64.tar
-      - name: Put the in-run image command first on PATH
-        run: |
-          set -euo pipefail
-          echo "IMAGE=ghcr.io/living-proof-labs/livingproof:0.0.0-amd64" >> "$GITHUB_ENV"
-          IMAGE=ghcr.io/living-proof-labs/livingproof:0.0.0-amd64 bash tools/image_cli_shim.sh
-      - name: Resolve the mock evaluator descriptor
-        id: descriptor
-        run: |
-          set -euo pipefail
-          path=$(docker run --rm --entrypoint python "$IMAGE" -c 'from livingproof_evaluator_mock import DESCRIPTORS_ROOT; print(DESCRIPTORS_ROOT / "mock-evaluator-${{ matrix.mock }}.json")')
-          echo "path=$path" >> "$GITHUB_OUTPUT"
-      - name: Require the mock simulator in the image
-        run: |
-          set -euo pipefail
-          docker run --rm --entrypoint python "$IMAGE" -c '
-          from importlib.metadata import entry_points
-          names = sorted(item.name for item in entry_points(group="livingproof.sims"))
-          print("livingproof.sims:", ", ".join(names) or "(none)")
-          raise SystemExit(0 if "mock" in names else 1)
-          '
-      - name: Run verify-action on the in-run image
-        id: verify
-        uses: Living-Proof-Labs/verify-action@56bcb1db080eda4296d6f3c4280556f5c6bc0e79 # v1.2.0
-        with:
-          config: tests/fixtures/integration/config.json
-          output: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
-          evaluators: ${{ steps.descriptor.outputs.path }}
-          robot: mock
-          sim: mock
-      - name: Require the expected verdict
+      - name: Download latest released livingproof-verifier wheel and SHA256SUMS
         env:
-          VERDICT: ${{ steps.verify.outputs.verdict }}
-          EXPECTED: ${{ matrix.verdict }}
-          RUN_ID: ${{ steps.verify.outputs.run_id }}
-          RUN_JSON: ${{ steps.verify.outputs.run_json }}
-          MOCK: ${{ matrix.mock }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [[ "$VERDICT" != "$EXPECTED" || -z "$RUN_ID" || ! -f "$RUN_JSON" ]]; then
-            printf 'Expected verdict %s, a non-empty run_id, and an existing run_json file; got verdict=%s run_id=%s run_json=%s\n' \
-              "$EXPECTED" "${VERDICT:-}" "${RUN_ID:-}" "${RUN_JSON:-}" >&2
-            exit 1
-          fi
-          # Every cell runs the mock simulator and has to show it in run.json.
-          python3 tools/check_sim_run.py "$RUN_JSON" --name mock
-          # INCONCLUSIVE is also the fallback for a result with no recognised verdict.
-          # The advisory cell has to carry the advisory evaluator's own output.
-          if [[ "$MOCK" == advisory ]]; then
-            python - "$RUN_JSON" <<'PY'
-          import json
-          import os
-          import sys
-
-          path = sys.argv[1]
-          run = json.load(open(path))
-          results = [
-              item for item in run.get("artifacts") or []
-              if isinstance(item, dict) and item.get("role") == "evaluator-result"
-          ]
-          if len(results) != 1:
-              raise SystemExit(
-                  f"advisory cell expected one evaluator result, found {len(results)}"
-              )
-          relative = results[0].get("path")
-          if not isinstance(relative, str) or not relative:
-              raise SystemExit("advisory evaluator result has no path")
-          payload = json.load(open(os.path.join(os.path.dirname(path), relative)))
-          advisory = payload.get("advisory") if isinstance(payload, dict) else None
-          if not isinstance(advisory, dict) or not advisory:
-              raise SystemExit("advisory evaluator result has no advisory key")
-          PY
-          fi
-      - name: Stage the verification results
-        env:
-          MOCK: ${{ matrix.mock }}
-        run: |
-          set -euo pipefail
-          livingproof results-github-actions stage \
-            --source "$RUNNER_TEMP/integration-results-${MOCK}" \
-            --output "$RUNNER_TEMP/integration-stage-${MOCK}"
-      - name: Record the image results adapter version
-        run: |
-          set -euo pipefail
-          version=$(livingproof results-github-actions --version)
-          {
-            echo "### Image results adapter"
-            echo
-            echo "- \`$version\`"
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload the staged results
-        id: upload-results
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+          mkdir -p candidate-dist
+          gh release download -R Living-Proof-Labs/livingproof-verifier \
+            --pattern '*.whl' --pattern 'SHA256SUMS' --dir candidate-dist
+          (cd candidate-dist && sha256sum --ignore-missing -c SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: integration-results-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/integration-stage-${{ matrix.mock }}
+          name: verifier-candidate-dist-${{ github.run_id }}-${{ github.run_attempt }}
+          path: candidate-dist/
           if-no-files-found: error
           retention-days: 14
-      - name: Assemble and upload the pass report
-        if: matrix.mock == 'pass'
-        uses: Living-Proof-Labs/report-action@e1a6df141d8cfc2be868532e7a6137ff672e17c7 # v1.1.1
-        with:
-          target: ${{ github.repository }}#${{ steps.upload-results.outputs.artifact-id }}
-          output: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
-      - name: Assemble the fail or advisory report in the image
-        if: matrix.mock != 'pass'
-        env:
-          RESULTS: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
-          OUTPUT: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
-        run: livingproof report assemble --results-dir "$RESULTS" --output "$OUTPUT"
-      - name: Upload the case report
-        if: matrix.mock != 'pass'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: livingproof-report-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
-          include-hidden-files: true
-          if-no-files-found: error
-          retention-days: 14
-      - name: Check the publish folder
-        env:
-          PUBLISH: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
-          RUN_ID: ${{ steps.verify.outputs.run_id }}
-          EXPECTED: ${{ matrix.verdict }}
-        run: |
-          set -euo pipefail
-          test -s "$PUBLISH/index.html"
-          test -s "$PUBLISH/index.json"
-          test -f "$PUBLISH/.nojekyll"
-          test -n "$RUN_ID"
-          test -s "$PUBLISH/runs/$RUN_ID/run.json"
-          python - "$EXPECTED" "$PUBLISH/runs/$RUN_ID/run.json" <<'PY'
-          import json
-          import sys
-          expected, path = sys.argv[1], sys.argv[2]
-          verdict = json.load(open(path))["verdict"]
-          if verdict != expected:
-              raise SystemExit(f"run.json verdict {verdict!r} != expected {expected!r}")
-          PY
-      - name: Record the integration run
-        id: record
-        env:
-          MOCK: ${{ matrix.mock }}
-          RUN_ID: ${{ steps.verify.outputs.run_id }}
-          VERDICT: ${{ steps.verify.outputs.verdict }}
-          RESULTS_ARTIFACT: integration-results-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}
-          RUN_JSON: ${{ steps.verify.outputs.run_json }}
-        run: |
-          set -euo pipefail
-          if [[ "$MOCK" == pass ]]; then
-            report_name="livingproof-report-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-            echo "report-name=$report_name" >> "$GITHUB_OUTPUT"
-            echo "verdict=$VERDICT" >> "$GITHUB_OUTPUT"
-          else
-            report_name="livingproof-report-${MOCK}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          fi
-          image_id=$(docker image inspect --format '{{.Id}}' "$IMAGE")
-          versions=$(docker run --rm --entrypoint python "$IMAGE" -c '
-          import importlib.metadata as m
-          names = (
-              "livingproof",
-              "livingproof-verifier",
-              "livingproof-results",
-              "livingproof-robot",
-              "livingproof-sim",
-              "livingproof-evaluator",
-              "livingproof-reporter",
-          )
-          for name in names:
-              print(f"{name} {m.version(name)}")
-          ')
-          {
-            echo "### Integration run ($MOCK)"
-            echo
-            echo "- Image: \`$IMAGE\`"
-            echo "- Image id: \`$image_id\`"
-            echo "- Case: $MOCK"
-            echo "- Run id: \`$RUN_ID\`"
-            echo "- Verdict: $VERDICT"
-            echo "- Results artifact: \`$RESULTS_ARTIFACT\`"
-            echo "- Report artifact: \`$report_name\`"
-            python3 tools/check_sim_run.py "$RUN_JSON" --name mock
-            echo
-            echo '```'
-            printf '%s\n' "$versions"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+  system-test-verifier:
+    name: system-test (verifier candidate, not required)
+    needs: [verify, verifier-candidate]
+    uses: ./.github/workflows/system-test.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      image-artifact: packages-0.0.0-amd64
+      candidate-artifact: verifier-candidate-dist-${{ github.run_id }}-${{ github.run_attempt }}
+      summary-label: Verifier candidate
+      artifact-prefix: verifier-candidate
   verification-gate:
     name: Repository verification gate
     # Always runs, so a failed or cancelled job still reports this required check.
@@ -761,7 +581,7 @@ jobs:
         if: failure()
         run: echo "::warning::Optional Debian public download or install did not pass; required Python and image checks are independent."
   registry:
-    needs: [release, assets]
+    needs: [release, assets, integration]
     if: needs.release.outputs.draft-created == 'true'
     strategy:
       fail-fast: false
