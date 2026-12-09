@@ -1,4 +1,45 @@
 # SPDX-License-Identifier: Apache-2.0
+# Reusable end-to-end mock system test for Living Proof Labs Python packages.
+#
+# Caller pattern for component repositories:
+#
+#   jobs:
+#     release-candidate:
+#       if: github.event_name == 'pull_request' && github.base_ref == 'main'
+#       permissions: { contents: read }
+#       uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release-candidate.yml@<tag>
+#     package-candidate:
+#       needs: [release-candidate]
+#       if: ${{ !cancelled() && (needs.release-candidate.result == 'success' || needs.release-candidate.result == 'skipped') }}
+#       runs-on: ubuntu-24.04
+#       container:
+#         # Pinned build image supplying Python, uv, and git:
+#         image: ghcr.io/living-proof-labs/pypi-action:<version>@sha256:<digest>
+#       permissions: { contents: read }
+#       outputs:
+#         version: ${{ steps.package.outputs.version }}
+#         wheel-name: ${{ steps.package.outputs.wheel-name }}
+#         wheel-sha256: ${{ steps.package.outputs.wheel-sha256 }}
+#       steps:
+#         - uses: actions/checkout@<sha> # <tag>
+#           with: { fetch-depth: 0, fetch-tags: true, persist-credentials: false }
+#         - id: package
+#           uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@<sha> # <tag>
+#           with:
+#             version: ${{ needs.release-candidate.outputs.pep440-version }}
+#             smoke-import: <package_import_name>
+#         - uses: actions/upload-artifact@<sha> # <tag>
+#           with:
+#             name: candidate-dist-${{ github.run_id }}-${{ github.run_attempt }}
+#             path: dist/
+#             if-no-files-found: error
+#             retention-days: 14
+#     system-test:
+#       needs: [package-candidate]
+#       uses: Living-Proof-Labs/livingproof/.github/workflows/system-test.yml@<tag>
+#       permissions: { contents: read, actions: read }
+#       with:
+#         candidate-artifact: candidate-dist-${{ github.run_id }}-${{ github.run_attempt }}
 name: System test
 on:
   workflow_call:

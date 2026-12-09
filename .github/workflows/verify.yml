@@ -63,26 +63,32 @@ jobs:
       artifact-prefix: integration
   verifier-candidate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    container:
+      image: ghcr.io/living-proof-labs/pypi-action:1.2.0@sha256:0ddccfba1d6c13f37c59c80483059bfbab6a7e186594965b97447e971351d268
+    timeout-minutes: 15
     permissions:
       contents: read
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      wheel-name: ${{ steps.package.outputs.wheel-name }}
+      wheel-sha256: ${{ steps.package.outputs.wheel-sha256 }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
         with:
+          repository: Living-Proof-Labs/livingproof-verifier
+          fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
-      - name: Download latest released livingproof-verifier wheel and SHA256SUMS
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          mkdir -p candidate-dist
-          gh release download -R Living-Proof-Labs/livingproof-verifier \
-            --pattern '*.whl' --pattern 'SHA256SUMS' --dir candidate-dist
-          (cd candidate-dist && sha256sum --ignore-missing -c SHA256SUMS)
+      - name: Build candidate wheel, source archive, and checksums
+        id: package
+        uses: Living-Proof-Labs/pypi-action/.github/actions/package-python@6d062b87d3c811eaf9e7a0535c149c9a7d9e3ff6 # v1.2.0
+        with:
+          version: 99.0.0.dev${{ github.run_number }}
+          smoke-import: livingproof_verifier
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: verifier-candidate-dist-${{ github.run_id }}-${{ github.run_attempt }}
-          path: candidate-dist/
+          path: dist/
           if-no-files-found: error
           retention-days: 14
   system-test-verifier:

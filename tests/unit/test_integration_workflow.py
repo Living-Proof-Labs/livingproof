@@ -824,3 +824,44 @@ def test_gate_rejects_a_run_without_the_simulator(tmp_path):
     no_file = _run_gate("PASS", "PASS", _write_run(tmp_path / "none", "PASS", observation=False))
     assert no_file.returncode != 0
     assert "sim-observations.mcap" in no_file.stderr
+
+
+def test_verifier_candidate_builds_with_package_python():
+    text = WORKFLOW.read_text()
+    job = yaml.safe_load(text)["jobs"]["verifier-candidate"]
+    image = job["container"]["image"]
+    assert re.fullmatch(
+        r"ghcr\.io/living-proof-labs/pypi-action:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}",
+        image,
+    ), image
+    assert job["outputs"] == {
+        "version": "${{ steps.package.outputs.version }}",
+        "wheel-name": "${{ steps.package.outputs.wheel-name }}",
+        "wheel-sha256": "${{ steps.package.outputs.wheel-sha256 }}",
+    }
+    pkg_step = next(step for step in job["steps"] if step.get("id") == "package")
+    uses_match = re.fullmatch(
+        r"Living-Proof-Labs/pypi-action/\.github/actions/package-python@([0-9a-f]{40})",
+        pkg_step["uses"],
+    )
+    assert uses_match, pkg_step["uses"]
+    assert pkg_step["with"]["smoke-import"] == "livingproof_verifier"
+    assert pkg_step["with"]["version"]
+    upload_step = next(
+        step for step in job["steps"]
+        if (step.get("uses") or "").startswith("actions/upload-artifact@")
+    )
+    assert upload_step["with"]["path"] == "dist/"
+    assert upload_step["with"]["name"] == (
+        "verifier-candidate-dist-${{ github.run_id }}-${{ github.run_attempt }}"
+    )
+
+
+def test_system_test_header_documents_caller_pattern():
+    header = SYSTEM_TEST.read_text().split("\nname:", 1)[0]
+    assert "semantic-release-candidate.yml" in header
+    assert "Living-Proof-Labs/pypi-action/.github/actions/package-python@" in header
+    assert "needs.release-candidate.outputs.pep440-version" in header
+    assert "smoke-import:" in header
+    assert "candidate-artifact:" in header
+
