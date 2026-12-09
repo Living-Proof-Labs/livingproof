@@ -199,12 +199,21 @@ def _write_run(folder, verdict, artifacts=(), simulator=SIMULATOR, observation=T
     return run_json
 
 
+def _caller_workspace(base: Path) -> Path:
+    ws = base / "_caller_ws"
+    ws.mkdir(parents=True, exist_ok=True)
+    link = ws / "_livingproof"
+    if not link.exists():
+        link.symlink_to(ROOT)
+    return ws
+
+
 def _run_gate(verdict, expected, run_json, mock="pass"):
     return subprocess.run(
         ["bash", "-c", _verdict_gate()["run"]],
         capture_output=True,
         text=True,
-        cwd=ROOT,
+        cwd=_caller_workspace(run_json.parent),
         env={
             **os.environ,
             "VERDICT": verdict,
@@ -268,6 +277,7 @@ def test_only_the_pass_cell_sets_outputs_stable_manual_consumes(tmp_path):
             check=True,
             capture_output=True,
             text=True,
+            cwd=_caller_workspace(tmp_path),
             env={
                 **os.environ,
                 "MOCK": mock,
@@ -349,7 +359,7 @@ def test_integration_matrix_artifacts_are_unique_per_case():
     assert "hashFiles" not in upload["if"]
     assert upload["if"] == "always() && steps.assemble.outcome == 'success'"
     assemble = next(step for step in steps if step.get("id") == "assemble")
-    assert assemble["if"] == "matrix.mock != 'pass' || inputs.candidate-artifact != ''"
+    assert assemble["if"] == "always() && steps.verify.outputs.run_id != '' && (matrix.mock != 'pass' || inputs.candidate-artifact != '')"
     assert upload["with"]["if-no-files-found"] == "error"
     assert upload["with"]["path"] == "${{ runner.temp }}/integration-report-${{ matrix.mock }}"
     assert upload["with"]["name"] == (
@@ -541,7 +551,7 @@ def test_published_image_follows_release_without_gating_it():
 def test_published_image_runs_the_shared_shim_by_digest():
     text = _job_text("published-image", PUBLISHED)
     assert "bash tools/image_cli_shim.sh" in text
-    assert "bash tools/image_cli_shim.sh" in _job_text("integration")
+    assert "bash _livingproof/tools/image_cli_shim.sh" in _job_text("integration")
     assert list(ROOT.rglob("*cli_shim.sh")) == [ROOT / "tools" / "image_cli_shim.sh"]
     assert "IMAGE=ghcr.io/living-proof-labs/livingproof:${{" not in text
     assert "livingproof:$VERSION" not in text
@@ -785,7 +795,7 @@ def test_every_cell_runs_the_mock_simulator(path):
 
 def test_verdict_gates_call_the_sim_check_script():
     gate = _verdict_gate()["run"]
-    assert gate == "python3 tools/system_test.py verify-verdict"
+    assert gate == "python3 _livingproof/tools/system_test.py verify-verdict"
     published = next(step for step in _job_steps(PUBLISHED, "published-image")
                      if step.get("name") == "Require a recorded PASS")
     assert 'python3 tools/check_sim_run.py "$RUN_JSON" --name mock' in published["run"]
@@ -797,7 +807,7 @@ def test_summary_prints_the_simulator_and_its_package_version():
     record = next(step for step in _integration()["steps"]
                   if step.get("id") == "record")
     assert record["env"]["RUN_JSON"] == "${{ steps.verify.outputs.run_json }}"
-    assert record["run"] == "python3 tools/system_test.py record"
+    assert record["run"] == "python3 _livingproof/tools/system_test.py record"
     system_test_py = (ROOT / "tools/system_test.py").read_text()
     assert '"livingproof-sim"' in system_test_py
     assert "GITHUB_STEP_SUMMARY" in system_test_py
@@ -806,7 +816,7 @@ def test_summary_prints_the_simulator_and_its_package_version():
 def test_in_run_image_lists_the_mock_simulator():
     step = next(step for step in _integration()["steps"]
                 if step.get("id") == "descriptor")
-    assert step["run"] == "python3 tools/system_test.py check-image"
+    assert step["run"] == "python3 _livingproof/tools/system_test.py check-image"
     assert "continue-on-error" not in step
     system_test_py = (ROOT / "tools/system_test.py").read_text()
     assert 'group="livingproof.sims"' in system_test_py
@@ -827,3 +837,47 @@ def test_gate_rejects_a_run_without_the_simulator(tmp_path):
     no_file = _run_gate("PASS", "PASS", _write_run(tmp_path / "none", "PASS", observation=False))
     assert no_file.returncode != 0
     assert "sim-observations.mcap" in no_file.stderr
+
+
+def _external_caller_problems(workflow_text):
+    problems = []
+    doc = yaml.safe_load(workflow_text)
+    steps = doc["jobs"]["system-test"]["steps"]
+    checkout = next(
+        (s for s in steps if str(s.get("uses", "")).startswith("actions/checkout@")),
+        None,
+    )
+    if checkout is None:
+        return ["missing-checkout"]
+    with_cfg = checkout.get("with") or {}
+    if with_cfg.get("repository") != "Living-Proof-Labs/livingproof":
+        problems.append("wrong-repository")
+    if with_cfg.get("ref") != "${{ github.workflow_sha }}":
+        problems.append("wrong-ref")
+    if with_cfg.get("path") != "_livingproof":
+        problems.append("wrong-path")
+
+    verify_step = next((s for s in steps if s.get("id") == "verify"), None)
+    if (verify_step or {}).get("with", {}).get("config") != "_livingproof/tests/fixtures/integration/config.json":
+        problems.append("caller-config-path")
+
+    for step in steps:
+        run = step.get("run") or ""
+        if re.search(r"(?<![_a-zA-Z0-9/])tools/", run):
+            problems.append(f"caller-tools-path:{step.get('name') or step.get('id')}")
+    return problems
+
+
+def test_system_test_resolves_helpers_from_livingproof_checkout():
+    text = SYSTEM_TEST.read_text()
+    assert _external_caller_problems(text) == []
+    reverted_repo = text.replace("          repository: Living-Proof-Labs/livingproof\n", "", 1)
+    assert "wrong-repository" in _external_caller_problems(reverted_repo)
+    reverted_path = text.replace("python3 _livingproof/tools/system_test.py load-image", "python3 tools/system_test.py load-image", 1)
+    assert any(p.startswith("caller-tools-path") for p in _external_caller_problems(reverted_path))
+
+
+def test_system_test_assembles_case_report_with_always():
+    steps = _job_steps(SYSTEM_TEST, "system-test")
+    assemble = next(s for s in steps if s.get("id") == "assemble")
+    assert assemble["if"].startswith("always() && steps.verify.outputs.run_id != ''")

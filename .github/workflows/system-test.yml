@@ -78,7 +78,9 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          repository: Living-Proof-Labs/livingproof
+          ref: ${{ github.workflow_sha }}
+          path: _livingproof
           persist-credentials: false
       - name: Download in-run runtime image artifact
         if: inputs.image-artifact != ''
@@ -91,7 +93,7 @@ jobs:
         env:
           IMAGE_ARTIFACT: ${{ inputs.image-artifact }}
           IMAGE_REF: ${{ inputs.image-ref }}
-        run: python3 tools/system_test.py load-image
+        run: python3 _livingproof/tools/system_test.py load-image
       - name: Download candidate wheel artifact
         if: inputs.candidate-artifact != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -104,24 +106,24 @@ jobs:
           CANDIDATE_ARTIFACT: ${{ inputs.candidate-artifact }}
           BASE_IMAGE: ${{ steps.base-image.outputs.image }}
           MOCK: ${{ matrix.mock }}
-        run: python3 tools/system_test.py prepare-image
+        run: python3 _livingproof/tools/system_test.py prepare-image
       - name: Put the tested image command first on PATH
         env:
           TEST_IMAGE: ${{ steps.candidate.outputs.image }}
         run: |
           set -euo pipefail
           echo "IMAGE=$TEST_IMAGE" >> "$GITHUB_ENV"
-          IMAGE="$TEST_IMAGE" bash tools/image_cli_shim.sh
+          IMAGE="$TEST_IMAGE" bash _livingproof/tools/image_cli_shim.sh
       - name: Require the mock simulator and resolve evaluator descriptor
         id: descriptor
         env:
           MOCK: ${{ matrix.mock }}
-        run: python3 tools/system_test.py check-image
+        run: python3 _livingproof/tools/system_test.py check-image
       - name: Run verify-action on the tested image
         id: verify
         uses: Living-Proof-Labs/verify-action@84fc464b22b1719042cb3207f290844c862f23b4 # v1.2.1
         with:
-          config: tests/fixtures/integration/config.json
+          config: _livingproof/tests/fixtures/integration/config.json
           output: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
           evaluators: ${{ steps.descriptor.outputs.path }}
           robot: mock
@@ -133,7 +135,7 @@ jobs:
           RUN_ID: ${{ steps.verify.outputs.run_id }}
           RUN_JSON: ${{ steps.verify.outputs.run_json }}
           MOCK: ${{ matrix.mock }}
-        run: python3 tools/system_test.py verify-verdict
+        run: python3 _livingproof/tools/system_test.py verify-verdict
       - name: Verify verifier version and MCAP observations
         env:
           EXPECTED: ${{ matrix.verdict }}
@@ -146,7 +148,7 @@ jobs:
           rel_run="${RUN_JSON#${results_dir}/}"
           docker run --rm --network none \
             -v "${results_dir}:/mnt/results:ro" \
-            -v "$PWD/tools:/mnt/tools:ro" \
+            -v "$PWD/_livingproof/tools:/mnt/tools:ro" \
             --entrypoint /opt/livingproof/bin/python \
             "$IMAGE" \
             /mnt/tools/check_system_run.py verify-run "/mnt/results/${rel_run}" \
@@ -184,7 +186,7 @@ jobs:
           output: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
       - name: Assemble the report in the image
         id: assemble
-        if: matrix.mock != 'pass' || inputs.candidate-artifact != ''
+        if: always() && steps.verify.outputs.run_id != '' && (matrix.mock != 'pass' || inputs.candidate-artifact != '')
         env:
           RESULTS: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
           OUTPUT: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
@@ -208,7 +210,7 @@ jobs:
           set -euo pipefail
           docker run --rm --network none \
             -v "${PUBLISH}:/mnt/publish:ro" \
-            -v "$PWD/tools:/mnt/tools:ro" \
+            -v "$PWD/_livingproof/tools:/mnt/tools:ro" \
             --entrypoint /opt/livingproof/bin/python \
             "$IMAGE" \
             /mnt/tools/check_system_run.py verify-report /mnt/publish \
@@ -232,4 +234,4 @@ jobs:
           RESULTS_ARTIFACT: ${{ inputs.artifact-prefix }}-results-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}
           RUN_JSON: ${{ steps.verify.outputs.run_json }}
           JOB_STATUS: ${{ job.status }}
-        run: python3 tools/system_test.py record
+        run: python3 _livingproof/tools/system_test.py record
