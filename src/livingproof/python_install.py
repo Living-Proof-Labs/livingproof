@@ -17,6 +17,7 @@ import zipfile
 
 import click
 from packaging.requirements import Requirement
+from packaging.specifiers import SpecifierSet
 from packaging.tags import sys_tags
 from packaging.utils import canonicalize_name, parse_wheel_filename
 from packaging.version import Version
@@ -230,8 +231,26 @@ def _read_wheel_metadata(wheel_path):
     if not raw_name or not raw_version:
         raise ValueError(f'Wheel {wheel_path.name} metadata is missing Name or Version.')
     name, version = identity(raw_name, raw_version)
+    requires_python = parsed.get('Requires-Python')
     requires = tuple(parsed.get_all('Requires-Dist') or ())
-    return name, version, requires
+    return name, version, requires, requires_python
+
+
+def _stage_artifact(artifact, work, expected_digest):
+    """Copy a wheel into ``work`` while hashing the copied bytes; return the staged path.
+
+    Everything after this point (metadata, plan, pip) uses the staged copy, so the
+    verified bytes are the bytes that are inspected and installed.
+    """
+    staged = work / artifact.name
+    checksum = hashlib.sha256()
+    with artifact.open('rb') as src, staged.open('xb') as dst:
+        while chunk := src.read(1024 * 1024):
+            checksum.update(chunk)
+            dst.write(chunk)
+    if checksum.hexdigest() != expected_digest:
+        raise ValueError(f'Wheel checksum mismatch: {artifact.name}.')
+    return staged
 
 
 def install_artifacts(artifacts, checksums):
@@ -243,37 +262,7 @@ def install_artifacts(artifacts, checksums):
         raise ValueError(f'Checksums file not found: {checksums_path}.')
     expected_digests = parse_checksums(checksums_path)
     supported_tags = frozenset(sys_tags())
-
-    candidates = []
-    seen_names = set()
-    for raw_path in artifacts:
-        artifact = Path(raw_path)
-        if not artifact.is_file():
-            raise ValueError(f'Artifact file not found: {artifact}.')
-        if artifact.suffix != '.whl':
-            raise ValueError(
-                f'Unsupported artifact {artifact.name!r}: only local .whl files are supported.'
-            )
-        try:
-            wheel_name, wheel_version, _, wheel_tags = parse_wheel_filename(artifact.name)
-        except ValueError as exc:
-            raise ValueError(f'Invalid wheel filename {artifact.name!r}: {exc}') from exc
-        if wheel_tags.isdisjoint(supported_tags):
-            raise ValueError(
-                f'Wheel {artifact.name} is not compatible with this Python interpreter.'
-            )
-        expected_digest = expected_digests.get(artifact.name)
-        if expected_digest is None:
-            raise ValueError(f'No SHA-256 checksum for {artifact.name} in {checksums_path}.')
-        name, version, requires = _read_wheel_metadata(artifact)
-        if name != wheel_name or Version(version) != wheel_version:
-            raise ValueError(
-                f'Wheel {artifact.name} metadata ({name}=={version}) differs from filename.'
-            )
-        if name in seen_names:
-            raise ValueError(f'{name} is named more than once.')
-        seen_names.add(name)
-        candidates.append((artifact, name, version, requires, expected_digest))
+    python_version = '.'.join(map(str, sys.version_info[:3]))
 
     _require_venv()
     before = snapshot()
@@ -281,18 +270,46 @@ def install_artifacts(artifacts, checksums):
         work = Path(temporary)
         final = dict(before)
         lines = []
-        for artifact, name, version, requires, expected_digest in candidates:
-            staged = work / artifact.name
-            checksum = hashlib.sha256()
-            with artifact.open('rb') as src, staged.open('xb') as dst:
-                while chunk := src.read(1024 * 1024):
-                    checksum.update(chunk)
-                    dst.write(chunk)
-            actual_digest = checksum.hexdigest()
-            if actual_digest != expected_digest:
-                raise ValueError(f'Wheel checksum mismatch: {artifact.name}.')
+        installed = []
+        seen = set()
+        for raw_path in artifacts:
+            artifact = Path(raw_path)
+            if not artifact.is_file():
+                raise ValueError(f'Artifact file not found: {artifact}.')
+            if artifact.suffix != '.whl':
+                raise ValueError(
+                    f'Unsupported artifact {artifact.name!r}: only local .whl files are '
+                    'supported.'
+                )
+            try:
+                wheel_name, wheel_version, _, wheel_tags = parse_wheel_filename(artifact.name)
+            except ValueError as exc:
+                raise ValueError(f'Invalid wheel filename {artifact.name!r}: {exc}') from exc
+            if wheel_name in seen:
+                raise ValueError(f'{wheel_name} is named more than once.')
+            seen.add(wheel_name)
+            if wheel_tags.isdisjoint(supported_tags):
+                raise ValueError(
+                    f'Wheel {artifact.name} is not compatible with this Python interpreter.'
+                )
+            expected_digest = expected_digests.get(artifact.name)
+            if expected_digest is None:
+                raise ValueError(f'No SHA-256 checksum for {artifact.name} in {checksums_path}.')
+            staged = _stage_artifact(artifact, work, expected_digest)
+            name, version, requires, requires_python = _read_wheel_metadata(staged)
+            if name != wheel_name or Version(version) != wheel_version:
+                raise ValueError(
+                    f'Wheel {artifact.name} metadata ({name}=={version}) differs from filename.'
+                )
+            if requires_python and not SpecifierSet(requires_python).contains(
+                    python_version, prereleases=True):
+                raise ValueError(
+                    f'Wheel {artifact.name} requires Python {requires_python}, '
+                    f'but this interpreter is {python_version}.'
+                )
             final[name] = (version, requires)
-            lines.append(f'{staged.as_uri()} --hash=sha256:{actual_digest}\n')
+            installed.append((name, version))
+            lines.append(f'{staged.as_uri()} --hash=sha256:{expected_digest}\n')
 
         _check_whole_environment(final)
         if snapshot() != before:
@@ -301,7 +318,7 @@ def install_artifacts(artifacts, checksums):
         locked.write_text(''.join(lines), encoding='utf-8')
         pip(['install', '--force-reinstall', '--no-index', '--no-deps', '--only-binary=:all:',
              '--require-hashes', '-r', str(locked)])
-    return [(name, version) for _, name, version, _, _ in candidates]
+    return installed
 
 
 def install_python(specs):

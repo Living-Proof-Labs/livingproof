@@ -406,3 +406,5 @@ packages before mutating the virtualenv. Positional `SPEC` arguments, URLs,
 source archives, duplicate distributions, and missing or conflicting
 dependencies are refused before any package is installed.
 
+`SHA256SUMS` proves the wheels are the bytes the build listed; it does not prove
+who built them. Supply a checksums file that came from the build you trust.
