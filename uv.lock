@@ -323,7 +323,7 @@ image = [
     { name = "livingproof-robot", marker = "python_full_version == '3.12.*'", specifier = ">=1.2.3" },
     { name = "livingproof-sim", marker = "python_full_version == '3.12.*'", specifier = ">=1.2.1" },
     { name = "livingproof-sim-mujoco", marker = "python_full_version == '3.12.*'", specifier = ">=3.10.11" },
-    { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'", specifier = ">=11.3.1" },
+    { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'", specifier = ">=11.3.2" },
 ]
 
 [[package]]
@@ -461,7 +461,7 @@ wheels = [
 
 [[package]]
 name = "livingproof-verifier"
-version = "11.3.1"
+version = "11.3.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -470,9 +470,9 @@ dependencies = [
     { name = "livingproof-sim" },
     { name = "mcap" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2a/1b/0020569bcc2e663439541d5aa4e93833aed4ae13b040ed703cfad3461902/livingproof_verifier-11.3.1.tar.gz", hash = "sha256:a6fe74f59c036359074c8b6f9a011336ed2c47f2e2ed23ef6bb9fdc29ae49766", size = 100404, upload-time = "2026-12-09T00:21:54.94Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d3/5b/1c0bdceeb5e1926d281035d8c2de75446c5fff4abd74df0e6ec1d47d787c/livingproof_verifier-11.3.2.tar.gz", hash = "sha256:e035fc4579ca72f4f4777461f3cca48deff2fed3a285da64baac6a7b504c8575", size = 101066, upload-time = "2026-12-09T00:30:02.815Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/81/8b/52731438aee4f6e3534569662ea8fc08c2250f41b7257cdad8a3776941fe/livingproof_verifier-11.3.1-py3-none-any.whl", hash = "sha256:ec7f57117916cb60012f297cdb78a6f1776c4181a7616738d3b1689c74c4790f", size = 20566, upload-time = "2026-12-09T00:21:53.67Z" },
+    { url = "https://files.pythonhosted.org/packages/ac/6e/a0506756d97ad56512c5668679e72e79882fc0b1a89c2526cdc0e888c314/livingproof_verifier-11.3.2-py3-none-any.whl", hash = "sha256:2dd11ebe35b7430eccdd5ff1c0a64f70449e81c6d59a9144ef7b71ea2c00f374", size = 20770, upload-time = "2026-12-09T00:30:01.615Z" },
 ]
 
 [[package]]
