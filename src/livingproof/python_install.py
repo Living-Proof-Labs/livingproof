@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Explicit PyPI wheel installation in the running interpreter's virtualenv."""
+"""Explicit wheel installation in the running interpreter's virtualenv."""
+from email.parser import BytesParser
 from importlib import metadata
 import hashlib
 import json
@@ -12,9 +13,11 @@ import sys
 import tempfile
 from urllib.parse import unquote, urlsplit
 from urllib.request import urlopen
+import zipfile
 
 import click
 from packaging.requirements import Requirement
+from packaging.tags import sys_tags
 from packaging.utils import canonicalize_name, parse_wheel_filename
 from packaging.version import Version
 
@@ -75,6 +78,34 @@ def active_requirements(requirements):
         if req.url:
             raise ValueError(f"Active direct-URL dependency for {req.name} is unsupported.")
         yield req
+
+
+def _require_venv():
+    if sys.prefix == sys.base_prefix or site.ENABLE_USER_SITE:
+        raise ValueError('Use a dedicated virtualenv running Living Proof with pip installed.')
+    config = Path(sys.prefix) / 'pyvenv.cfg'
+    if not config.is_file() or re.search(r'include-system-site-packages\s*=\s*true',
+                                       config.read_text(), re.I):
+        raise ValueError('System-site-package environments are unsupported; use a dedicated venv.')
+
+
+def _check_whole_environment(final):
+    # Check the entire resulting environment, including retained packages and
+    # reverse dependencies.
+    for name, (_, requirements) in final.items():
+        for req in active_requirements(requirements):
+            req_name = canonicalize_name(req.name)
+            installed = final.get(req_name)
+            if not installed:
+                raise ValueError(
+                    f'Plan conflicts with {name}: requires {req}, '
+                    f'but {req_name} is not installed.'
+                )
+            if not req.specifier.contains(installed[0], prereleases=True):
+                raise ValueError(
+                    f'Plan conflicts with {name}: requires {req}, '
+                    f'but {req_name}=={installed[0]} is installed.'
+                )
 
 
 def pip(args):
@@ -144,13 +175,7 @@ def stage_plan(report, before, targets, directory):
         if target not in seen or (version is not None
                                   and Version(final[target][0]) != Version(version)):
             raise ValueError('Plan does not install the exact requested version.')
-    # Check the entire resulting environment, including the retained root and
-    # reverse dependencies. pip remains responsible for dependency resolution.
-    for name, (_, requirements) in final.items():
-        for req in active_requirements(requirements):
-            installed = final.get(canonicalize_name(req.name))
-            if not installed or not req.specifier.contains(installed[0], prereleases=True):
-                raise ValueError(f'Plan conflicts with {name}: requires {req}.')
+    _check_whole_environment(final)
     lines = []
     for url, filename, digest in selected:
         path = directory / filename
@@ -166,6 +191,119 @@ def stage_plan(report, before, targets, directory):
     return lines
 
 
+def parse_checksums(checksums_path):
+    """Parse SHA256SUMS lines into ``{filename: sha256_hex}``."""
+    entries = {}
+    for lineno, raw in enumerate(checksums_path.read_text(encoding='utf-8').splitlines(), 1):
+        line = raw.strip()
+        if not line:
+            continue
+        match = re.fullmatch(r'([0-9a-fA-F]{64})\s+[* ]?(.+)', line)
+        if not match:
+            raise ValueError(f'Malformed SHA256SUMS entry at {checksums_path}:{lineno}.')
+        digest = match.group(1).lower()
+        filename = Path(match.group(2)).name
+        if filename in entries and entries[filename] != digest:
+            raise ValueError(f'Conflicting checksums for {filename} in {checksums_path}.')
+        entries[filename] = digest
+    if not entries:
+        raise ValueError(f'No checksums found in {checksums_path}.')
+    return entries
+
+
+def _read_wheel_metadata(wheel_path):
+    try:
+        with zipfile.ZipFile(wheel_path) as archive:
+            metadata_files = [
+                name for name in archive.namelist()
+                if re.fullmatch(r'[^/]+\.dist-info/METADATA', name)
+            ]
+            if len(metadata_files) != 1:
+                raise ValueError(
+                    f'Wheel {wheel_path.name} must contain exactly one .dist-info/METADATA.'
+                )
+            parsed = BytesParser().parsebytes(archive.read(metadata_files[0]))
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f'Invalid wheel archive {wheel_path}: {exc}') from exc
+    raw_name = parsed.get('Name')
+    raw_version = parsed.get('Version')
+    if not raw_name or not raw_version:
+        raise ValueError(f'Wheel {wheel_path.name} metadata is missing Name or Version.')
+    name, version = identity(raw_name, raw_version)
+    requires = tuple(parsed.get_all('Requires-Dist') or ())
+    return name, version, requires
+
+
+def install_artifacts(artifacts, checksums):
+    """Install verified local wheel files offline; return [(name, installed version), ...]."""
+    if not artifacts:
+        raise ValueError('Pass at least one --artifact wheel.')
+    checksums_path = Path(checksums)
+    if not checksums_path.is_file():
+        raise ValueError(f'Checksums file not found: {checksums_path}.')
+    expected_digests = parse_checksums(checksums_path)
+    supported_tags = frozenset(sys_tags())
+
+    candidates = []
+    seen_names = set()
+    for raw_path in artifacts:
+        artifact = Path(raw_path)
+        if not artifact.is_file():
+            raise ValueError(f'Artifact file not found: {artifact}.')
+        if artifact.suffix != '.whl':
+            raise ValueError(
+                f'Unsupported artifact {artifact.name!r}: only local .whl files are supported.'
+            )
+        try:
+            wheel_name, wheel_version, _, wheel_tags = parse_wheel_filename(artifact.name)
+        except ValueError as exc:
+            raise ValueError(f'Invalid wheel filename {artifact.name!r}: {exc}') from exc
+        if wheel_tags.isdisjoint(supported_tags):
+            raise ValueError(
+                f'Wheel {artifact.name} is not compatible with this Python interpreter.'
+            )
+        expected_digest = expected_digests.get(artifact.name)
+        if expected_digest is None:
+            raise ValueError(f'No SHA-256 checksum for {artifact.name} in {checksums_path}.')
+        name, version, requires = _read_wheel_metadata(artifact)
+        if name != wheel_name or Version(version) != wheel_version:
+            raise ValueError(
+                f'Wheel {artifact.name} metadata ({name}=={version}) differs from filename.'
+            )
+        if name in seen_names:
+            raise ValueError(f'{name} is named more than once.')
+        seen_names.add(name)
+        candidates.append((artifact, name, version, requires, expected_digest))
+
+    _require_venv()
+    before = snapshot()
+    with tempfile.TemporaryDirectory(prefix='livingproof-install-') as temporary:
+        work = Path(temporary)
+        final = dict(before)
+        lines = []
+        for artifact, name, version, requires, expected_digest in candidates:
+            staged = work / artifact.name
+            checksum = hashlib.sha256()
+            with artifact.open('rb') as src, staged.open('xb') as dst:
+                while chunk := src.read(1024 * 1024):
+                    checksum.update(chunk)
+                    dst.write(chunk)
+            actual_digest = checksum.hexdigest()
+            if actual_digest != expected_digest:
+                raise ValueError(f'Wheel checksum mismatch: {artifact.name}.')
+            final[name] = (version, requires)
+            lines.append(f'{staged.as_uri()} --hash=sha256:{actual_digest}\n')
+
+        _check_whole_environment(final)
+        if snapshot() != before:
+            raise ValueError('Installed environment changed during preflight; retry when idle.')
+        locked = work / 'selected.txt'
+        locked.write_text(''.join(lines), encoding='utf-8')
+        pip(['install', '--force-reinstall', '--no-index', '--no-deps', '--only-binary=:all:',
+             '--require-hashes', '-r', str(locked)])
+    return [(name, version) for _, name, version, _, _ in candidates]
+
+
 def install_python(specs):
     """Install every spec as one plan; return [(name, installed version), ...]."""
     targets = {}
@@ -176,12 +314,7 @@ def install_python(specs):
         targets[name] = version
     if not targets:
         raise ValueError(f'Name at least one package. {HINT}')
-    if sys.prefix == sys.base_prefix or site.ENABLE_USER_SITE:
-        raise ValueError('Use a dedicated virtualenv running Living Proof with pip installed.')
-    config = Path(sys.prefix) / 'pyvenv.cfg'
-    if not config.is_file() or re.search(r'include-system-site-packages\s*=\s*true',
-                                       config.read_text(), re.I):
-        raise ValueError('System-site-package environments are unsupported; use a dedicated venv.')
+    _require_venv()
     before = snapshot()
     with tempfile.TemporaryDirectory(prefix='livingproof-install-') as temporary:
         work = Path(temporary)
@@ -248,23 +381,44 @@ def removed_version_option(ctx, _param, value):
 
 
 @click.command('install')
-@click.argument('specs', nargs=-1, required=True)
+@click.argument('specs', nargs=-1, required=False)
+@click.option('--artifact', 'artifacts', multiple=True,
+              type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help='Local Python wheel (.whl) to install offline. Repeat for multiple wheels; '
+                   'requires --checksums.')
+@click.option('--checksums', type=click.Path(exists=True, dir_okay=False, path_type=Path),
+              help='SHA256SUMS file verifying every --artifact wheel.')
 @click.option('--version', is_flag=True, hidden=True, expose_value=False,
               callback=removed_version_option)
 @click.option('--json', 'as_json', is_flag=True,
               help='Print the exact installed versions as JSON.')
-def install(specs, as_json):
-    """Install exact PyPI wheels in this Python virtualenv.
+@click.pass_context
+def install(ctx, specs, artifacts, checksums, as_json):
+    """Install exact PyPI wheels or verified local wheel artifacts in this virtualenv.
 
     Each SPEC is NAME=VERSION (an exact released version, for example
     livingproof-common=1.0.86) or a bare NAME for the latest released version.
-    Ranges, wildcards, extras, URLs, paths and == are refused. All specs are
-    planned together: retained packages are pinned and anything that would change
-    an unnamed package fails before installation. Each installed package is
-    reported with its exact version. Use an idle dedicated venv with pip.
+    Ranges, wildcards, extras, URLs, paths and == are refused.
+
+    To install local wheel files offline, pass one or more --artifact PATH
+    options with --checksums SHA256SUMS instead of positional SPEC arguments.
+    All targets are planned together: retained packages are pinned and anything
+    that would change an unnamed package fails before installation. Each
+    installed package is reported with its exact version. Use an idle dedicated
+    venv with pip.
     """
+    if artifacts and specs:
+        raise click.UsageError('Do not mix package specs with --artifact.', ctx)
+    if artifacts and not checksums:
+        raise click.UsageError('--artifact requires --checksums.', ctx)
+    if checksums and not artifacts:
+        raise click.UsageError('--checksums requires --artifact.', ctx)
+    if not artifacts and not specs:
+        raise click.UsageError(
+            'Name at least one package or pass --artifact with --checksums.', ctx
+        )
     try:
-        installed = install_python(specs)
+        installed = install_artifacts(artifacts, checksums) if artifacts else install_python(specs)
     except (ValueError, OSError, KeyError, TypeError) as exc:
         raise click.ClickException(str(exc)) from exc
     if as_json:

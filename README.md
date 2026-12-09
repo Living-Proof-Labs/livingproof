@@ -389,3 +389,20 @@ are not transactional and have no automatic rollback.
 
 The existing `livingproof plugins install` command retains its GitHub-release
 behavior, including its version selection. It is not the new generic PyPI command.
+
+### Install local wheel artifacts offline
+
+To install one or more locally built Python wheels offline (for example, in a
+container with `--network none`), pass repeatable `--artifact PATH` options with
+the build's `--checksums SHA256SUMS`:
+
+```sh
+livingproof install --artifact /mnt/dist/candidate.whl --checksums /mnt/dist/SHA256SUMS --json
+```
+
+Each wheel is verified against `SHA256SUMS`, checked for interpreter tag
+compatibility and metadata identity, and planned together with all retained
+packages before mutating the virtualenv. Positional `SPEC` arguments, URLs,
+source archives, duplicate distributions, and missing or conflicting
+dependencies are refused before any package is installed.
+
