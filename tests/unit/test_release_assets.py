@@ -83,7 +83,7 @@ def test_python_only_release_manifest_is_accepted_by_pypi(required_assets, tmp_p
 
 def test_registry_verification_gates_publication_without_permission_expansion():
     jobs = yaml.safe_load((ROOT / '.github/workflows/verify.yml').read_text())['jobs']
-    assert jobs['registry']['needs'] == ['release', 'assets']
+    assert jobs['registry']['needs'] == ['release', 'assets', 'integration']
     assert jobs['manifest']['needs'] == ['release', 'registry']
     assert jobs['registry-consumption']['needs'] == ['release', 'manifest']
     assert 'registry-consumption' in jobs['publish']['needs']
