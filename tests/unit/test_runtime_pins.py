@@ -198,9 +198,15 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
 # evaluator, reporter, and the evaluator run and scenario plugins use the same guard.
 # livingproof-results-github-actions 2.0.8 is the release that retries the artifact
 # zip download. The floor is that release, not an exact pin.
+# livingproof-verifier 11.3.2 builds on 11.3.0, the first release with `--sim`, and checks the
+# trial name before the simulator sees it. It needs
+# livingproof-sim 1.2.1 (the `livingproof.sims` entry points and `load_sim`) and
+# livingproof-results 2.6.0 (`provenance.simulator`). Older ones fail with
+# `ImportError: SimInfo` (#294).
 IMAGE_FLOORS = {
-    "livingproof-verifier": "11.2.0",
-    "livingproof-results": "2.5.3",
+    "livingproof-verifier": "11.3.2",
+    "livingproof-results": "2.6.0",
+    "livingproof-sim": "1.2.1",
     "livingproof-results-github-actions": "2.0.8",
     "livingproof-evaluator": "4.2.0",
     "livingproof-evaluator-run": "1.16.5",

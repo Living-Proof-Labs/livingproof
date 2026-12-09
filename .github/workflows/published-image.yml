@@ -93,12 +93,13 @@ jobs:
           echo "path=$path" >> "$GITHUB_OUTPUT"
       - name: Run verify-action on the published image
         id: verify
-        uses: Living-Proof-Labs/verify-action@a998c2d552b9716b64e3972c5255a054c5d3d719 # v1.1.1
+        uses: Living-Proof-Labs/verify-action@56bcb1db080eda4296d6f3c4280556f5c6bc0e79 # v1.2.0
         with:
           config: tests/fixtures/integration/config.json
           output: ${{ runner.temp }}/published-image-results
           evaluators: ${{ steps.descriptor.outputs.path }}
           robot: mock
+          sim: mock
       - name: Require a recorded PASS
         env:
           VERDICT: ${{ steps.verify.outputs.verdict }}
@@ -111,6 +112,7 @@ jobs:
               "${VERDICT:-}" "${RUN_ID:-}" "${RUN_JSON:-}" >&2
             exit 1
           fi
+          python3 tools/check_sim_run.py "$RUN_JSON" --name mock
       - name: Stage the verification results
         id: stage
         uses: Living-Proof-Labs/livingproof-results-github-actions@2babfd4d96698fe796030079c162fd8943422d4f # v2.0.8
