@@ -203,16 +203,19 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
 # livingproof-sim 1.2.1 (the `livingproof.sims` entry points and `load_sim`) and
 # livingproof-results 2.6.0 (`provenance.simulator`). Older ones fail with
 # `ImportError: SimInfo` (#294).
+# The closed-loop trial (livingproof-verifier#42) installs a Verifier that needs
+# livingproof-robot 1.3.0 (the control contract) and livingproof-sim 1.3.0 into this image
+# offline. The floors are robot 1.4.1 and sim 1.4.0, the current releases, not exact pins.
 IMAGE_FLOORS = {
     "livingproof-verifier": "11.3.2",
     "livingproof-results": "2.6.0",
-    "livingproof-sim": "1.2.1",
+    "livingproof-sim": "1.4.0",
     "livingproof-results-github-actions": "2.0.8",
     "livingproof-evaluator": "4.2.0",
     "livingproof-evaluator-run": "1.16.5",
     "livingproof-evaluator-scenario": "1.15.6",
     "livingproof-reporter": "3.3.1",
-    "livingproof-robot": "1.2.3",
+    "livingproof-robot": "1.4.1",
 }
 
 
