@@ -19,9 +19,10 @@ case "${INPUT_STEP:?INPUT_STEP is required}" in
     python3 "$action_dir/system_test.py" check-image
     ;;
   stage-config)
-    staged="${RUNNER_TEMP:?RUNNER_TEMP is required}/system-test-config-${MOCK:-pass}.json"
-    cp "$action_dir/config.json" "$staged"
-    echo "config-path=$staged" >> "$GITHUB_OUTPUT"
+    fixture_dir="${RUNNER_TEMP:?RUNNER_TEMP is required}/system-test-fixture-${MOCK:-pass}"
+    mkdir -p "$fixture_dir"
+    cp "$action_dir/config.json" "$action_dir/manifest.json" "$fixture_dir/"
+    echo "config-path=$fixture_dir/config.json" >> "$GITHUB_OUTPUT"
     ;;
   verify-verdict)
     python3 "$action_dir/system_test.py" verify-verdict
