@@ -84,7 +84,7 @@ jobs:
           [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
           docker pull "$IMAGE"
       - name: Put the published image command first on PATH
-        run: bash tools/image_cli_shim.sh
+        run: bash .github/actions/system-test/image_cli_shim.sh
       - name: Resolve the mock pass evaluator descriptor
         id: descriptor
         run: |
@@ -95,7 +95,7 @@ jobs:
         id: verify
         uses: Living-Proof-Labs/verify-action@84fc464b22b1719042cb3207f290844c862f23b4 # v1.2.1
         with:
-          config: tests/fixtures/integration/config.json
+          config: .github/actions/system-test/config.json
           output: ${{ runner.temp }}/published-image-results
           evaluators: ${{ steps.descriptor.outputs.path }}
           robot: mock
@@ -112,7 +112,7 @@ jobs:
               "${VERDICT:-}" "${RUN_ID:-}" "${RUN_JSON:-}" >&2
             exit 1
           fi
-          python3 tools/check_sim_run.py "$RUN_JSON" --name mock
+          python3 .github/actions/system-test/check_sim_run.py "$RUN_JSON" --name mock
       - name: Stage the verification results
         id: stage
         uses: Living-Proof-Labs/livingproof-results-github-actions@2babfd4d96698fe796030079c162fd8943422d4f # v2.0.8

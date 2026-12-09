@@ -71,7 +71,10 @@ def _needs(job):
 
 def test_actions_use_pinned_shas():
     job = _job_text("integration")
-    uses_lines = [line for line in job.splitlines() if re.search(r"\buses:", line)]
+    uses_lines = [
+        line for line in job.splitlines()
+        if re.search(r"\buses:", line) and "$/.github/actions/system-test" not in line
+    ]
     matches = list(USES.finditer(job))
     assert len(matches) == len(uses_lines)
     assert matches
@@ -167,9 +170,10 @@ def test_recorded_verdict_gate_fails_the_job():
     assert "if" not in job
     assert "continue-on-error" not in step
     assert "if" not in step
-    assert step["env"]["EXPECTED"] == "${{ matrix.verdict }}"
-    assert step["env"]["MOCK"] == "${{ matrix.mock }}"
-    assert "exit 0" not in step["run"]
+    assert step["uses"] == "$/.github/actions/system-test"
+    assert step["with"]["step"] == "verify-verdict"
+    assert step["with"]["expected"] == "${{ matrix.verdict }}"
+    assert step["with"]["mock"] == "${{ matrix.mock }}"
 
 
 SIM_OBSERVATION = "trials/t/observation/sim-observations.mcap"
@@ -199,14 +203,19 @@ def _write_run(folder, verdict, artifacts=(), simulator=SIMULATOR, observation=T
     return run_json
 
 
+ACTION_DIR = ROOT / ".github/actions/system-test"
+
+
 def _run_gate(verdict, expected, run_json, mock="pass"):
     return subprocess.run(
-        ["bash", "-c", _verdict_gate()["run"]],
+        ["bash", str(ACTION_DIR / "run.sh")],
         capture_output=True,
         text=True,
         cwd=ROOT,
         env={
             **os.environ,
+            "ACTION_PATH": str(ACTION_DIR),
+            "INPUT_STEP": "verify-verdict",
             "VERDICT": verdict,
             "EXPECTED": expected,
             "RUN_ID": "run-1",
@@ -249,6 +258,8 @@ def test_advisory_cell_requires_the_advisory_key(tmp_path):
 
 def test_only_the_pass_cell_sets_outputs_stable_manual_consumes(tmp_path):
     record = next(step for step in _integration()["steps"] if step.get("id") == "record")
+    assert record["uses"] == "$/.github/actions/system-test"
+    assert record["with"]["step"] == "record"
     manual = yaml.safe_load(WORKFLOW.read_text())["jobs"]["stable-manual"]
     download = next(
         step for step in manual["steps"]
@@ -264,12 +275,14 @@ def test_only_the_pass_cell_sets_outputs_stable_manual_consumes(tmp_path):
     def recorded(mock, verdict):
         output = tmp_path / f"{mock}.out"
         subprocess.run(
-            ["bash", "-c", record["run"]],
+            ["bash", str(ACTION_DIR / "run.sh")],
             check=True,
             capture_output=True,
             text=True,
             env={
                 **os.environ,
+                "ACTION_PATH": str(ACTION_DIR),
+                "INPUT_STEP": "record",
                 "MOCK": mock,
                 "LABEL": "integration",
                 "PREFIX": "integration",
@@ -349,7 +362,7 @@ def test_integration_matrix_artifacts_are_unique_per_case():
     assert "hashFiles" not in upload["if"]
     assert upload["if"] == "always() && steps.assemble.outcome == 'success'"
     assemble = next(step for step in steps if step.get("id") == "assemble")
-    assert assemble["if"] == "matrix.mock != 'pass' || inputs.candidate-artifact != ''"
+    assert assemble["if"] == "always() && steps.verify.outputs.run_id != '' && (matrix.mock != 'pass' || inputs.candidate-artifact != '')"
     assert upload["with"]["if-no-files-found"] == "error"
     assert upload["with"]["path"] == "${{ runner.temp }}/integration-report-${{ matrix.mock }}"
     assert upload["with"]["name"] == (
@@ -540,12 +553,12 @@ def test_published_image_follows_release_without_gating_it():
 
 def test_published_image_runs_the_shared_shim_by_digest():
     text = _job_text("published-image", PUBLISHED)
-    assert "bash tools/image_cli_shim.sh" in text
-    assert "bash tools/image_cli_shim.sh" in _job_text("integration")
-    assert list(ROOT.rglob("*cli_shim.sh")) == [ROOT / "tools" / "image_cli_shim.sh"]
+    assert "bash .github/actions/system-test/image_cli_shim.sh" in text
+    assert "step: setup-shim" in _job_text("integration")
+    assert list(ROOT.rglob("*cli_shim.sh")) == [ACTION_DIR / "image_cli_shim.sh"]
     assert "IMAGE=ghcr.io/living-proof-labs/livingproof:${{" not in text
     assert "livingproof:$VERSION" not in text
-    shim = (ROOT / "tools" / "image_cli_shim.sh").read_text()
+    shim = (ACTION_DIR / "image_cli_shim.sh").read_text()
     assert '-v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro"' in shim
     assert "-e GH_TOKEN" in shim
     assert "GITHUB_TOKEN" not in shim
@@ -722,7 +735,7 @@ def test_shim_runs_image_with_same_path_mounts(tmp_path):
         "GITHUB_PATH": str(github_path),
         "DOCKER_RECORD": str(record),
     }
-    subprocess.run(["bash", str(ROOT / "tools" / "image_cli_shim.sh")], check=True, env=env)
+    subprocess.run(["bash", str(ACTION_DIR / "image_cli_shim.sh")], check=True, env=env)
     bindir = runner / "image-bin"
     assert github_path.read_text().splitlines() == [str(bindir)]
     resolved = subprocess.run(
@@ -784,11 +797,12 @@ def test_every_cell_runs_the_mock_simulator(path):
 
 
 def test_verdict_gates_call_the_sim_check_script():
-    gate = _verdict_gate()["run"]
-    assert gate == "python3 tools/system_test.py verify-verdict"
+    gate = _verdict_gate()
+    assert gate["uses"] == "$/.github/actions/system-test"
+    assert gate["with"]["step"] == "verify-verdict"
     published = next(step for step in _job_steps(PUBLISHED, "published-image")
                      if step.get("name") == "Require a recorded PASS")
-    assert 'python3 tools/check_sim_run.py "$RUN_JSON" --name mock' in published["run"]
+    assert 'python3 .github/actions/system-test/check_sim_run.py "$RUN_JSON" --name mock' in published["run"]
     assert "continue-on-error" not in published
     assert "|| true" not in published["run"]
 
@@ -796,9 +810,10 @@ def test_verdict_gates_call_the_sim_check_script():
 def test_summary_prints_the_simulator_and_its_package_version():
     record = next(step for step in _integration()["steps"]
                   if step.get("id") == "record")
-    assert record["env"]["RUN_JSON"] == "${{ steps.verify.outputs.run_json }}"
-    assert record["run"] == "python3 tools/system_test.py record"
-    system_test_py = (ROOT / "tools/system_test.py").read_text()
+    assert record["uses"] == "$/.github/actions/system-test"
+    assert record["with"]["step"] == "record"
+    assert record["with"]["run-json"] == "${{ steps.verify.outputs.run_json }}"
+    system_test_py = (ACTION_DIR / "system_test.py").read_text()
     assert '"livingproof-sim"' in system_test_py
     assert "GITHUB_STEP_SUMMARY" in system_test_py
 
@@ -806,15 +821,16 @@ def test_summary_prints_the_simulator_and_its_package_version():
 def test_in_run_image_lists_the_mock_simulator():
     step = next(step for step in _integration()["steps"]
                 if step.get("id") == "descriptor")
-    assert step["run"] == "python3 tools/system_test.py check-image"
+    assert step["uses"] == "$/.github/actions/system-test"
+    assert step["with"]["step"] == "check-image"
     assert "continue-on-error" not in step
-    system_test_py = (ROOT / "tools/system_test.py").read_text()
+    system_test_py = (ACTION_DIR / "system_test.py").read_text()
     assert 'group="livingproof.sims"' in system_test_py
     assert '"mock" in names' in system_test_py
 
 
 def test_integration_fixture_names_a_world_for_the_simulator():
-    config = json.loads((ROOT / "tests/fixtures/integration/config.json").read_text())
+    config = json.loads((ACTION_DIR / "config.json").read_text())
     assert config["trial"]["world"] == {"id": "hallway-open", "version": "0.1.0"}
 
 
@@ -827,3 +843,41 @@ def test_gate_rejects_a_run_without_the_simulator(tmp_path):
     no_file = _run_gate("PASS", "PASS", _write_run(tmp_path / "none", "PASS", observation=False))
     assert no_file.returncode != 0
     assert "sim-observations.mcap" in no_file.stderr
+
+
+def _external_caller_problems(workflow_text):
+    problems = []
+    doc = yaml.safe_load(workflow_text)
+    steps = doc["jobs"]["system-test"]["steps"]
+    for step in steps:
+        uses = str(step.get("uses", ""))
+        if uses.startswith("actions/checkout"):
+            problems.append("uses-checkout")
+        if uses.startswith("./.github/actions/"):
+            problems.append("caller-relative-action")
+        run = step.get("run") or ""
+        if re.search(r"(?<![_a-zA-Z0-9/])tools/", run):
+            problems.append(f"caller-tools-path:{step.get('name') or step.get('id')}")
+    verify_step = next((s for s in steps if s.get("id") == "verify"), None)
+    if (verify_step or {}).get("with", {}).get("config") != "${{ steps.stage-config.outputs.config-path }}":
+        problems.append("unstaged-config-path")
+    return problems
+
+
+def test_system_test_uses_workflow_relative_composite_action_without_checkout():
+    text = SYSTEM_TEST.read_text()
+    assert _external_caller_problems(text) == []
+    reverted_rel = text.replace("uses: $/.github/actions/system-test", "uses: ./.github/actions/system-test", 1)
+    assert "caller-relative-action" in _external_caller_problems(reverted_rel)
+    reverted_cfg = text.replace(
+        "config: ${{ steps.stage-config.outputs.config-path }}",
+        "config: tests/fixtures/integration/config.json",
+        1,
+    )
+    assert "unstaged-config-path" in _external_caller_problems(reverted_cfg)
+
+
+def test_system_test_assembles_case_report_with_always():
+    steps = _job_steps(SYSTEM_TEST, "system-test")
+    assemble = next(s for s in steps if s.get("id") == "assemble")
+    assert assemble["if"].startswith("always() && steps.verify.outputs.run_id != ''")

@@ -182,7 +182,7 @@ loads the runtime image that the `verify` job built in the same run
 (`ghcr.io/living-proof-labs/livingproof:0.0.0-amd64` from the
 `packages-0.0.0-amd64` artifact). A `livingproof` command on `PATH` runs that
 image. The released verify-action then runs the mock robot against
-`tests/fixtures/integration/` three times: the mock pass, fail, and advisory
+`.github/actions/system-test/config.json` three times: the mock pass, fail, and advisory
 evaluators. Each case has its own results folder and results artifact. The
 pass case is the one report-action uploads as
 `livingproof-report-<run id>-<attempt>`. Fail and advisory assemble their own

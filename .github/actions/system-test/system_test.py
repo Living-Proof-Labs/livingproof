@@ -12,12 +12,12 @@ import re
 import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+ACTION_DIR = Path(__file__).resolve().parent
+if str(ACTION_DIR) not in sys.path:
+    sys.path.insert(0, str(ACTION_DIR))
 
-import tools.check_sim_run as check_sim_run  # noqa: E402
-import tools.check_system_run as check_system_run  # noqa: E402
+import check_sim_run  # noqa: E402
+import check_system_run  # noqa: E402
 
 DEFAULT_IMAGE_REF = (
     "ghcr.io/living-proof-labs/livingproof:4.7.1"

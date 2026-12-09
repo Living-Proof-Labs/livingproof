@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+set -euo pipefail
+
+action_dir="${ACTION_PATH:?ACTION_PATH is required}"
+
+case "${INPUT_STEP:?INPUT_STEP is required}" in
+  load-image)
+    python3 "$action_dir/system_test.py" load-image
+    ;;
+  prepare-image)
+    python3 "$action_dir/system_test.py" prepare-image
+    ;;
+  setup-shim)
+    echo "IMAGE=${IMAGE:?IMAGE is required}" >> "$GITHUB_ENV"
+    bash "$action_dir/image_cli_shim.sh"
+    ;;
+  check-image)
+    python3 "$action_dir/system_test.py" check-image
+    ;;
+  stage-config)
+    fixture_dir="${RUNNER_TEMP:?RUNNER_TEMP is required}/system-test-fixture-${MOCK:-pass}"
+    mkdir -p "$fixture_dir"
+    cp "$action_dir/config.json" "$action_dir/manifest.json" "$fixture_dir/"
+    echo "config-path=$fixture_dir/config.json" >> "$GITHUB_OUTPUT"
+    ;;
+  verify-verdict)
+    python3 "$action_dir/system_test.py" verify-verdict
+    ;;
+  verify-run)
+    results_dir="${RUNNER_TEMP}/integration-results-${MOCK}"
+    rel_run="${RUN_JSON#${results_dir}/}"
+    docker run --rm --network none \
+      -v "${results_dir}:/mnt/results:ro" \
+      -v "${action_dir}:/mnt/tools:ro" \
+      --entrypoint /opt/livingproof/bin/python \
+      "$IMAGE" \
+      /mnt/tools/check_system_run.py verify-run "/mnt/results/${rel_run}" \
+        --expected-verdict "$EXPECTED" \
+        --expected-verifier-version "$EXPECTED_VERIFIER" \
+        --expected-simulator mock
+    ;;
+  verify-report)
+    publish="${RUNNER_TEMP}/integration-report-${MOCK}"
+    docker run --rm --network none \
+      -v "${publish}:/mnt/publish:ro" \
+      -v "${action_dir}:/mnt/tools:ro" \
+      --entrypoint /opt/livingproof/bin/python \
+      "$IMAGE" \
+      /mnt/tools/check_system_run.py verify-report /mnt/publish \
+        --run-id "$RUN_ID" \
+        --expected-verdict "$EXPECTED" \
+        --expected-verifier-version "$EXPECTED_VERIFIER" \
+        --expected-simulator mock
+    ;;
+  record)
+    python3 "$action_dir/system_test.py" record
+    ;;
+  *)
+    echo "Unknown system-test step: $INPUT_STEP" >&2
+    exit 2
+    ;;
+esac

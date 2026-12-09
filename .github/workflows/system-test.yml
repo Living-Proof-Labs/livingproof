@@ -76,10 +76,6 @@ jobs:
       verifier-version: ${{ steps.record.outputs.verifier-version }}
       report-name: ${{ steps.record.outputs.report-name }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
       - name: Download in-run runtime image artifact
         if: inputs.image-artifact != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -88,10 +84,11 @@ jobs:
           path: dist
       - name: Load in-run or pinned runtime image
         id: base-image
-        env:
-          IMAGE_ARTIFACT: ${{ inputs.image-artifact }}
-          IMAGE_REF: ${{ inputs.image-ref }}
-        run: python3 tools/system_test.py load-image
+        uses: $/.github/actions/system-test
+        with:
+          step: load-image
+          image-artifact: ${{ inputs.image-artifact }}
+          image-ref: ${{ inputs.image-ref }}
       - name: Download candidate wheel artifact
         if: inputs.candidate-artifact != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -100,59 +97,57 @@ jobs:
           path: candidate-dist
       - name: Install candidate wheel offline and check dependencies
         id: candidate
-        env:
-          CANDIDATE_ARTIFACT: ${{ inputs.candidate-artifact }}
-          BASE_IMAGE: ${{ steps.base-image.outputs.image }}
-          MOCK: ${{ matrix.mock }}
-        run: python3 tools/system_test.py prepare-image
+        uses: $/.github/actions/system-test
+        with:
+          step: prepare-image
+          candidate-artifact: ${{ inputs.candidate-artifact }}
+          base-image: ${{ steps.base-image.outputs.image }}
+          mock: ${{ matrix.mock }}
       - name: Put the tested image command first on PATH
-        env:
-          TEST_IMAGE: ${{ steps.candidate.outputs.image }}
-        run: |
-          set -euo pipefail
-          echo "IMAGE=$TEST_IMAGE" >> "$GITHUB_ENV"
-          IMAGE="$TEST_IMAGE" bash tools/image_cli_shim.sh
+        uses: $/.github/actions/system-test
+        with:
+          step: setup-shim
+          image: ${{ steps.candidate.outputs.image }}
       - name: Require the mock simulator and resolve evaluator descriptor
         id: descriptor
-        env:
-          MOCK: ${{ matrix.mock }}
-        run: python3 tools/system_test.py check-image
+        uses: $/.github/actions/system-test
+        with:
+          step: check-image
+          image: ${{ steps.candidate.outputs.image }}
+          mock: ${{ matrix.mock }}
+      - name: Stage integration fixture config
+        id: stage-config
+        uses: $/.github/actions/system-test
+        with:
+          step: stage-config
+          mock: ${{ matrix.mock }}
       - name: Run verify-action on the tested image
         id: verify
         uses: Living-Proof-Labs/verify-action@84fc464b22b1719042cb3207f290844c862f23b4 # v1.2.1
         with:
-          config: tests/fixtures/integration/config.json
+          config: ${{ steps.stage-config.outputs.config-path }}
           output: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
           evaluators: ${{ steps.descriptor.outputs.path }}
           robot: mock
           sim: mock
       - name: Require the expected verdict
-        env:
-          VERDICT: ${{ steps.verify.outputs.verdict }}
-          EXPECTED: ${{ matrix.verdict }}
-          RUN_ID: ${{ steps.verify.outputs.run_id }}
-          RUN_JSON: ${{ steps.verify.outputs.run_json }}
-          MOCK: ${{ matrix.mock }}
-        run: python3 tools/system_test.py verify-verdict
+        uses: $/.github/actions/system-test
+        with:
+          step: verify-verdict
+          verdict: ${{ steps.verify.outputs.verdict }}
+          expected: ${{ matrix.verdict }}
+          run-id: ${{ steps.verify.outputs.run_id }}
+          run-json: ${{ steps.verify.outputs.run_json }}
+          mock: ${{ matrix.mock }}
       - name: Verify verifier version and MCAP observations
-        env:
-          EXPECTED: ${{ matrix.verdict }}
-          RUN_JSON: ${{ steps.verify.outputs.run_json }}
-          EXPECTED_VERIFIER: ${{ steps.candidate.outputs.verifier-version }}
-          MOCK: ${{ matrix.mock }}
-        run: |
-          set -euo pipefail
-          results_dir="${RUNNER_TEMP}/integration-results-${MOCK}"
-          rel_run="${RUN_JSON#${results_dir}/}"
-          docker run --rm --network none \
-            -v "${results_dir}:/mnt/results:ro" \
-            -v "$PWD/tools:/mnt/tools:ro" \
-            --entrypoint /opt/livingproof/bin/python \
-            "$IMAGE" \
-            /mnt/tools/check_system_run.py verify-run "/mnt/results/${rel_run}" \
-              --expected-verdict "$EXPECTED" \
-              --expected-verifier-version "$EXPECTED_VERIFIER" \
-              --expected-simulator mock
+        uses: $/.github/actions/system-test
+        with:
+          step: verify-run
+          expected: ${{ matrix.verdict }}
+          run-json: ${{ steps.verify.outputs.run_json }}
+          expected-verifier: ${{ steps.candidate.outputs.verifier-version }}
+          image: ${{ steps.candidate.outputs.image }}
+          mock: ${{ matrix.mock }}
       - name: Stage the verification results
         if: always() && steps.verify.outputs.run_id != ''
         env:
@@ -184,7 +179,7 @@ jobs:
           output: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
       - name: Assemble the report in the image
         id: assemble
-        if: matrix.mock != 'pass' || inputs.candidate-artifact != ''
+        if: always() && steps.verify.outputs.run_id != '' && (matrix.mock != 'pass' || inputs.candidate-artifact != '')
         env:
           RESULTS: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
           OUTPUT: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
@@ -199,37 +194,30 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Verify the assembled report and verdict
-        env:
-          PUBLISH: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
-          RUN_ID: ${{ steps.verify.outputs.run_id }}
-          EXPECTED: ${{ matrix.verdict }}
-          EXPECTED_VERIFIER: ${{ steps.candidate.outputs.verifier-version }}
-        run: |
-          set -euo pipefail
-          docker run --rm --network none \
-            -v "${PUBLISH}:/mnt/publish:ro" \
-            -v "$PWD/tools:/mnt/tools:ro" \
-            --entrypoint /opt/livingproof/bin/python \
-            "$IMAGE" \
-            /mnt/tools/check_system_run.py verify-report /mnt/publish \
-              --run-id "$RUN_ID" \
-              --expected-verdict "$EXPECTED" \
-              --expected-verifier-version "$EXPECTED_VERIFIER" \
-              --expected-simulator mock
+        uses: $/.github/actions/system-test
+        with:
+          step: verify-report
+          run-id: ${{ steps.verify.outputs.run_id }}
+          expected: ${{ matrix.verdict }}
+          expected-verifier: ${{ steps.candidate.outputs.verifier-version }}
+          image: ${{ steps.candidate.outputs.image }}
+          mock: ${{ matrix.mock }}
       - name: Record the system-test run and summary
         id: record
         if: always()
-        env:
-          MOCK: ${{ matrix.mock }}
-          LABEL: ${{ inputs.summary-label }}
-          PREFIX: ${{ inputs.artifact-prefix }}
-          CANDIDATE_ARTIFACT: ${{ inputs.candidate-artifact }}
-          RUN_ID: ${{ steps.verify.outputs.run_id }}
-          VERDICT: ${{ steps.verify.outputs.verdict }}
-          EXPECTED_VERIFIER: ${{ steps.candidate.outputs.verifier-version }}
-          WHEEL_NAME: ${{ steps.candidate.outputs.wheel-name }}
-          WHEEL_SHA256: ${{ steps.candidate.outputs.wheel-sha256 }}
-          RESULTS_ARTIFACT: ${{ inputs.artifact-prefix }}-results-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}
-          RUN_JSON: ${{ steps.verify.outputs.run_json }}
-          JOB_STATUS: ${{ job.status }}
-        run: python3 tools/system_test.py record
+        uses: $/.github/actions/system-test
+        with:
+          step: record
+          mock: ${{ matrix.mock }}
+          label: ${{ inputs.summary-label }}
+          prefix: ${{ inputs.artifact-prefix }}
+          candidate-artifact: ${{ inputs.candidate-artifact }}
+          run-id: ${{ steps.verify.outputs.run_id }}
+          verdict: ${{ steps.verify.outputs.verdict }}
+          expected-verifier: ${{ steps.candidate.outputs.verifier-version }}
+          wheel-name: ${{ steps.candidate.outputs.wheel-name }}
+          wheel-sha256: ${{ steps.candidate.outputs.wheel-sha256 }}
+          results-artifact: ${{ inputs.artifact-prefix }}-results-${{ matrix.mock }}-${{ github.run_id }}-${{ github.run_attempt }}
+          run-json: ${{ steps.verify.outputs.run_json }}
+          job-status: ${{ job.status }}
+          image: ${{ steps.candidate.outputs.image }}

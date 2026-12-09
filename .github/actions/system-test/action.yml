@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: Apache-2.0
+name: System test helpers
+description: >-
+  Run Living Proof end-to-end mock system-test steps from the reusable workflow's
+  own commit without checking out Living-Proof-Labs/livingproof in the caller workspace.
+inputs:
+  step:
+    description: Helper step to run (load-image, prepare-image, setup-shim, check-image, stage-config, verify-verdict, verify-run, verify-report, record).
+    required: true
+  image-artifact:
+    required: false
+    default: ''
+  image-ref:
+    required: false
+    default: ''
+  candidate-artifact:
+    required: false
+    default: ''
+  base-image:
+    required: false
+    default: ''
+  image:
+    required: false
+    default: ''
+  mock:
+    required: false
+    default: 'pass'
+  verdict:
+    required: false
+    default: ''
+  expected:
+    required: false
+    default: ''
+  run-id:
+    required: false
+    default: ''
+  run-json:
+    required: false
+    default: ''
+  expected-verifier:
+    required: false
+    default: ''
+  wheel-name:
+    required: false
+    default: ''
+  wheel-sha256:
+    required: false
+    default: ''
+  results-artifact:
+    required: false
+    default: ''
+  label:
+    required: false
+    default: 'System test'
+  prefix:
+    required: false
+    default: 'integration'
+  job-status:
+    required: false
+    default: 'success'
+outputs:
+  image:
+    value: ${{ steps.run.outputs.image }}
+  verifier-version:
+    value: ${{ steps.run.outputs.verifier-version }}
+  wheel-name:
+    value: ${{ steps.run.outputs.wheel-name }}
+  wheel-sha256:
+    value: ${{ steps.run.outputs.wheel-sha256 }}
+  path:
+    value: ${{ steps.run.outputs.path }}
+  config-path:
+    value: ${{ steps.run.outputs.config-path }}
+  verdict:
+    value: ${{ steps.run.outputs.verdict }}
+  run-id:
+    value: ${{ steps.run.outputs.run-id }}
+  report-name:
+    value: ${{ steps.run.outputs.report-name }}
+runs:
+  using: composite
+  steps:
+    - name: Run system-test helper step
+      id: run
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_STEP: ${{ inputs.step }}
+        IMAGE_ARTIFACT: ${{ inputs.image-artifact }}
+        IMAGE_REF: ${{ inputs.image-ref }}
+        CANDIDATE_ARTIFACT: ${{ inputs.candidate-artifact }}
+        BASE_IMAGE: ${{ inputs.base-image }}
+        IMAGE: ${{ inputs.image }}
+        MOCK: ${{ inputs.mock }}
+        VERDICT: ${{ inputs.verdict }}
+        EXPECTED: ${{ inputs.expected }}
+        RUN_ID: ${{ inputs.run-id }}
+        RUN_JSON: ${{ inputs.run-json }}
+        EXPECTED_VERIFIER: ${{ inputs.expected-verifier }}
+        WHEEL_NAME: ${{ inputs.wheel-name }}
+        WHEEL_SHA256: ${{ inputs.wheel-sha256 }}
+        RESULTS_ARTIFACT: ${{ inputs.results-artifact }}
+        LABEL: ${{ inputs.label }}
+        PREFIX: ${{ inputs.prefix }}
+        JOB_STATUS: ${{ inputs.job-status }}
+      run: bash "$ACTION_PATH/run.sh"

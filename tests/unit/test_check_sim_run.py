@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
-import tools.check_sim_run as check_sim_run  # noqa: E402
+sys.path.insert(0, str(ROOT / ".github/actions/system-test"))
+import check_sim_run  # noqa: E402
 
 OBSERVATION = "trials/t/observation/sim-observations.mcap"
 SIMULATOR = {
@@ -76,7 +76,7 @@ def test_an_unreadable_run_json_fails(tmp_path):
 
 
 def test_command_exit_codes_and_summary_line(tmp_path):
-    script = ROOT / "tools" / "check_sim_run.py"
+    script = ROOT / ".github/actions/system-test/check_sim_run.py"
     good = subprocess.run([sys.executable, str(script), str(_run(tmp_path / "good"))],
                           capture_output=True, text=True)
     assert good.returncode == 0, good.stderr
