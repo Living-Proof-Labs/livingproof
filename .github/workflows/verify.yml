@@ -146,6 +146,7 @@ jobs:
       artifact-name: ${{ steps.package.outputs.artifact-name }}
       artifact-attempt: ${{ steps.package.outputs.artifact-attempt }}
       tar-sha256: ${{ steps.package.outputs.tar-sha256 }}
+      release-tag: ${{ steps.package.outputs.release-tag }}
     env:
       RELEASE_TAG: ${{ needs.release.outputs.git-tag }}
       RELEASE_VERSION: ${{ needs.release.outputs.version }}
@@ -270,6 +271,7 @@ jobs:
           echo "tar-sha256=${digest%% *}" >> "$GITHUB_OUTPUT"
           echo "artifact-name=github-pages-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
           echo "artifact-attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "release-tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         id: pages
         with:
@@ -294,6 +296,7 @@ jobs:
       MANUAL_NAME: ${{ needs.stable-manual.outputs.artifact-name }}
       MANUAL_ATTEMPT: ${{ needs.stable-manual.outputs.artifact-attempt }}
       MANUAL_DIGEST: ${{ needs.stable-manual.outputs.tar-sha256 }}
+      MANUAL_TAG: ${{ needs.stable-manual.outputs.release-tag }}
     steps:
       - name: Require the successful builder's same-run artifact identity
         shell: bash
@@ -360,23 +363,34 @@ jobs:
           verify_readback id "$ID_OUTCOME" "$ID_RETRY_OUTCOME"
           verify_readback name "$NAME_OUTCOME" "$NAME_RETRY_OUTCOME"
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
-      - name: Check freshest main immediately before deployment
+      # The live manual must show the latest release, not the tip of main: a non-releasing
+      # commit (a Renovate devcontainer pin bump, #204) can land while this run builds, and a
+      # main-tip check then skipped the deploy with no later run to publish it (v4.8.1, v4.8.2).
+      - name: Check this run's release is the latest release immediately before deployment
         id: freshness
         shell: bash
         run: |
           set -euo pipefail
           export GIT_TERMINAL_PROMPT=0
-          main_ref=$(timeout 30s git -c credential.helper= ls-remote --exit-code "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main)
-          if [[ ! "$main_ref" =~ ^([0-9a-f]{40})[[:space:]]refs/heads/main$ ]]; then
-            echo "::error::Cannot determine the current main commit; refusing publication."
+          if [[ ! "$MANUAL_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::This run has no release tag; refusing publication."
             exit 1
           fi
-          current_main="${BASH_REMATCH[1]}"
-          if [[ "$current_main" == "$GITHUB_SHA" ]]; then
+          tags=$(timeout 30s git -c credential.helper= ls-remote --exit-code --tags "https://github.com/${GITHUB_REPOSITORY}.git" 'refs/tags/v*')
+          latest=$(printf '%s\n' "$tags" | sed -nE 's#^[0-9a-f]{40}[[:space:]]+refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$#\1#p' | sort -V | tail -n 1)
+          tag_commit=$(printf '%s\n' "$tags" | awk -v ref="refs/tags/${MANUAL_TAG}^{}" '$2 == ref {print $1}')
+          if [[ -z "$tag_commit" ]]; then
+            tag_commit=$(printf '%s\n' "$tags" | awk -v ref="refs/tags/${MANUAL_TAG}" '$2 == ref {print $1}')
+          fi
+          if [[ -z "$latest" || ! "$tag_commit" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Cannot determine the latest release or this run's tag commit; refusing publication."
+            exit 1
+          fi
+          if [[ "$latest" == "$MANUAL_TAG" && "$tag_commit" == "$GITHUB_SHA" ]]; then
             echo "current=true" >> "$GITHUB_OUTPUT"
           else
             echo "current=false" >> "$GITHUB_OUTPUT"
-            echo "Skipping stale documentation run $GITHUB_SHA; main is $current_main." >> "$GITHUB_STEP_SUMMARY"
+            echo "Skipping stale documentation run $GITHUB_SHA ($MANUAL_TAG at $tag_commit); the latest release is $latest." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Deploy the verified documentation
         if: steps.freshness.outputs.current == 'true'
