@@ -28,8 +28,8 @@ USES = re.compile(
     re.MULTILINE,
 )
 ACTION_PINS = {
-    "Living-Proof-Labs/verify-action": ("84fc464b22b1719042cb3207f290844c862f23b4", "v1.2.1"),
-    "Living-Proof-Labs/report-action": ("850bfc4986d7c6944adfa2a3b4632890e032bd8a", "v1.1.2"),
+    "Living-Proof-Labs/verify-action": ("1de127650a7ee23862e70c6fd5cdda26628f0601", "v1.3.0"),
+    "Living-Proof-Labs/report-action": ("b6faf5075a6def02e174a9e891ef669c177e0582", "v1.3.0"),
 }
 RESULTS_ACTION = "Living-Proof-Labs/livingproof-results-github-actions"
 # v2.0.8 retries the artifact zip GET. Later releases still pass.
