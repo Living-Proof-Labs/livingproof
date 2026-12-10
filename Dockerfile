@@ -5,7 +5,7 @@ FROM ${PYTHON_IMAGE} AS python-base
 
 FROM ghcr.io/astral-sh/uv:0.12.23 AS uv-tools
 
-FROM ghcr.io/living-proof-labs/collaboration-guidelines/tooling:v10.0.5@sha256:11fbeb405b5b5b99cb7340e1910a254f353a1491336b86199ce79b7c2b768f85 AS task-tools
+FROM ghcr.io/living-proof-labs/collaboration-guidelines/tooling:v10.0.10@sha256:aa478a10924dfff2521ea5ec0d2c50acab84a0256d24bfd6da9e7344f21e212f AS task-tools
 
 FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS node-tools
 
