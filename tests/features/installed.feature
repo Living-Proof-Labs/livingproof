@@ -91,5 +91,17 @@ Feature: Use the installed Living Proof Labs command home
       | livingproof-evaluator-run      |
       | livingproof-evaluator-scenario |
       | livingproof-sim-mujoco         |
+      | livingproof-unitree-g1         |
     Then the exit status is 0
     And the output reports each of them at its locked version
+
+  Scenario: The runtime image resolves the G1 robot and the MuJoCo simulator by name
+    Given the runtime installed image
+    When I resolve the g1 robot and the mujoco simulator by entry-point name
+    Then the exit status is 0
+    And the output contains "resolved g1"
+    And the output contains "resolved mujoco"
+    And the output contains "resolved mock robot"
+    And the output contains "resolved mock simulator"
+    And the output contains "g1 model file"
+    And the output contains "g1 policy file"

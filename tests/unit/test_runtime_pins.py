@@ -157,6 +157,25 @@ def test_closure_includes_the_dependencies_of_requested_extras():
     assert staged == {"engine", "etils", "fsspec"}
 
 
+def test_percent_encoded_local_version_is_staged_under_its_wheel_name(tmp_path):
+    """PyTorch's CPU index encodes ``+cpu`` as ``%2B``. The staged file must be a wheel name."""
+    content = b"cpu-torch"
+    filename = "torch-2.15.0+cpu-py3-none-any.whl"
+    encoded = filename.replace("+", "%2B")
+    url = f"https://download.pytorch.org/whl/cpu/{encoded}"
+    lock = {"package": [
+        {"name": "livingproof", "dependencies": [],
+         "dev-dependencies": {"image": [{"name": "torch"}]}},
+        {"name": "torch", "version": "2.15.0+cpu",
+         "source": {"registry": "https://download.pytorch.org/whl/cpu"},
+         "wheels": [{"url": url, "hash": "sha256:" + hashlib.sha256(content).hexdigest()}]},
+    ]}
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    _distributions().stage_locked_runtime_wheels(lock, wheels, lambda fetched: content)
+    assert [path.name for path in wheels.iterdir()] == [filename]
+
+
 def test_image_requirements_name_every_group_package_at_its_locked_version():
     """Common is declared in the image group but staged outside the registry closure (#176)."""
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
@@ -203,13 +222,19 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
 # livingproof-sim 1.2.1 (the `livingproof.sims` entry points and `load_sim`) and
 # livingproof-results 2.6.0 (`provenance.simulator`). Older ones fail with
 # `ImportError: SimInfo` (#294).
-# The closed-loop trial (livingproof-verifier#42) installs a Verifier that needs
-# livingproof-robot 1.3.0 (the control contract) and livingproof-sim 1.3.0 into this image
-# offline. The floors are robot 1.4.1 and sim 1.4.0, the current releases, not exact pins.
+# The closed-loop trial (livingproof-verifier#42) needs verifier >=11.5.0.
+# livingproof-sim 1.5.0 is the stop contract. The floor is that release, not an exact pin.
+# livingproof-sim-mujoco 5.1.0 registers `mujoco` in livingproof.sims. The image
+# declaration is >=5.1.0,<6, the range livingproof-unitree-g1 3.0.0 allows. The
+# floor checked here is 5.1.0, not an exact pin. 5.x replaced the 3.x simulator
+# that this image used to ship (robot, media and torch code removed in sim-mujoco 4).
+# livingproof-unitree-g1 3.0.0 is the `g1` robot provider. The floor is 3.0.0.
 IMAGE_FLOORS = {
-    "livingproof-verifier": "11.3.2",
+    "livingproof-verifier": "11.5.0",
     "livingproof-results": "2.6.0",
-    "livingproof-sim": "1.4.0",
+    "livingproof-sim": "1.5.0",
+    "livingproof-sim-mujoco": "5.1.0",
+    "livingproof-unitree-g1": "3.0.0",
     "livingproof-results-github-actions": "2.0.8",
     "livingproof-evaluator": "4.2.0",
     "livingproof-evaluator-run": "1.16.5",
@@ -238,6 +263,8 @@ def test_image_lock_and_pins_meet_floors():
         "livingproof-evaluator-run",
         "livingproof-evaluator-scenario",
         "livingproof-robot",
+        "livingproof-unitree-g1",
+        "livingproof-sim-mujoco",
     ):
         assert name in IMAGE_FLOORS
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())

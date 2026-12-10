@@ -38,6 +38,12 @@ RUN --mount=from=uv-tools,source=/uv,target=/usr/local/bin/uv \
        --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" \
        -r /tmp/wheels/image-requirements.txt \
     && rm -rf /tmp/wheels
+# The G1 wheel ships profiles and pins, not the model or the policy. Fetch those
+# checksum-verified files outside site-packages so load_robot("g1") can read them
+# with no network after the image is built.
+RUN /opt/livingproof/bin/python -m lpl_g1.runtime /opt/livingproof-g1 --fetch \
+ && chmod -R a+rX /opt/livingproof-g1
+ENV LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
 ENV PATH="/opt/livingproof/bin:${PATH}"
 WORKDIR /data
 ENTRYPOINT ["livingproof"]
@@ -114,6 +120,10 @@ RUN --mount=type=bind,source=dist/wheels,target=/tmp/wheels \
     && uv pip install --offline --no-cache --python /opt/livingproof/bin/python \
        --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" \
        -r /tmp/wheels/image-requirements.txt
+# Same prepared G1 runtime as the runtime image, readable by the devcontainer user.
+RUN /opt/livingproof/bin/python -m lpl_g1.runtime /opt/livingproof-g1 --fetch \
+ && chmod -R a+rX /opt/livingproof-g1
+ENV LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
 ENV PATH="/opt/livingproof-dev/venv/bin:/opt/livingproof/bin:${PATH}"
 USER vscode
 ENTRYPOINT ["/usr/local/bin/dev-entrypoint.sh"]

@@ -69,6 +69,70 @@ def render_offscreen(consumer):
           f"{result.stdout}{result.stderr}")
 
 
+# Names, not versions: g1 and mujoco must resolve, and the mock robot and simulator stay.
+RESOLVE_PROVIDERS = """
+from importlib.metadata import entry_points, version
+from pathlib import Path
+
+from packaging.version import Version
+from livingproof_robot import load_robot
+from livingproof_sim import load_sim
+from lpl_g1.controller import MODEL, POLICY, pinned
+from lpl_g1.pins import sha256
+
+robots = sorted(ep.name for ep in entry_points(group="livingproof.robots"))
+sims = sorted(ep.name for ep in entry_points(group="livingproof.sims"))
+print("robots", *robots)
+print("sims", *sims)
+assert "g1" in robots, robots
+assert "mock" in robots, robots
+assert "mujoco" in sims, sims
+assert "mock" in sims, sims
+
+floors = {
+    "livingproof-unitree-g1": "3.0.0",
+    "livingproof-sim-mujoco": "5.1.0",
+    "livingproof-verifier": "11.5.0",
+    "livingproof-sim": "1.5.0",
+}
+for name, floor in floors.items():
+    found = version(name)
+    assert Version(found) >= Version(floor), (name, found, floor)
+
+robot = load_robot("g1")
+mock_robot = load_robot("mock")
+simulator = load_sim("mujoco")
+mock_simulator = load_sim("mock")
+print("resolved g1", type(robot).__name__)
+print("resolved mujoco", type(simulator).__name__)
+print("resolved mock robot", type(mock_robot).__name__)
+print("resolved mock simulator", type(mock_simulator).__name__)
+
+described = robot.model()
+model_path = Path(described.path)
+assert model_path.is_file(), model_path
+assert sha256(model_path) == described.sha256
+print("g1 model file", model_path.name)
+policy_path, policy_digest = pinned(POLICY)
+assert policy_path.is_file(), policy_path
+assert sha256(policy_path) == policy_digest
+print("g1 policy file", policy_path.name)
+pinned_model, model_digest = pinned(MODEL)
+assert pinned_model == model_path
+assert model_digest == described.sha256
+"""
+
+
+@when("I resolve the g1 robot and the mujoco simulator by entry-point name")
+def resolve_providers(consumer):
+    invocation = ["docker", "run", "--rm", "--network=none", "--read-only", "--tmpfs", "/tmp",
+                  "--entrypoint", "python", consumer["image"], "-c", RESOLVE_PROVIDERS]
+    result = subprocess.run(invocation, capture_output=True, text=True, timeout=180)
+    consumer["result"] = result
+    print(f"$ python -c RESOLVE_PROVIDERS\nimage: {consumer['image']}\nexit: {result.returncode}\n"
+          f"{result.stdout}{result.stderr}")
+
+
 # Imports each top-level module every named distribution installs, so a missing or broken
 # dependency of any Living Proof library fails here, offline, as a consumer would see it.
 IMPORT_DISTRIBUTIONS = """
