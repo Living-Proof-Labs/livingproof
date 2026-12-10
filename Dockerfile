@@ -37,7 +37,12 @@ RUN --mount=from=uv-tools,source=/uv,target=/usr/local/bin/uv \
     && uv pip install --offline --no-cache --python /opt/livingproof/bin/python \
        --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" \
        -r /tmp/wheels/image-requirements.txt \
+    && /opt/livingproof/bin/python -m lpl_g1.runtime /opt/livingproof-g1 --fetch \
+    && chmod -R a+rX /opt/livingproof-g1 \
     && rm -rf /tmp/wheels
+# The fetch above is in the install layer: the G1 wheel ships profiles and pins,
+# and this step adds the checksum-verified model and policy outside site-packages.
+ENV LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
 ENV PATH="/opt/livingproof/bin:${PATH}"
 WORKDIR /data
 ENTRYPOINT ["livingproof"]
@@ -106,14 +111,18 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/livingproof-dev/venv UV_CACHE_DIR=/tmp/livingpro
 WORKDIR /workspace/livingproof
 # Living Proof libraries last: the same staged wheel set as the runtime image, in their own
 # virtualenv on the image's Python. Bind-mounted, so the wheels add no layer of their own.
-# Keep pip in the venv for the explicit plugin-management commands.
+# The G1 model and policy fetch stays in this same layer, so a library bump still rebuilds
+# only this step. Keep pip in the venv for the explicit plugin-management commands.
 ARG VERSION
 LABEL org.opencontainers.image.version="${VERSION}"
 RUN --mount=type=bind,source=dist/wheels,target=/tmp/wheels \
     python3 -m venv /opt/livingproof \
     && uv pip install --offline --no-cache --python /opt/livingproof/bin/python \
        --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" \
-       -r /tmp/wheels/image-requirements.txt
+       -r /tmp/wheels/image-requirements.txt \
+    && /opt/livingproof/bin/python -m lpl_g1.runtime /opt/livingproof-g1 --fetch \
+    && chmod -R a+rX /opt/livingproof-g1
+ENV LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
 ENV PATH="/opt/livingproof-dev/venv/bin:/opt/livingproof/bin:${PATH}"
 USER vscode
 ENTRYPOINT ["/usr/local/bin/dev-entrypoint.sh"]

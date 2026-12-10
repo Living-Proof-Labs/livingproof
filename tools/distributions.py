@@ -2,6 +2,7 @@
 """Build the native root container from verified installed-package inputs."""
 import hashlib
 import tomllib
+from urllib.parse import unquote, urlsplit
 from urllib.request import urlopen
 import os
 import platform
@@ -61,11 +62,16 @@ def registry_runtime_packages(lock):
             if name != "livingproof-common"]
 
 
+def _wheel_filename(url):
+    """The wheel's file name. Index URLs encode ``+`` in local versions as ``%2B``."""
+    return unquote(urlsplit(url).path.rsplit("/", 1)[-1])
+
+
 def native_wheel(package):
     ranks = {tag: index for index, tag in enumerate(sys_tags())}
     candidates = []
     for wheel in package["wheels"]:
-        tags = parse_wheel_filename(wheel["url"].rsplit("/", 1)[1])[3]
+        tags = parse_wheel_filename(_wheel_filename(wheel["url"]))[3]
         matches = [ranks[tag] for tag in tags if tag in ranks]
         if matches:
             candidates.append((min(matches), wheel["url"], wheel))
@@ -91,7 +97,7 @@ def stage_locked_runtime_wheels(lock, wheels, fetch=_fetch_wheel):
         content = fetch(asset["url"])
         if "sha256:" + hashlib.sha256(content).hexdigest() != asset["hash"]:
             raise ValueError(f"Locked {package['name']} wheel checksum mismatch")
-        filename = asset["url"].rsplit("/", 1)[1]
+        filename = _wheel_filename(asset["url"])
         distribution = _wheel_distribution(filename)
         for existing in list(wheels.glob("*.whl")):
             if _wheel_distribution(existing.name) == distribution and existing.name != filename:
