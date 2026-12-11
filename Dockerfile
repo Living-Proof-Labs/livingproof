@@ -38,10 +38,12 @@ RUN --mount=from=uv-tools,source=/uv,target=/usr/local/bin/uv \
        --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" \
        -r /tmp/wheels/image-requirements.txt \
     && /opt/livingproof/bin/python -m lpl_g1.runtime /opt/livingproof-g1 --fetch \
+    && LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1 /opt/livingproof/bin/python -c 'from lpl_g1.robot import make_robot; make_robot().model()' \
     && chmod -R a+rX /opt/livingproof-g1 \
     && rm -rf /tmp/wheels
 # The fetch above is in the install layer: the G1 wheel ships profiles and pins,
 # and this step adds the checksum-verified model and policy outside site-packages.
+# Materialize the provider's derived MJCF before either image is used read-only.
 ENV LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
 ENV PATH="/opt/livingproof/bin:${PATH}"
 WORKDIR /data
@@ -121,6 +123,7 @@ RUN --mount=type=bind,source=dist/wheels,target=/tmp/wheels \
        --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" \
        -r /tmp/wheels/image-requirements.txt \
     && /opt/livingproof/bin/python -m lpl_g1.runtime /opt/livingproof-g1 --fetch \
+    && LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1 /opt/livingproof/bin/python -c 'from lpl_g1.robot import make_robot; make_robot().model()' \
     && chmod -R a+rX /opt/livingproof-g1
 ENV LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
 ENV PATH="/opt/livingproof-dev/venv/bin:/opt/livingproof/bin:${PATH}"
