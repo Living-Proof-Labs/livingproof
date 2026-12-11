@@ -73,6 +73,7 @@ def render_offscreen(consumer):
 RESOLVE_PROVIDERS = """
 from importlib.metadata import entry_points, version
 from pathlib import Path
+from xml.etree import ElementTree
 
 from packaging.version import Version
 from livingproof_robot import load_robot
@@ -118,8 +119,17 @@ assert policy_path.is_file(), policy_path
 assert sha256(policy_path) == policy_digest
 print("g1 policy file", policy_path.name)
 pinned_model, model_digest = pinned(MODEL)
-assert pinned_model == model_path
-assert model_digest == described.sha256
+assert pinned_model.is_file(), pinned_model
+assert sha256(pinned_model) == model_digest
+# G1 v4 serves a wrapper with a keyframe around the pinned source XML.
+# Verify those files independently, and require the wrapper to use that source.
+if model_path.resolve() != pinned_model.resolve():
+    root = ElementTree.parse(model_path).getroot()
+    assert root.tag == "mujoco", root.tag
+    includes = root.findall("include")
+    assert len(includes) == 1, includes
+    included_model = model_path.parent / includes[0].attrib["file"]
+    assert included_model.resolve() == pinned_model.resolve(), included_model
 """
 
 
