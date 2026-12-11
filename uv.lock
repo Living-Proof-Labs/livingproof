@@ -335,7 +335,7 @@ image = [
     { name = "livingproof-results-github-actions", marker = "python_full_version == '3.12.*'", specifier = ">=2.0.8" },
     { name = "livingproof-robot", marker = "python_full_version == '3.12.*'", specifier = ">=1.4.1" },
     { name = "livingproof-sim", marker = "python_full_version == '3.12.*'", specifier = ">=1.5.0" },
-    { name = "livingproof-sim-mujoco", marker = "python_full_version == '3.12.*'", specifier = ">=6,<7" },
+    { name = "livingproof-sim-mujoco", marker = "python_full_version == '3.12.*'", specifier = ">=5.1.0,<7" },
     { name = "livingproof-unitree-g1", marker = "python_full_version == '3.12.*'", specifier = ">=3.0.0" },
     { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'", specifier = ">=11.5.0,<12" },
     { name = "torch", marker = "python_full_version == '3.12.*'", specifier = ">=2.15.0", index = "https://download.pytorch.org/whl/cpu" },
