@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Run from stdin inside the candidate image, without a checkout mount."""
-from importlib import metadata
+
 import os
 import subprocess
 import sys
+from importlib import metadata
 
 
 def check_plugin(command, package, expected):

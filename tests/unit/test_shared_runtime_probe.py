@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """The shared-runtime rehearsal must see every installed command provider."""
 
-from importlib import metadata
-from pathlib import Path
 import runpy
 import subprocess
+from importlib import metadata
+from pathlib import Path
 
 import pytest
 
