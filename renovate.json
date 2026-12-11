@@ -3,5 +3,11 @@
   "description": "Use the released organization preset while retaining Python project and development-container coverage.",
   "extends": ["github>Living-Proof-Labs/collaboration-guidelines:renovate-batching/image#v10.0.10"],
   "enabledManagers": ["github-actions", "dockerfile", "docker-compose", "npm", "pip-compile", "custom.regex", "renovate-config", "pep621", "devcontainer"],
-  "packageRules": []
+  "packageRules": [
+    {
+      "description": "Hold livingproof-verifier below 12 until Run Integrity reads the named trial (verifier PR 62, livingproof-evaluator-run#191). Remove with the cap in pyproject.toml.",
+      "matchPackageNames": ["livingproof-verifier"],
+      "allowedVersions": "<12"
+    }
+  ]
 }
