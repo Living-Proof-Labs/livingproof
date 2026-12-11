@@ -5,7 +5,7 @@ FROM ${PYTHON_IMAGE} AS python-base
 
 FROM ghcr.io/astral-sh/uv:0.12.23 AS uv-tools
 
-FROM ghcr.io/living-proof-labs/collaboration-guidelines/tooling:v10.0.10@sha256:aa478a10924dfff2521ea5ec0d2c50acab84a0256d24bfd6da9e7344f21e212f AS task-tools
+FROM ghcr.io/living-proof-labs/collaboration-guidelines/tooling:v10.0.11@sha256:897f8b3f6fb383f1e1194cb2ee1016ea7ec99a986259a706cb36a1fe63155001 AS task-tools
 
 FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS node-tools
 
@@ -38,10 +38,12 @@ RUN --mount=from=uv-tools,source=/uv,target=/usr/local/bin/uv \
        --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" \
        -r /tmp/wheels/image-requirements.txt \
     && /opt/livingproof/bin/python -m lpl_g1.runtime /opt/livingproof-g1 --fetch \
+    && LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1 /opt/livingproof/bin/python -c 'from lpl_g1.robot import make_robot; make_robot().model()' \
     && chmod -R a+rX /opt/livingproof-g1 \
     && rm -rf /tmp/wheels
 # The fetch above is in the install layer: the G1 wheel ships profiles and pins,
 # and this step adds the checksum-verified model and policy outside site-packages.
+# Materialize the provider's derived MJCF before either image is used read-only.
 ENV LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
 ENV PATH="/opt/livingproof/bin:${PATH}"
 WORKDIR /data
@@ -121,6 +123,7 @@ RUN --mount=type=bind,source=dist/wheels,target=/tmp/wheels \
        --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" \
        -r /tmp/wheels/image-requirements.txt \
     && /opt/livingproof/bin/python -m lpl_g1.runtime /opt/livingproof-g1 --fetch \
+    && LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1 /opt/livingproof/bin/python -c 'from lpl_g1.robot import make_robot; make_robot().model()' \
     && chmod -R a+rX /opt/livingproof-g1
 ENV LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
 ENV PATH="/opt/livingproof-dev/venv/bin:/opt/livingproof/bin:${PATH}"
