@@ -8,8 +8,12 @@ import sys
 
 def check_plugin(command, package, expected):
     group = "livingproof.commands"
-    entries = metadata.entry_points(group=group, name=command)
-    owners = [(ep.dist.metadata["Name"], ep.dist.version) for ep in entries]
+    # The global entry-point index hides duplicate normalized distribution names.
+    owners = [
+        (dist.metadata["Name"], dist.version)
+        for dist in metadata.distributions()
+        for _ in dist.entry_points.select(group=group, name=command)
+    ]
     if owners != [(package, expected)]:
         raise SystemExit(f"{command}: expected {package} {expected}, found {owners}")
     subprocess.run(["livingproof", command, "--help"], check=True)
