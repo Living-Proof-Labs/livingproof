@@ -120,6 +120,7 @@ jobs:
         uses: $/.github/actions/system-test
         with:
           step: plan
+          image: ${{ steps.base-image.outputs.image }}
           sim: ${{ inputs.sim }}
           expected: ${{ inputs.expected-verdict }}
   system-test:
@@ -190,6 +191,7 @@ jobs:
         uses: $/.github/actions/system-test
         with:
           step: stage-inputs
+          image: ${{ steps.candidate.outputs.image }}
           config: ${{ inputs.config }}
           evaluators: ${{ inputs.evaluators }}
           inputs-dir: system-test-inputs

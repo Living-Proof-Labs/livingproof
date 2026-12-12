@@ -1009,6 +1009,7 @@ def _uses_action(step):
     [
         ("plan", "plan", "SIM", "mujoco"),
         ("plan", "plan", "EXPECTED", "PASS"),
+        ("plan", "plan", "IMAGE", "image:base"),
         ("system-test", "prepare-image", "EXPECTED_VERIFIER", "11.4.0"),
         ("system-test", "prepare-image", "CANDIDATE_ARTIFACT", "robot-dist"),
         ("system-test", "check-image", "SIM", "mujoco"),
@@ -1016,13 +1017,17 @@ def _uses_action(step):
         ("system-test", "verify-run", "SIM", "mujoco"),
         ("system-test", "verify-report", "SIM", "mujoco"),
         ("system-test", "record", "SIM", "mujoco"),
+        ("system-test", "stage-inputs", "IMAGE", "image:tested"),
         ("system-test", "stage-inputs", "CONFIG", "configs/g1.json"),
         ("system-test", "stage-inputs", "EVALUATORS", "evals/a.json evals/b.json"),
     ],
 )
 def test_caller_inputs_reach_the_action_steps(job, step, variable, value):
     workflow_step = _action_step(job, step)
-    context = _workflow_context(CALLER, matrix={"mock": "pass", "verdict": "PASS"})
+    context = _workflow_context(
+        CALLER, matrix={"mock": "pass", "verdict": "PASS"},
+        steps={"base-image": {"outputs": {"image": "image:base"}},
+               "candidate": {"outputs": {"image": "image:tested"}}})
     assert _action_env(workflow_step, context)[variable] == value
     assert _action_env(workflow_step, _workflow_context({}))[variable] != value
 
