@@ -30,7 +30,7 @@ name = "build"
 version = "1.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "(python_full_version < '3.12' and os_name == 'nt') or (os_name == 'nt' and sys_platform != 'darwin')" },
+    { name = "colorama", marker = "os_name == 'nt'" },
     { name = "packaging" },
     { name = "pyproject-hooks" },
 ]
@@ -459,7 +459,7 @@ wheels = [
 
 [[package]]
 name = "livingproof-sim-mujoco"
-version = "6.0.1"
+version = "6.0.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-common" },
@@ -467,23 +467,23 @@ dependencies = [
     { name = "mujoco" },
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/09/16/1cb0995f8362eaf555ae2f935ce7f62da712a73a863c2e1d6bd0ff053ffa/livingproof_sim_mujoco-6.0.1.tar.gz", hash = "sha256:b42dc467520603b0d403e408cdda86fda7b9790aa94d504bf57c180636117a37", size = 213304, upload-time = "2026-12-12T04:12:11.737Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2f/45/97b0a983a69af2a9289edff1f0abda79ebf59e2926199f60c5ab5347fbd4/livingproof_sim_mujoco-6.0.3.tar.gz", hash = "sha256:c207b479ac2dcf8d761be077a3ae7608e034b04d92a71c3f5363459f3030567e", size = 213299, upload-time = "2026-12-12T06:01:49.776Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3c/cd/bf92c41f6fc95f606f0fc4dd85c3bee0257e67f663f0bedecc5fe8973355/livingproof_sim_mujoco-6.0.1-py3-none-any.whl", hash = "sha256:cabebc36d27fb5f09dccc4c1039cfd7b7509b6362a94611256ecc925cb787316", size = 27774, upload-time = "2026-12-12T04:12:10.621Z" },
+    { url = "https://files.pythonhosted.org/packages/47/f5/36b56bf0a3df5997fb70122cb5b310d9ba0273e7373e44d5fb22421af8a2/livingproof_sim_mujoco-6.0.3-py3-none-any.whl", hash = "sha256:67ccf26f0d9ef681626bed3dd1e94cab6cc3787eee23107a9638883e19ae20da", size = 27770, upload-time = "2026-12-12T06:01:48.552Z" },
 ]
 
 [[package]]
 name = "livingproof-unitree-g1"
-version = "4.0.7"
+version = "4.0.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-robot" },
     { name = "numpy" },
     { name = "onnxruntime" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b3/9b/ccacdcf821c7b81adf3caf793ca10f1e4a791a65dd6be480b87ef36a4767/livingproof_unitree_g1-4.0.7.tar.gz", hash = "sha256:fdab96d6e9ce21a603ab4e04a25902486dc7aa3af1a4faad287e446e08b1b565", size = 30819, upload-time = "2026-12-11T20:32:15.48Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ff/5f/b0f553ff01b9e5428b77a9b9dfb6b7ca133449bae7403dc3bec8fedfc01d/livingproof_unitree_g1-4.0.8.tar.gz", hash = "sha256:5b350e16eee278a56e2cea7414951228aa5934b01e8cc95a1b7ffb003019eb93", size = 30820, upload-time = "2026-12-12T06:14:02.067Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ba/9b/2087071aa439f0320c904b9b8a5bc032a54b458e239e891db842959a5513/livingproof_unitree_g1-4.0.7-py3-none-any.whl", hash = "sha256:33cb82ceee51fbfba1c5a968c4ad3c0eb0a06d12bf8aea5f8f5d104a45d0319c", size = 38918, upload-time = "2026-12-11T20:32:14.467Z" },
+    { url = "https://files.pythonhosted.org/packages/78/9a/0a0dac7b385e89ab84752738aad270e233cda0a35e33266b67a9606f7193/livingproof_unitree_g1-4.0.8-py3-none-any.whl", hash = "sha256:e5c3d4189d049bab28e3b2a30db66eb3ec4e2263c4c60971724b8f9a3b304038", size = 38918, upload-time = "2026-12-12T06:14:00.92Z" },
 ]
 
 [[package]]
