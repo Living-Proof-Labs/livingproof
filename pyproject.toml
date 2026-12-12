@@ -70,6 +70,10 @@ markers = [
 [tool.ruff]
 line-length = 100
 
+# The rules ruff enabled by default before 0.17. Adopting its wider defaults is separate work.
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
 # G1's stock controller is TorchScript. The CPU index keeps that wheel off the CUDA builds.
 [[tool.uv.index]]
 name = "pytorch-cpu"
