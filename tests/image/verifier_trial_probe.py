@@ -4,7 +4,7 @@
 Fed to the image's Python on stdin by tests/image/test_development_tools.py.
 argv[1] is the trial command as JSON. argv[2] is the evaluator: "plain" runs a stub evaluator
 with no simulator; "run-integrity" runs the image's Run Integrity (livingproof-evaluator-run)
-on the mock simulator. An optional argv[3] is the verifier to run (default: the image's).
+on the mock simulator.
 Prints the exit code, whether a run was written, the end of stderr, and Run Integrity's run
 status and findings, as one JSON line.
 """
@@ -14,7 +14,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-VERIFIER = sys.argv[3] if len(sys.argv) > 3 else "/opt/livingproof/bin/livingproof-verifier"
+VERIFIER = "/opt/livingproof/bin/livingproof-verifier"
 STUB = """\
 import argparse, json
 from pathlib import Path

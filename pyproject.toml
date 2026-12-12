@@ -44,7 +44,7 @@ image = [
     # PyPI torch build and its CUDA libraries.
     "torch>=2.15.0; python_version == '3.12'",
     "livingproof-sim>=1.5.0; python_version == '3.12'",
-    "livingproof-sim-mujoco[media]>=5.1.0,<7; python_version == '3.12'",
+    "livingproof-sim-mujoco[media]>=5.1.0,<8; python_version == '3.12'",
 ]
 dev = [
     "pytest>=8.4.2",
