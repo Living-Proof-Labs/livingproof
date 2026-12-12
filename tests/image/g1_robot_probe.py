@@ -49,4 +49,18 @@ try:
     found["sim_targets"] = "accepted"
 except ContractValidationError as exc:
     found["sim_targets"] = [exc.key, exc.unknown]
+# livingproof-sim 4 refuses a complex or NaN Decimal target for a real actuator with
+# ContractValidationError naming it; sim 3 raises a raw TypeError or InvalidOperation.
+actuator = model.to_config()["actuators"][0]
+found["sim_actuator"] = actuator
+found["sim_unfloatable"] = {}
+for name, value in (("complex('nan')", complex("nan")), ("Decimal('NaN')", Decimal("NaN")),
+                    ("Decimal('sNaN')", Decimal("sNaN"))):
+    try:
+        validate_targets({actuator: value}, model.to_config())
+        found["sim_unfloatable"][name] = "accepted"
+    except ContractValidationError as exc:
+        found["sim_unfloatable"][name] = [type(exc).__name__, exc.key]
+    except Exception as exc:
+        found["sim_unfloatable"][name] = [type(exc).__name__, None]
 print(json.dumps(found))
