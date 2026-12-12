@@ -984,6 +984,13 @@ def _action_env(step, context):
     return {key: str(_evaluate(value, {"inputs": inputs})) for key, value in environment.items()}
 
 
+def _action_output(name, step_outputs):
+    """The value the composite action exposes as an output, given what run.sh wrote."""
+    action = yaml.safe_load(ACTION_YML.read_text())
+    context = {"steps": {"run": {"outputs": step_outputs}}}
+    return _evaluate(action["outputs"][name]["value"], context)
+
+
 def _action_step(job, name):
     steps = yaml.safe_load(SYSTEM_TEST.read_text())["jobs"][job]["steps"]
     found = [
@@ -1078,8 +1085,17 @@ def test_the_cases_that_run_are_the_ones_the_plan_chose(tmp_path, caller, cases)
     matrix = _plan(tmp_path, caller)
     assert json.loads(matrix) == {"include": [{"mock": m, "verdict": v} for m, v in cases]}
     job = yaml.safe_load(SYSTEM_TEST.read_text())["jobs"]["system-test"]
-    context = _workflow_context(caller, needs={"plan": {"outputs": {"matrix": matrix}}})
+    # What run.sh wrote is what the action exposes to the plan job's output.
+    exposed = _action_output("matrix", {"matrix": matrix})
+    context = _workflow_context(caller, needs={"plan": {"outputs": {"matrix": exposed}}})
     assert _evaluate(job["strategy"]["matrix"], context) == json.loads(matrix)
+
+
+def test_plan_is_asked_about_the_callers_simulator(tmp_path):
+    """A real simulator with no expected verdict is refused, so the plan saw that simulator."""
+    with pytest.raises(subprocess.CalledProcessError) as refused:
+        _plan(tmp_path, {"sim": "mujoco"})
+    assert "mujoco" in refused.value.stderr
 
 
 def test_a_callers_config_and_evaluators_reach_verify_action(tmp_path):
@@ -1117,9 +1133,11 @@ def test_a_callers_config_and_evaluators_reach_verify_action(tmp_path):
     verify = next(
         step for step in yaml.safe_load(SYSTEM_TEST.read_text())["jobs"]["system-test"]["steps"]
         if step.get("id") == "verify")
-    staged = _evaluate(verify["with"]["config"], {**context, "steps": {
-        "stage-inputs": {"outputs": outputs}}})
-    assert staged == f"{base}/configs/g1.json"
+    exposed = {name: _action_output(name, outputs) for name in ("config", "evaluators")}
+    assert exposed == outputs
+    staged = {"steps": {"stage-inputs": {"outputs": exposed}}}
+    assert _evaluate(verify["with"]["config"], {**context, **staged}) == f"{base}/configs/g1.json"
+    assert _evaluate(verify["with"]["evaluators"], {**context, **staged}) == outputs["evaluators"]
 
 
 def test_staging_a_path_outside_the_downloaded_inputs_fails_the_step(tmp_path):

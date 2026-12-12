@@ -23,10 +23,11 @@ import check_system_run  # noqa: E402
 
 # Callers that pass neither image-artifact nor image-ref pull this image (#313). It must be a
 # published multi-arch release index; the verify workflow's default-image job resolves it on
-# ghcr so a digest that does not exist fails CI instead of every downstream caller.
+# ghcr so a digest that does not exist fails CI instead of every downstream caller. Renovate
+# updates the tag and digest together (customManagers in renovate.json).
 DEFAULT_IMAGE_REF = (
-    "ghcr.io/living-proof-labs/livingproof:4.8.3"
-    "@sha256:9616a3c49f17d53e06939ae7fe00cdf3acbbd35572917d80c7a4c4c8d662cd8c"
+    "ghcr.io/living-proof-labs/livingproof:6.0.0"
+    "@sha256:e9b74827e736e3b603476d80b287b2b600698373d5daeabed3bb9e9d5357a2d0"
 )
 DEFAULT_IMAGE_PLATFORMS = ("linux/amd64", "linux/arm64")
 IMAGE_REF_PATTERN = re.compile(

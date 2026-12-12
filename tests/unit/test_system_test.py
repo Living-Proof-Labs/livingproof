@@ -205,6 +205,19 @@ def test_candidate_image_is_checked_for_the_requested_verifier_version(tmp_path,
         system_test.prepare_image(expected_verifier="11.5.0", **ask)
 
 
+def test_the_action_script_forwards_the_requested_verifier_and_simulator(image, capsys):
+    image("livingproof-verifier", "11.3.1")
+    image("fixture-sims", "1.0", "mock")
+    prepare = ["prepare-image", "--base-image", "base:tag", "--expected-verifier"]
+    assert system_test.main([*prepare, "11.3.1"]) == 0
+    assert system_test.main([*prepare, "11.4.0"]) == 1
+    assert "'11.4.0'" in capsys.readouterr().err
+    check = ["check-image", "--image", "img", "--mock", "pass", "--sim"]
+    assert system_test.main([*check, "mock"]) == 0
+    assert system_test.main([*check, "gazebo"]) == 1
+    assert "no gazebo simulator" in capsys.readouterr().err
+
+
 def test_check_image_requires_the_requested_simulator_in_the_image(image):
     image("fixture-sims", "1.0", "mock", "mujoco")
     assert system_test.check_image(image="img", mock="pass", sim="mujoco") == "/descriptors/mock-evaluator-pass.json"
@@ -420,13 +433,16 @@ def test_verify_verdict_advisory_requires_exactly_one_evaluator_result(tmp_path)
         )
 
 
+DEFAULT = system_test.IMAGE_REF_PATTERN.fullmatch(system_test.DEFAULT_IMAGE_REF)
+
+
 def _registry(index, *, digest_header=None, tag_digest=None, missing=()):
     """Fake urlopen serving a ghcr token, a manifest by digest and the same manifest by tag."""
     import io
     import json
     import urllib.error
 
-    digest = system_test.IMAGE_REF_PATTERN.fullmatch(system_test.DEFAULT_IMAGE_REF)["digest"]
+    digest = DEFAULT["digest"]
     seen = []
 
     class Response(io.BytesIO):
@@ -449,7 +465,7 @@ def _registry(index, *, digest_header=None, tag_digest=None, missing=()):
             return Response(json.dumps({"token": "anonymous"}).encode(), {})
         assert request.get_header("Authorization") == "Bearer anonymous"
         assert "manifest.list.v2+json" in request.get_header("Accept")
-        header = tag_digest if url.endswith("/4.8.3") and tag_digest else digest_header or digest
+        header = tag_digest if url.endswith("/" + DEFAULT["tag"]) and tag_digest else digest_header or digest
         return Response(json.dumps(index).encode(), {"Docker-Content-Digest": header})
 
     return opener, seen, digest
@@ -459,6 +475,27 @@ MULTI_ARCH = {"manifests": [
     {"platform": {"os": "linux", "architecture": "amd64"}},
     {"platform": {"os": "linux", "architecture": "arm64"}},
 ]}
+
+
+def test_renovate_updates_the_default_image_tag_and_digest_together():
+    import json
+    import re
+
+    config = json.loads((ROOT / "renovate.json").read_text())
+    manager, = config["customManagers"]
+    assert "custom.regex" in config["enabledManagers"]
+    assert (manager["customType"], manager["datasourceTemplate"]) == ("regex", "docker")
+    assert manager["depNameTemplate"] == "ghcr.io/living-proof-labs/livingproof"
+    script = ROOT / ".github/actions/system-test/system_test.py"
+    # The manager must select the script that holds the default.
+    patterns = [pattern.strip("/") for pattern in manager["managerFilePatterns"]]
+    assert any(re.search(pattern, script.relative_to(ROOT).as_posix()) for pattern in patterns)
+    # And its expression must read the tag and the digest that DEFAULT_IMAGE_REF holds, so a
+    # release updates both in one change.
+    found = re.search(
+        re.sub(r"\(\?<(\w+)>", r"(?P<\1>", manager["matchStrings"][0]), script.read_text())
+    assert found, "the Renovate expression no longer matches the default image in the script"
+    assert (found["currentValue"], found["currentDigest"]) == (DEFAULT["tag"], DEFAULT["digest"])
 
 
 def test_default_image_ref_is_a_full_release_tag_and_digest():
@@ -474,7 +511,7 @@ def test_resolve_image_ref_accepts_a_published_multi_arch_index():
     assert seen == [
         "https://ghcr.io/token?scope=repository:living-proof-labs/livingproof:pull",
         f"https://ghcr.io/v2/living-proof-labs/livingproof/manifests/{digest}",
-        "https://ghcr.io/v2/living-proof-labs/livingproof/manifests/4.8.3",
+        f"https://ghcr.io/v2/living-proof-labs/livingproof/manifests/{DEFAULT['tag']}",
     ]
 
 
@@ -487,7 +524,7 @@ def test_resolve_image_ref_rejects_a_digest_ghcr_does_not_have():
 
 def test_resolve_image_ref_rejects_a_digest_that_is_not_the_tag():
     opener, _, _ = _registry(MULTI_ARCH, tag_digest="sha256:" + "b" * 64)
-    with pytest.raises(system_test.SystemTestError, match="tag 4.8.3 resolves to sha256:b"):
+    with pytest.raises(system_test.SystemTestError, match=f"tag {DEFAULT['tag']} resolves to sha256:b"):
         system_test.resolve_image_ref(opener=opener)
 
 
