@@ -4,6 +4,7 @@
 Runs against LIVINGPROOF_DEVELOPMENT_IMAGE after `task dev:layer`, offline and as the
 image's default user, the way repositories use it.
 """
+import base64
 import json
 import os
 from pathlib import Path
@@ -171,14 +172,59 @@ def test_run_integrity_accepts_the_trial_the_verifier_names():
 
 def test_the_g1_robot_uses_the_images_livingproof_robot_schemas():
     """The image's G1 robot reports actuator_targets and refuses unknown inputs, and the
-    image's livingproof-robot refuses an int too large for a float with the failing key, and
+    image's livingproof-robot refuses an int too large for a float and a non-finite Decimal
+    (livingproof-robot 2.1 accepts Decimal NaN, sNaN and Infinity) with the failing key, and
     the image's livingproof-sim refuses a target for an actuator the G1 model lacks."""
     found = _probe('g1_robot_probe.py')
+    key = "command['velocity_command'][0]"
     assert found == {
         'observe': ['actuator_targets', 'tick'],
         'apply': 'refused',
-        'huge': "command['velocity_command'][0]",
+        'huge': key,
+        'decimal': {'NaN': key, 'sNaN': key, 'Infinity': key},
         'sim_targets': ['no-such-joint', True],
+    }, found
+
+
+def _hallway():
+    return base64.b64encode((ROOT / 'tests/image/fixtures/hallway-open.json').read_bytes()).decode()
+
+
+def test_the_g1_robot_walks_the_hallway_scenario_and_the_scenario_evaluator_grades_it():
+    """G1 walks the walk-hallway scenario in the image's MuJoCo simulator, and the image's
+    scenario evaluator grades the trial the verifier recorded.
+
+    The trial is cut to one second, so the exit is not reached: G1 must walk forward and stay
+    up, and the lateral, wall and fall steps are graded from the recorded limits. G1 4.x stops
+    the run (its observation has targets, which livingproof-robot 2 refuses), and
+    evaluator-scenario 1.16 refuses a verifier-recorded trial.
+    """
+    found = _probe('g1_scenario_probe.py', _hallway())
+    assert (found['code'], found.get('outcome'), found.get('end')) == (0, 'PASS', 'time_limit'), found
+    assert found['forward_m'] > 0.2 and found['base_height_m'] > 0.5, found
+    assert found['steps'] == {
+        'hallway-exit-reached': 'INCONCLUSIVE',
+        'hallway-lateral-limit': 'PASS',
+        'hallway-wall-contact': 'PASS',
+        'hallway-fall': 'PASS',
+    }, found
+
+
+def test_the_mujoco_simulator_checks_setup_trial_and_each_robots_own_model():
+    """The image's MuJoCo simulator checks what it is given on entry. A valid setup runs; an
+    unknown setup or trial key is refused with ContractValidationError whose key names it
+    (sim-mujoco 6 ignores both). With no setup robot_model, a second run_with_robot checks that
+    robot's own model and refuses one naming a base body its file lacks with ValueError before
+    its control is called (sim-mujoco 8 ignores the model, reuses the first robot's and runs)."""
+    found = _probe('sim_mujoco_probe.py', _hallway())
+    assert found == {
+        'valid': 3,
+        'setup_unknown_key': ['ContractValidationError', 'colour'],
+        'trial_unknown_key': ['ContractValidationError', 'colour'],
+        'first_robot': 2,
+        'first_robot_controlled': True,
+        'second_robot_broken_model': ['ValueError', None],
+        'second_robot_control_calls': 0,
     }, found
 
 def test_chromium_runtime_libraries_load():
