@@ -7,10 +7,11 @@ the image prepared (LIVINGPROOF_UNITREE_G1_ROOT). Prints one JSON line.
 import json
 
 from livingproof_robot import RobotSchemaError, validate_command, validate_observation_values
+from livingproof_sim import ContractValidationError, validate_targets
 from lpl_g1.robot import make_robot
 
 robot = make_robot()
-robot.model()
+model = robot.model()
 values = robot.observe().values
 validate_observation_values(values)
 found = {"observe": sorted(values)}
@@ -24,4 +25,10 @@ try:
     found["huge"] = "accepted"
 except RobotSchemaError as exc:
     found["huge"] = exc.key
+# The image's livingproof-sim checks a robot's targets against the robot model's actuators.
+try:
+    validate_targets({"no-such-joint": 0.0}, model.to_config())
+    found["sim_targets"] = "accepted"
+except ContractValidationError as exc:
+    found["sim_targets"] = [exc.key, exc.unknown]
 print(json.dumps(found))
