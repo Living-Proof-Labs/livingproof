@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import socket
 import subprocess
 import time
@@ -133,6 +134,50 @@ def test_the_trial_video_path_encodes_and_decodes_a_vp9_webm_offline():
     assert int(robot.split('.')[0]) >= 2
     assert (codec, int(frames), media_type) == ('vp9', 5, 'video/webm')
 
+
+
+
+def _probe(name, *args):
+    script = (ROOT / 'tests/image' / name).read_text()
+    command = ' '.join(['/opt/livingproof/bin/python', '-', *map(shlex.quote, args)])
+    return json.loads(run(command, script).splitlines()[-1])
+
+
+def test_the_verifier_checks_the_trial_command_against_livingproof_robot_2():
+    """The image's verifier and its livingproof-robot 2 agree on the trial command.
+
+    A velocity_command runs and writes a run. A command key that robot 2's command schema
+    refuses is refused by the verifier before any trial, with nothing written, instead of
+    becoming a run the image's robots would fail on.
+    """
+    walking = _probe('verifier_trial_probe.py', '{"velocity_command": [0.5, 0, 0]}', 'plain')
+    assert (walking['code'], walking['written']) == (0, True), walking
+    refused = _probe('verifier_trial_probe.py', '{"gait": "walk"}', 'plain')
+    assert (refused['code'], refused['written']) == (1, False), refused
+    assert 'livingproof-robot command schema' in refused['stderr'], refused
+    assert "'gait' was unexpected" in refused['stderr'], refused
+
+
+def test_run_integrity_accepts_the_trial_the_verifier_names():
+    """The image's Run Integrity reads the one named trial its verifier records.
+
+    A simulator trial run through the verifier completes Run Integrity with no findings. A
+    verifier that records trial counts instead gives missing-trial-name and an ERROR run.
+    """
+    trial = _probe('verifier_trial_probe.py', '{"velocity_command": [0.5, 0, 0]}', 'run-integrity')
+    assert (trial['code'], trial['written']) == (0, True), trial
+    assert trial['integrity'] == {'run': 'COMPLETED', 'findings': []}, trial
+
+
+def test_the_g1_robot_uses_the_images_livingproof_robot_schemas():
+    """The image's G1 robot reports actuator_targets and refuses unknown inputs, and the
+    image's livingproof-robot refuses an int too large for a float with the failing key."""
+    found = _probe('g1_robot_probe.py')
+    assert found == {
+        'observe': ['actuator_targets', 'tick'],
+        'apply': 'refused',
+        'huge': "command['velocity_command'][0]",
+    }, found
 
 def test_chromium_runtime_libraries_load():
     libraries = [

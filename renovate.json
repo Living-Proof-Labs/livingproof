@@ -17,11 +17,5 @@
       "datasourceTemplate": "docker"
     }
   ],
-  "packageRules": [
-    {
-      "description": "Hold livingproof-verifier below 12 until Run Integrity reads the named trial (verifier PR 62, livingproof-evaluator-run#191). Remove with the cap in pyproject.toml.",
-      "matchPackageNames": ["livingproof-verifier"],
-      "allowedVersions": "<12"
-    }
-  ]
+  "packageRules": []
 }
