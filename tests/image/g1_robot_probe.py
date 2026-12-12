@@ -34,6 +34,15 @@ for text in ("NaN", "sNaN", "Infinity"):
         found["decimal"][text] = "accepted"
     except RobotSchemaError as exc:
         found["decimal"][text] = exc.key
+# livingproof-robot 4 refuses a complex value and a finite Decimal too big for a float; 3 accepts
+# both.
+found["unfloatable"] = {}
+for name, value in (("complex('nan')", complex("nan")), ("Decimal('1E+400')", Decimal("1E+400"))):
+    try:
+        validate_command({"velocity_command": [value, 0, 0]})
+        found["unfloatable"][name] = "accepted"
+    except RobotSchemaError as exc:
+        found["unfloatable"][name] = exc.key
 # The image's livingproof-sim checks a robot's targets against the robot model's actuators.
 try:
     validate_targets({"no-such-joint": 0.0}, model.to_config())
