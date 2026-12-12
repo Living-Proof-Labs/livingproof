@@ -838,8 +838,6 @@ def test_every_cell_runs_the_mock_simulator(path):
         # The reusable workflow forwards its inputs, whose defaults are the mock.
         inputs = yaml.safe_load(path.read_text())[True]["workflow_call"]["inputs"]
         assert (inputs["robot"]["default"], inputs["sim"]["default"]) == ("mock", "mock")
-        assert step["with"]["robot"] == "${{ inputs.robot }}"
-        assert step["with"]["sim"] == "${{ inputs.sim }}"
     else:
         assert step["with"]["robot"] == "mock"
         assert step["with"]["sim"] == "mock"
@@ -878,8 +876,6 @@ def test_in_run_image_lists_the_mock_simulator():
     assert step["uses"] == "$/.github/actions/system-test"
     assert step["with"]["step"] == "check-image"
     assert "continue-on-error" not in step
-    system_test_py = (ACTION_DIR / "system_test.py").read_text()
-    assert 'group="livingproof.sims"' in system_test_py
 
 
 def test_integration_fixture_names_a_world_for_the_simulator():
@@ -913,7 +909,7 @@ def _external_caller_problems(workflow_text):
             problems.append(f"caller-tools-path:{step.get('name') or step.get('id')}")
     verify_step = next((s for s in steps if s.get("id") == "verify"), None)
     if (verify_step or {}).get("with", {}).get("config") != (
-        "${{ inputs.config || steps.stage-config.outputs.config-path }}"
+        "${{ steps.stage-inputs.outputs.config || steps.stage-config.outputs.config-path }}"
     ):
         problems.append("unstaged-config-path")
     return problems
@@ -925,11 +921,220 @@ def test_system_test_uses_workflow_relative_composite_action_without_checkout():
     reverted_rel = text.replace("uses: $/.github/actions/system-test", "uses: ./.github/actions/system-test", 1)
     assert "caller-relative-action" in _external_caller_problems(reverted_rel)
     reverted_cfg = text.replace(
-        "config: ${{ inputs.config || steps.stage-config.outputs.config-path }}",
+        "config: ${{ steps.stage-inputs.outputs.config || steps.stage-config.outputs.config-path }}",
         "config: tests/fixtures/integration/config.json",
         1,
     )
     assert "unstaged-config-path" in _external_caller_problems(reverted_cfg)
+
+
+# --- What a caller's inputs become: the workflow's step inputs, then the action's environment. ---
+EXPRESSION = re.compile(r"[$][{][{]\s*(.*?)\s*[}][}]")
+ACTION_YML = ACTION_DIR / "action.yml"
+CALLER = {
+    "robot": "g1",
+    "sim": "mujoco",
+    "inputs-artifact": "caller-inputs",
+    "config": "configs/g1.json",
+    "evaluators": "evals/a.json evals/b.json",
+    "expected-verdict": "PASS",
+    "expected-verifier-version": "11.4.0",
+    "candidate-artifact": "robot-dist",
+}
+
+
+def _term(term, context):
+    term = term.strip()
+    if term.startswith("'") and term.endswith("'"):
+        return term[1:-1]
+    call = re.fullmatch(r"fromJSON\((.*)\)", term)
+    if call:
+        return json.loads(_term(call[1], context))
+    node = context
+    for key in term.split("."):
+        node = node.get(key, "") if isinstance(node, dict) else ""
+    return node
+
+
+def _evaluate(text, context):
+    """Evaluate the expressions the workflow uses: contexts, 'literals', || and fromJSON."""
+    def one(expression):
+        for term in expression.split("||"):
+            value = _term(term, context)
+            if value not in ("", None):
+                return value
+        return ""
+    whole = EXPRESSION.fullmatch(text.strip())
+    return one(whole[1]) if whole else EXPRESSION.sub(lambda m: str(one(m[1])), text)
+
+
+def _workflow_context(caller, **extra):
+    declared = yaml.safe_load(SYSTEM_TEST.read_text())[True]["workflow_call"]["inputs"]
+    inputs = {name: spec.get("default", "") for name, spec in declared.items()}
+    inputs.update(caller)
+    return {"inputs": inputs, **extra}
+
+
+def _action_env(step, context):
+    """The environment run.sh gets when the workflow calls the action with this step's inputs."""
+    action = yaml.safe_load(ACTION_YML.read_text())
+    inputs = {name: spec.get("default", "") for name, spec in action["inputs"].items()}
+    inputs.update({key: str(_evaluate(str(value), context)) for key, value in step["with"].items()})
+    environment = action["runs"]["steps"][0]["env"]
+    return {key: str(_evaluate(value, {"inputs": inputs})) for key, value in environment.items()}
+
+
+def _action_step(job, name):
+    steps = yaml.safe_load(SYSTEM_TEST.read_text())["jobs"][job]["steps"]
+    found = [
+        step for step in steps
+        if str(step.get("uses", "")).endswith(".github/actions/system-test")
+        and step["with"]["step"] == name
+    ]
+    assert len(found) == 1, (job, name)
+    return found[0]
+
+
+def _named_step(job, name):
+    steps = yaml.safe_load(SYSTEM_TEST.read_text())["jobs"][job]["steps"]
+    return next(step for step in steps if step.get("name") == name)
+
+
+def _uses_action(step):
+    return str(step.get("uses", "")).endswith(".github/actions/system-test")
+
+
+@pytest.mark.parametrize(
+    "job, step, variable, value",
+    [
+        ("plan", "plan", "SIM", "mujoco"),
+        ("plan", "plan", "EXPECTED", "PASS"),
+        ("system-test", "prepare-image", "EXPECTED_VERIFIER", "11.4.0"),
+        ("system-test", "prepare-image", "CANDIDATE_ARTIFACT", "robot-dist"),
+        ("system-test", "check-image", "SIM", "mujoco"),
+        ("system-test", "verify-verdict", "SIM", "mujoco"),
+        ("system-test", "verify-run", "SIM", "mujoco"),
+        ("system-test", "verify-report", "SIM", "mujoco"),
+        ("system-test", "record", "SIM", "mujoco"),
+        ("system-test", "stage-inputs", "CONFIG", "configs/g1.json"),
+        ("system-test", "stage-inputs", "EVALUATORS", "evals/a.json evals/b.json"),
+    ],
+)
+def test_caller_inputs_reach_the_action_steps(job, step, variable, value):
+    workflow_step = _action_step(job, step)
+    context = _workflow_context(CALLER, matrix={"mock": "pass", "verdict": "PASS"})
+    assert _action_env(workflow_step, context)[variable] == value
+    assert _action_env(workflow_step, _workflow_context({}))[variable] != value
+
+
+def test_caller_inputs_reach_verify_action():
+    step = next(
+        step for step in yaml.safe_load(SYSTEM_TEST.read_text())["jobs"]["system-test"]["steps"]
+        if step.get("id") == "verify")
+    staged = {"steps": {"stage-inputs": {"outputs": {
+        "config": "/w/system-test-inputs/configs/g1.json",
+        "evaluators": "/w/system-test-inputs/evals/a.json /w/system-test-inputs/evals/b.json"}}}}
+    called = {key: _evaluate(value, {**_workflow_context(CALLER), **staged})
+              for key, value in step["with"].items()}
+    assert called["robot"] == "g1"
+    assert called["sim"] == "mujoco"
+    assert called["config"] == "/w/system-test-inputs/configs/g1.json"
+    assert called["evaluators"] == (
+        "/w/system-test-inputs/evals/a.json /w/system-test-inputs/evals/b.json")
+    mock = {key: _evaluate(value, {**_workflow_context({}), "steps": {
+        "stage-config": {"outputs": {"config-path": "/t/config.json"}},
+        "descriptor": {"outputs": {"path": "/d/mock.json"}}}}) for key, value in step["with"].items()}
+    assert (mock["robot"], mock["sim"]) == ("mock", "mock")
+    assert (mock["config"], mock["evaluators"]) == ("/t/config.json", "/d/mock.json")
+
+
+def _plan(tmp_path, caller):
+    """Run the workflow's plan step for real: run.sh calls the package CLI, as the shim would."""
+    shim = tmp_path / "shim"
+    shim.mkdir(exist_ok=True)
+    (shim / "livingproof").write_text(
+        f'#!/bin/sh\nexec {sys.executable} -c "from livingproof.cli import main; main()" "$@"\n')
+    (shim / "livingproof").chmod(0o755)
+    output = tmp_path / "plan.out"
+    output.write_text("")
+    environment = _action_env(_action_step("plan", "plan"), _workflow_context(caller))
+    subprocess.run(
+        ["bash", str(ACTION_DIR / "run.sh")], check=True, capture_output=True, text=True,
+        env={**os.environ, **environment, "ACTION_PATH": str(ACTION_DIR),
+             "PATH": f"{shim}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(output)})
+    return output.read_text().strip().removeprefix("matrix=")
+
+
+@pytest.mark.parametrize("caller, cases", [
+    ({}, [("pass", "PASS"), ("fail", "FAIL"), ("advisory", "INCONCLUSIVE")]),
+    (CALLER, [("pass", "PASS")]),
+])
+def test_the_cases_that_run_are_the_ones_the_plan_chose(tmp_path, caller, cases):
+    matrix = _plan(tmp_path, caller)
+    assert json.loads(matrix) == {"include": [{"mock": m, "verdict": v} for m, v in cases]}
+    job = yaml.safe_load(SYSTEM_TEST.read_text())["jobs"]["system-test"]
+    context = _workflow_context(caller, needs={"plan": {"outputs": {"matrix": matrix}}})
+    assert _evaluate(job["strategy"]["matrix"], context) == json.loads(matrix)
+
+
+def test_a_callers_config_and_evaluators_reach_verify_action(tmp_path):
+    """The caller's artifact is downloaded where the staging step reads it, and staged paths win."""
+    workspace = tmp_path / "workspace"
+    inputs = workspace / "system-test-inputs"
+    (inputs / "configs").mkdir(parents=True)
+    (inputs / "evals").mkdir()
+    for name in ("configs/g1.json", "evals/a.json", "evals/b.json"):
+        (inputs / name).write_text("{}")
+    context = _workflow_context(CALLER)
+    download = _named_step("system-test", "Download the caller's inputs artifact")
+    assert _evaluate(download["with"]["name"], context) == "caller-inputs"
+    stage = _action_step("system-test", "stage-inputs")
+    environment = _action_env(stage, context)
+    assert environment["INPUTS_DIR"] == download["with"]["path"]
+
+    shim = tmp_path / "shim"
+    shim.mkdir()
+    (shim / "livingproof").write_text(
+        f'#!/bin/sh\nexec {sys.executable} -c "from livingproof.cli import main; main()" "$@"\n')
+    (shim / "livingproof").chmod(0o755)
+    output = tmp_path / "stage.out"
+    output.write_text("")
+    subprocess.run(
+        ["bash", str(ACTION_DIR / "run.sh")], check=True, capture_output=True, text=True, cwd=workspace,
+        env={**os.environ, **environment, "ACTION_PATH": str(ACTION_DIR),
+             "PATH": f"{shim}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(output)})
+    outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
+    base = inputs.resolve()
+    assert outputs == {
+        "config": f"{base}/configs/g1.json",
+        "evaluators": f"{base}/evals/a.json {base}/evals/b.json",
+    }
+    verify = next(
+        step for step in yaml.safe_load(SYSTEM_TEST.read_text())["jobs"]["system-test"]["steps"]
+        if step.get("id") == "verify")
+    staged = _evaluate(verify["with"]["config"], {**context, "steps": {
+        "stage-inputs": {"outputs": outputs}}})
+    assert staged == f"{base}/configs/g1.json"
+
+
+def test_staging_a_path_outside_the_downloaded_inputs_fails_the_step(tmp_path):
+    workspace = tmp_path / "workspace"
+    (workspace / "system-test-inputs").mkdir(parents=True)
+    shim = tmp_path / "shim"
+    shim.mkdir()
+    (shim / "livingproof").write_text(
+        f'#!/bin/sh\nexec {sys.executable} -c "from livingproof.cli import main; main()" "$@"\n')
+    (shim / "livingproof").chmod(0o755)
+    output = tmp_path / "stage.out"
+    output.write_text("")
+    environment = _action_env(
+        _action_step("system-test", "stage-inputs"), _workflow_context({**CALLER, "config": "../x.json"}))
+    result = subprocess.run(
+        ["bash", str(ACTION_DIR / "run.sh")], capture_output=True, text=True, cwd=workspace,
+        env={**os.environ, **environment, "ACTION_PATH": str(ACTION_DIR),
+             "PATH": f"{shim}:{os.environ['PATH']}", "GITHUB_OUTPUT": str(output)})
+    assert result.returncode != 0
+    assert "inputs artifact" in result.stderr
 
 
 def test_system_test_assembles_case_report_with_always():

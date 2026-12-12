@@ -191,12 +191,15 @@ reports and upload `livingproof-report-fail-<run id>-<attempt>` and
 
 Another repository can call the same workflow, `system-test.yml`, to test its own
 proposed code. It passes `candidate-artifact` (one wheel and its `SHA256SUMS`, installed
-into the image with `livingproof install`), and the same `robot`, `sim`, `config` and
-`evaluators` the actions take. A caller that names a simulator other than `mock` also
-passes `expected-verdict`, and runs one case instead of three. The job fails when
-`run.json` does not record that simulator or verdict, or when the installed
-`livingproof-verifier` is not the `expected-verifier-version` the caller asked for.
-Callers that pass none of these inputs run the mock cases as before.
+into the image with `livingproof install`) and the same `robot` and `sim` the actions take.
+The caller's own verification config and evaluator descriptors travel in a workflow artifact
+named by `inputs-artifact`. `config` and `evaluators` are paths inside that artifact, and
+`livingproof system-test stage-inputs` rejects any path that is missing or leaves it. A caller that
+names a simulator other than `mock` also passes `expected-verdict`, and runs one case instead of
+three. The job fails when `run.json` does not record that simulator or verdict, or when the
+installed `livingproof-verifier` is not the `expected-verifier-version` the caller asked for. The
+decisions are `livingproof system-test plan`, `require-simulator` and `require-verifier`, which the
+workflow runs in the image. Callers that pass none of these inputs run the mock cases as before.
 
 Download `livingproof-report-<run id>-<attempt>` for the pass case. The
 artifact contains `index.html`, `index.json`, `.nojekyll`, and

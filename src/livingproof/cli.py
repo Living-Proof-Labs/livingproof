@@ -9,6 +9,7 @@ from click.shell_completion import CompletionItem
 from .python_install import install
 from .completion import completion
 from .plugin_management import RECOGNIZED_PLUGINS, inspect_plugin, plugins
+from .system_test import system_test
 
 PLUGIN_GROUP = "livingproof.commands"
 RECOGNIZED_COMMANDS = {command: package for package, command in RECOGNIZED_PLUGINS.items()}
@@ -202,3 +203,5 @@ main.add_command(completion)
 main.add_command(plugins)
 
 main.add_command(install)
+
+main.add_command(system_test)

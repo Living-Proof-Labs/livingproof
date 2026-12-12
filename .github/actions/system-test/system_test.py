@@ -49,25 +49,11 @@ PACKAGE_NAMES = (
 )
 
 
-# The mock fixture runs three cases; each expects the verdict its evaluator is built to give.
-MOCK_CASES = (("pass", "PASS"), ("fail", "FAIL"), ("advisory", "INCONCLUSIVE"))
-VERDICTS = ("PASS", "FAIL", "INCONCLUSIVE")
+LIVINGPROOF = "/opt/livingproof/bin/livingproof"
 
 
 class SystemTestError(Exception):
     """Raised when a system-test step fails validation."""
-
-
-def plan_cases(*, sim: str = "mock", expected: str = "") -> dict[str, list[dict[str, str]]]:
-    """Return the matrix of cases to run: the three mock cases, or one caller-defined case."""
-    if not expected and sim == "mock":
-        return {"include": [{"mock": mock, "verdict": verdict} for mock, verdict in MOCK_CASES]}
-    if expected not in VERDICTS:
-        raise SystemTestError(
-            f"A run with simulator {sim!r} needs an expected verdict of "
-            f"{', '.join(VERDICTS)}; got {expected!r}"
-        )
-    return {"include": [{"mock": "pass", "verdict": expected}]}
 
 
 def _write_github_output(values: dict[str, str], output_path: str | None = None) -> None:
@@ -179,10 +165,24 @@ def load_image(
     return base
 
 
-def _require_verifier(expected: str, installed: str) -> None:
-    if expected and installed != expected:
-        raise SystemTestError(
-            f"Installed livingproof-verifier is {installed!r}, the run asked for {expected!r}"
+def _in_image(image: str, args: list[str], failure: str, runner=subprocess.run) -> None:
+    """Run a livingproof command in the image; the package decides, this reports its failure."""
+    try:
+        runner(
+            ["docker", "run", "--rm", "--network", "none", "--entrypoint", LIVINGPROOF, image, *args],
+            check=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        raise SystemTestError(failure) from exc
+
+
+def _require_verifier(image: str, expected: str, runner=subprocess.run) -> None:
+    if expected:
+        _in_image(
+            image,
+            ["system-test", "require-verifier", "--expected", expected],
+            f"Installed livingproof-verifier is not the {expected!r} the run asked for",
+            runner,
         )
 
 
@@ -238,7 +238,6 @@ def prepare_image(
             expected_ver = result.stdout.strip()
             if not expected_ver or len(expected_ver.splitlines()) != 1:
                 raise SystemTestError("Expected one installed Verifier version from the candidate image")
-            _require_verifier(expected_verifier, expected_ver)
             runner(
                 [
                     "docker", "commit",
@@ -268,13 +267,13 @@ def prepare_image(
             capture_output=True,
             text=True,
         )
-        _require_verifier(expected_verifier, res.stdout.strip())
         outputs = {
             "image": base_image,
             "verifier-version": res.stdout.strip(),
             "wheel-name": "",
             "wheel-sha256": "",
         }
+    _require_verifier(outputs["image"], expected_verifier, runner)
     _write_github_output(outputs)
     print(json.dumps(outputs))
     return outputs
@@ -282,18 +281,11 @@ def prepare_image(
 
 def check_image(*, image: str, mock: str, sim: str = "mock", runner=subprocess.run) -> str:
     """Verify the requested simulator's entry point and resolve the mock evaluator descriptor."""
-    runner(
-        [
-            "docker", "run", "--rm", "--entrypoint", "python", image, "-c",
-            (
-                'import sys; from importlib.metadata import entry_points; '
-                'names = [ep.name for ep in entry_points(group="livingproof.sims")]; '
-                'assert sys.argv[1] in names, '
-                'f"missing {sys.argv[1]} simulator entry point: {names}"'
-            ),
-            sim,
-        ],
-        check=True,
+    _in_image(
+        image,
+        ["system-test", "require-simulator", "--sim", sim],
+        f"The image has no {sim} simulator entry point",
+        runner,
     )
     res = runner(
         [
@@ -477,10 +469,6 @@ def main(argv: list[str] | None = None) -> int:
         "--expected-verifier", default=os.environ.get("EXPECTED_VERIFIER", "")
     )
 
-    p_plan = sub.add_parser("plan")
-    p_plan.add_argument("--sim", default=os.environ.get("SIM") or "mock")
-    p_plan.add_argument("--expected", default=os.environ.get("EXPECTED", ""))
-
     p_chk = sub.add_parser("check-image")
     p_chk.add_argument("--image", default=os.environ.get("IMAGE", ""))
     p_chk.add_argument("--mock", default=os.environ.get("MOCK", "pass"))
@@ -544,10 +532,6 @@ def main(argv: list[str] | None = None) -> int:
                 run_attempt=args.run_attempt,
                 expected_verifier=args.expected_verifier,
             )
-        elif args.command == "plan":
-            matrix = plan_cases(sim=args.sim, expected=args.expected)
-            _write_github_output({"matrix": json.dumps(matrix, separators=(",", ":"))})
-            print(json.dumps(matrix))
         elif args.command == "check-image":
             if not args.image:
                 raise SystemTestError("--image is required")

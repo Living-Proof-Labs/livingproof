@@ -46,13 +46,18 @@ on:
         type: string
         required: false
         default: mock
+      inputs-artifact:
+        description: Workflow artifact holding the caller's verification config and evaluator descriptors.
+        type: string
+        required: false
+        default: ''
       config:
-        description: Verification config in the caller's workspace. Empty uses the mock fixture config.
+        description: Path of the verification config inside inputs-artifact. Empty uses the mock fixture config.
         type: string
         required: false
         default: ''
       evaluators:
-        description: Space-separated evaluator descriptor paths. Empty uses the mock evaluator for each case.
+        description: Space-separated evaluator descriptor paths inside inputs-artifact. Empty uses the mock evaluator for each case.
         type: string
         required: false
         default: ''
@@ -92,6 +97,24 @@ jobs:
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
+      - name: Download in-run runtime image artifact
+        if: inputs.image-artifact != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ inputs.image-artifact }}
+          path: dist
+      - name: Load in-run or pinned runtime image
+        id: base-image
+        uses: $/.github/actions/system-test
+        with:
+          step: load-image
+          image-artifact: ${{ inputs.image-artifact }}
+          image-ref: ${{ inputs.image-ref }}
+      - name: Put the runtime image command first on PATH
+        uses: $/.github/actions/system-test
+        with:
+          step: setup-shim
+          image: ${{ steps.base-image.outputs.image }}
       - name: Choose the cases to run
         id: plan
         uses: $/.github/actions/system-test
@@ -156,6 +179,20 @@ jobs:
           image: ${{ steps.candidate.outputs.image }}
           mock: ${{ matrix.mock }}
           sim: ${{ inputs.sim }}
+      - name: Download the caller's inputs artifact
+        if: inputs.inputs-artifact != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ inputs.inputs-artifact }}
+          path: system-test-inputs
+      - name: Stage the caller's config and evaluators
+        id: stage-inputs
+        uses: $/.github/actions/system-test
+        with:
+          step: stage-inputs
+          config: ${{ inputs.config }}
+          evaluators: ${{ inputs.evaluators }}
+          inputs-dir: system-test-inputs
       - name: Stage integration fixture config
         id: stage-config
         uses: $/.github/actions/system-test
@@ -166,9 +203,9 @@ jobs:
         id: verify
         uses: Living-Proof-Labs/verify-action@1de127650a7ee23862e70c6fd5cdda26628f0601 # v1.3.0
         with:
-          config: ${{ inputs.config || steps.stage-config.outputs.config-path }}
+          config: ${{ steps.stage-inputs.outputs.config || steps.stage-config.outputs.config-path }}
           output: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
-          evaluators: ${{ inputs.evaluators || steps.descriptor.outputs.path }}
+          evaluators: ${{ steps.stage-inputs.outputs.evaluators || steps.descriptor.outputs.path }}
           robot: ${{ inputs.robot }}
           sim: ${{ inputs.sim }}
       - name: Require the expected verdict

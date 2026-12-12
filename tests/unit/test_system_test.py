@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -132,76 +133,84 @@ def test_check_image_resolves_descriptor(tmp_path, monkeypatch):
     assert "path=/opt/descriptors/mock-evaluator-pass.json" in out.read_text()
 
 
-def test_plan_runs_the_three_mock_cases_unless_the_caller_expects_a_verdict():
-    assert system_test.plan_cases() == {"include": [
-        {"mock": "pass", "verdict": "PASS"},
-        {"mock": "fail", "verdict": "FAIL"},
-        {"mock": "advisory", "verdict": "INCONCLUSIVE"},
-    ]}
-    assert system_test.plan_cases(sim="mujoco", expected="PASS") == {
-        "include": [{"mock": "pass", "verdict": "PASS"}]}
-    assert system_test.plan_cases(expected="FAIL") == {
-        "include": [{"mock": "pass", "verdict": "FAIL"}]}
-    for expected in ("", "pass", "MAYBE"):
-        with pytest.raises(system_test.SystemTestError, match="mujoco"):
-            system_test.plan_cases(sim="mujoco", expected=expected)
+FAKE_DOCKER = """#!/usr/bin/env python3
+import os, subprocess, sys
+args = sys.argv[1:]
+assert args[0] == "run", args
+at = args.index("--entrypoint")
+entrypoint, rest = args[at + 1], args[at + 3:]
+if entrypoint.endswith("/livingproof"):
+    rest = ["-c", "from livingproof.cli import main; main()", *rest]
+sys.exit(subprocess.run([os.environ["FAKE_DOCKER_PYTHON"], *rest]).returncode)
+"""
 
 
-def test_plan_writes_the_matrix_output(tmp_path, monkeypatch):
-    out = tmp_path / "gh_output"
-    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
-    assert system_test.main(["plan", "--sim", "mujoco", "--expected", "PASS"]) == 0
-    assert out.read_text() == 'matrix={"include":[{"mock":"pass","verdict":"PASS"}]}\n'
-    assert system_test.main(["plan", "--sim", "mujoco"]) == 1
-
-
-def test_prepare_image_rejects_a_verifier_version_the_caller_did_not_ask_for(tmp_path, monkeypatch):
+@pytest.fixture
+def image(tmp_path, monkeypatch):
+    """A fake docker that runs the image's commands here, in a site with the given distributions."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "docker").write_text(FAKE_DOCKER)
+    (bin_dir / "docker").chmod(0o755)
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "livingproof_evaluator_mock.py").write_text("from pathlib import Path\nDESCRIPTORS_ROOT = Path('/descriptors')\n")
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    monkeypatch.setenv("PYTHONPATH", str(site))
+    monkeypatch.setenv("FAKE_DOCKER_PYTHON", sys.executable)
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "gh_output"))
 
-    def fake_run(cmd, **kwargs):
-        return SimpleNamespace(returncode=0, stdout="11.3.1\n")
+    def install(name, version, *sims):
+        info = site / f"{name.replace('-', '_')}-{version}.dist-info"
+        info.mkdir()
+        (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n")
+        if sims:
+            (info / "entry_points.txt").write_text(
+                "[livingproof.sims]\n" + "".join(f"{sim} = fixture:{sim}\n" for sim in sims))
 
-    asked = system_test.prepare_image(
-        base_image="base:tag", expected_verifier="11.3.1", runner=fake_run)
+    return install
+
+
+def test_prepare_image_has_the_image_check_the_verifier_version_it_was_asked_for(image):
+    image("livingproof-verifier", "11.3.1")
+    asked = system_test.prepare_image(base_image="base:tag", expected_verifier="11.3.1")
     assert asked["verifier-version"] == "11.3.1"
-    with pytest.raises(system_test.SystemTestError, match="'11.3.1'.*'11.4.0'"):
-        system_test.prepare_image(
-            base_image="base:tag", expected_verifier="11.4.0", runner=fake_run)
+    assert system_test.prepare_image(base_image="base:tag")["verifier-version"] == "11.3.1"
+    with pytest.raises(system_test.SystemTestError, match="'11.4.0'"):
+        system_test.prepare_image(base_image="base:tag", expected_verifier="11.4.0")
 
 
-def _entry_point_dist(folder, *sims):
-    info = folder / "fixture_sims-1.0.dist-info"
-    info.mkdir(parents=True)
-    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: fixture-sims\nVersion: 1.0\n")
-    (info / "entry_points.txt").write_text(
-        "[livingproof.sims]\n" + "".join(f"{name} = fixture:{name}\n" for name in sims))
-
-
-def test_check_image_requires_the_requested_simulator_entry_point(tmp_path, monkeypatch):
-    import os
+def test_candidate_image_is_checked_for_the_requested_verifier_version(tmp_path, monkeypatch):
     import subprocess
 
+    cand = tmp_path / "candidate-dist"
+    cand.mkdir()
+    wheel = cand / "livingproof_verifier-11.4.0-py3-none-any.whl"
+    wheel.write_bytes(b"wheel-bytes")
+    (cand / "SHA256SUMS").write_text(f"{hashlib.sha256(b'wheel-bytes').hexdigest()}  {wheel.name}\n")
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "gh_output"))
-    _entry_point_dist(tmp_path / "site", "mock", "mujoco")
-    _entry_point_dist(tmp_path / "mock-only", "mock")
+    installed = {"version": "11.4.0"}
 
-    def in_site(site):
-        def runner(cmd, **kwargs):
-            if "livingproof_evaluator_mock" in " ".join(cmd):
-                return SimpleNamespace(returncode=0, stdout="/descriptors/mock.json\n")
-            at = cmd.index("-c")
-            return subprocess.run(
-                [sys.executable, "-c", *cmd[at + 1:]], check=True, capture_output=True,
-                env={**os.environ, "PYTHONPATH": str(site)})
-        return runner
+    def fake_run(cmd, **kwargs):
+        if "require-verifier" in cmd:
+            assert cmd[cmd.index("--entrypoint") + 2] == "livingproof-system-test:pass-1-1"
+            if cmd[-1] != installed["version"]:
+                raise subprocess.CalledProcessError(1, cmd)
+        return SimpleNamespace(returncode=0, stdout="11.4.0\n")
 
-    site = tmp_path / "site"
-    assert system_test.check_image(
-        image="img", mock="pass", sim="mujoco", runner=in_site(site)) == "/descriptors/mock.json"
-    mock_only = tmp_path / "mock-only"
-    system_test.check_image(image="img", mock="pass", runner=in_site(mock_only))
-    with pytest.raises(subprocess.CalledProcessError):
-        system_test.check_image(image="img", mock="pass", sim="mujoco", runner=in_site(mock_only))
+    ask = dict(base_image="base:tag", candidate_artifact="c", candidate_dir=cand, run_id="1",
+               run_attempt="1", runner=fake_run)
+    assert system_test.prepare_image(expected_verifier="11.4.0", **ask)["verifier-version"] == "11.4.0"
+    with pytest.raises(system_test.SystemTestError, match="'11.5.0'"):
+        system_test.prepare_image(expected_verifier="11.5.0", **ask)
+
+
+def test_check_image_requires_the_requested_simulator_in_the_image(image):
+    image("fixture-sims", "1.0", "mock", "mujoco")
+    assert system_test.check_image(image="img", mock="pass", sim="mujoco") == "/descriptors/mock-evaluator-pass.json"
+    system_test.check_image(image="img", mock="pass")
+    with pytest.raises(system_test.SystemTestError, match="no gazebo simulator"):
+        system_test.check_image(image="img", mock="pass", sim="gazebo")
 
 
 def test_verify_verdict_and_record_use_the_requested_simulator(tmp_path, monkeypatch):
