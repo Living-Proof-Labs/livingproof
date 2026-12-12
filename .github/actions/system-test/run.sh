@@ -5,6 +5,14 @@ set -euo pipefail
 action_dir="${ACTION_PATH:?ACTION_PATH is required}"
 
 case "${INPUT_STEP:?INPUT_STEP is required}" in
+  plan)
+    matrix="$(livingproof system-test plan --sim "${SIM:-mock}" --expected "${EXPECTED:-}")"
+    echo "matrix=${matrix}" >> "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
+    ;;
+  stage-inputs)
+    livingproof system-test stage-inputs --root "${INPUTS_DIR:?INPUTS_DIR is required}" \
+      --config "${CONFIG:-}" --evaluators "${EVALUATORS:-}" >> "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
+    ;;
   load-image)
     python3 "$action_dir/system_test.py" load-image
     ;;
@@ -38,7 +46,7 @@ case "${INPUT_STEP:?INPUT_STEP is required}" in
       /mnt/tools/check_system_run.py verify-run "/mnt/results/${rel_run}" \
         --expected-verdict "$EXPECTED" \
         --expected-verifier-version "$EXPECTED_VERIFIER" \
-        --expected-simulator mock
+        --expected-simulator "${SIM:-mock}"
     ;;
   verify-report)
     publish="${RUNNER_TEMP}/integration-report-${MOCK}"
@@ -51,7 +59,7 @@ case "${INPUT_STEP:?INPUT_STEP is required}" in
         --run-id "$RUN_ID" \
         --expected-verdict "$EXPECTED" \
         --expected-verifier-version "$EXPECTED_VERIFIER" \
-        --expected-simulator mock
+        --expected-simulator "${SIM:-mock}"
     ;;
   record)
     python3 "$action_dir/system_test.py" record

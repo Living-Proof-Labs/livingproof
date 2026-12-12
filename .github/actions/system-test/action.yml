@@ -5,7 +5,7 @@ description: >-
   own commit without checking out Living-Proof-Labs/livingproof in the caller workspace.
 inputs:
   step:
-    description: Helper step to run (load-image, prepare-image, setup-shim, check-image, stage-config, verify-verdict, verify-run, verify-report, record).
+    description: Helper step to run (plan, stage-inputs, load-image, prepare-image, setup-shim, check-image, stage-config, verify-verdict, verify-run, verify-report, record).
     required: true
   image-artifact:
     required: false
@@ -25,6 +25,22 @@ inputs:
   mock:
     required: false
     default: 'pass'
+  sim:
+    description: Simulator the run must have used.
+    required: false
+    default: 'mock'
+  config:
+    description: Config path inside the inputs folder.
+    required: false
+    default: ''
+  evaluators:
+    description: Space-separated evaluator descriptor paths inside the inputs folder.
+    required: false
+    default: ''
+  inputs-dir:
+    description: Folder the caller's inputs artifact was downloaded to.
+    required: false
+    default: ''
   verdict:
     required: false
     default: ''
@@ -59,6 +75,12 @@ inputs:
     required: false
     default: 'success'
 outputs:
+  matrix:
+    value: ${{ steps.run.outputs.matrix }}
+  config:
+    value: ${{ steps.run.outputs.config }}
+  evaluators:
+    value: ${{ steps.run.outputs.evaluators }}
   image:
     value: ${{ steps.run.outputs.image }}
   verifier-version:
@@ -92,6 +114,10 @@ runs:
         BASE_IMAGE: ${{ inputs.base-image }}
         IMAGE: ${{ inputs.image }}
         MOCK: ${{ inputs.mock }}
+        SIM: ${{ inputs.sim }}
+        CONFIG: ${{ inputs.config }}
+        EVALUATORS: ${{ inputs.evaluators }}
+        INPUTS_DIR: ${{ inputs.inputs-dir }}
         VERDICT: ${{ inputs.verdict }}
         EXPECTED: ${{ inputs.expected }}
         RUN_ID: ${{ inputs.run-id }}

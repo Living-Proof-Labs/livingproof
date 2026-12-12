@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -130,6 +131,117 @@ def test_check_image_resolves_descriptor(tmp_path, monkeypatch):
     assert path == "/opt/descriptors/mock-evaluator-pass.json"
     assert len(calls) == 2
     assert "path=/opt/descriptors/mock-evaluator-pass.json" in out.read_text()
+
+
+FAKE_DOCKER = """#!/usr/bin/env python3
+import os, subprocess, sys
+args = sys.argv[1:]
+assert args[0] == "run", args
+at = args.index("--entrypoint")
+entrypoint, rest = args[at + 1], args[at + 3:]
+if entrypoint.endswith("/livingproof"):
+    rest = ["-c", "from livingproof.cli import main; main()", *rest]
+sys.exit(subprocess.run([os.environ["FAKE_DOCKER_PYTHON"], *rest]).returncode)
+"""
+
+
+@pytest.fixture
+def image(tmp_path, monkeypatch):
+    """A fake docker that runs the image's commands here, in a site with the given distributions."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "docker").write_text(FAKE_DOCKER)
+    (bin_dir / "docker").chmod(0o755)
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "livingproof_evaluator_mock.py").write_text("from pathlib import Path\nDESCRIPTORS_ROOT = Path('/descriptors')\n")
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    monkeypatch.setenv("PYTHONPATH", str(site))
+    monkeypatch.setenv("FAKE_DOCKER_PYTHON", sys.executable)
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "gh_output"))
+
+    def install(name, version, *sims):
+        info = site / f"{name.replace('-', '_')}-{version}.dist-info"
+        info.mkdir()
+        (info / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n")
+        if sims:
+            (info / "entry_points.txt").write_text(
+                "[livingproof.sims]\n" + "".join(f"{sim} = fixture:{sim}\n" for sim in sims))
+
+    return install
+
+
+def test_prepare_image_has_the_image_check_the_verifier_version_it_was_asked_for(image):
+    image("livingproof-verifier", "11.3.1")
+    asked = system_test.prepare_image(base_image="base:tag", expected_verifier="11.3.1")
+    assert asked["verifier-version"] == "11.3.1"
+    assert system_test.prepare_image(base_image="base:tag")["verifier-version"] == "11.3.1"
+    with pytest.raises(system_test.SystemTestError, match="'11.4.0'"):
+        system_test.prepare_image(base_image="base:tag", expected_verifier="11.4.0")
+
+
+def test_candidate_image_is_checked_for_the_requested_verifier_version(tmp_path, monkeypatch):
+    import subprocess
+
+    cand = tmp_path / "candidate-dist"
+    cand.mkdir()
+    wheel = cand / "livingproof_verifier-11.4.0-py3-none-any.whl"
+    wheel.write_bytes(b"wheel-bytes")
+    (cand / "SHA256SUMS").write_text(f"{hashlib.sha256(b'wheel-bytes').hexdigest()}  {wheel.name}\n")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "gh_output"))
+    installed = {"version": "11.4.0"}
+
+    def fake_run(cmd, **kwargs):
+        if "require-verifier" in cmd:
+            assert cmd[cmd.index("--entrypoint") + 2] == "livingproof-system-test:pass-1-1"
+            if cmd[-1] != installed["version"]:
+                raise subprocess.CalledProcessError(1, cmd)
+        return SimpleNamespace(returncode=0, stdout="11.4.0\n")
+
+    ask = dict(base_image="base:tag", candidate_artifact="c", candidate_dir=cand, run_id="1",
+               run_attempt="1", runner=fake_run)
+    assert system_test.prepare_image(expected_verifier="11.4.0", **ask)["verifier-version"] == "11.4.0"
+    with pytest.raises(system_test.SystemTestError, match="'11.5.0'"):
+        system_test.prepare_image(expected_verifier="11.5.0", **ask)
+
+
+def test_check_image_requires_the_requested_simulator_in_the_image(image):
+    image("fixture-sims", "1.0", "mock", "mujoco")
+    assert system_test.check_image(image="img", mock="pass", sim="mujoco") == "/descriptors/mock-evaluator-pass.json"
+    system_test.check_image(image="img", mock="pass")
+    with pytest.raises(system_test.SystemTestError, match="no gazebo simulator"):
+        system_test.check_image(image="img", mock="pass", sim="gazebo")
+
+
+def test_verify_verdict_and_record_use_the_requested_simulator(tmp_path, monkeypatch):
+    import json
+
+    run_dir = tmp_path / "run"
+    mcap = run_dir / "trials/t/observation/sim-observations.mcap"
+    mcap.parent.mkdir(parents=True)
+    mcap.write_bytes(b"mcap")
+    simulator = {"name": "mujoco", "distribution": "livingproof-sim-mujoco",
+                 "version": "0.4.0", "entry_point": "mujoco_sim:Sim"}
+    run_json = run_dir / "run.json"
+    run_json.write_text(json.dumps({
+        "verdict": "PASS",
+        "provenance": {"simulator": simulator},
+        "artifacts": [{"role": "observation", "path": "trials/t/observation/sim-observations.mcap"}],
+    }))
+    verdict = dict(verdict="PASS", expected="PASS", run_id="run-1", run_json=run_json, mock="pass")
+    system_test.verify_verdict(sim="mujoco", **verdict)
+    with pytest.raises(system_test.SystemTestError, match="'mujoco', expected 'mock'"):
+        system_test.verify_verdict(**verdict)
+
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    system_test.record_run(
+        mock="pass", label="Real sim", prefix="integration", candidate_artifact="",
+        run_id="run-1", verdict="PASS", expected_verifier="11.3.1", wheel_name="",
+        wheel_sha256="", results_artifact="results", run_json=str(run_json),
+        job_status="success", image="", github_run_id="1", github_run_attempt="1",
+        sim="mujoco")
+    assert "Simulator: `mujoco`, livingproof-sim-mujoco 0.4.0" in summary.read_text()
 
 
 def test_record_run_writes_summary_and_pass_outputs(tmp_path, monkeypatch):
