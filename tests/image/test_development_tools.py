@@ -276,6 +276,18 @@ def test_living_proof_libraries_are_installed_in_their_virtualenv():
     run('! /usr/bin/python3 -c "import livingproof" 2>/dev/null')
 
 
+def test_the_image_records_its_own_version_for_run_provenance():
+    """LIVINGPROOF_IMAGE_VERSION is what the verifier writes as run.json provenance.image.version."""
+    probe = (
+        "import importlib.metadata as m, os\n"
+        "print(os.environ['LIVINGPROOF_IMAGE_VERSION'], m.version('livingproof'))\n"
+    )
+    recorded, installed = run("/opt/livingproof/bin/python -", probe).split()
+    assert recorded == installed
+    # The reference is only known to whatever starts the container, so the image sets none.
+    run('test -z "${LIVINGPROOF_IMAGE_REF:-}"')
+
+
 def _layers(image):
     output = subprocess.check_output(
         ['docker', 'image', 'inspect', '--format', '{{json .RootFS.Layers}}', image], text=True)
