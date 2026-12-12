@@ -5,8 +5,9 @@ Fed to the image's Python on stdin by tests/image/test_development_tools.py, wit
 image prepared (LIVINGPROOF_UNITREE_G1_ROOT). argv[1] is the hallway-open world file in base64.
 Prints one JSON line: what a valid setup and run gave; what an unknown setup key and an unknown
 trial key gave; and, with no setup robot_model, what a second robot whose own model is broken
-(it names a base body its file lacks) gave after a first robot ran. Each is the error type and its key,
-or the error type and its message, or "accepted".
+(it names a base body its file lacks) gave after a first robot ran, and how often each robot's
+control was called. A refusal is the error type with livingproof-sim's ContractValidationError
+key (None for other error types), never its message; a run that went ahead is "accepted".
 """
 import base64
 import hashlib
@@ -28,7 +29,7 @@ def attempt(call):
     except ContractValidationError as exc:
         return ["ContractValidationError", exc.key]
     except Exception as exc:  # noqa: BLE001 - the probe reports whatever an older release raises
-        return [type(exc).__name__, str(exc)]
+        return [type(exc).__name__, None]
 
 
 class Robot:
@@ -36,6 +37,7 @@ class Robot:
 
     def __init__(self, described):
         self._described = described
+        self.control_calls = 0
 
     def model(self):
         return self
@@ -44,6 +46,7 @@ class Robot:
         return dict(self._described)
 
     def control(self, sensors, command):
+        self.control_calls += 1
         return {}
 
 
@@ -58,8 +61,11 @@ sim.stop()
 g1 = make_robot().model().to_config()
 sim = load_sim("mujoco")
 sim.setup({**config, "trial": "two-robots", "robot": "g1"})
-found["first_robot"] = len(sim.run_with_robot({"steps": 1}, Robot(g1)))
-broken = {**g1, "base_body": "no-such-body"}
-found["second_robot_broken_model"] = attempt(lambda: sim.run_with_robot({"steps": 1}, Robot(broken)))
+first = Robot(g1)
+found["first_robot"] = len(sim.run_with_robot({"steps": 1}, first))
+found["first_robot_controlled"] = first.control_calls > 0
+second = Robot({**g1, "base_body": "no-such-body"})
+found["second_robot_broken_model"] = attempt(lambda: sim.run_with_robot({"steps": 1}, second))
+found["second_robot_control_calls"] = second.control_calls
 sim.stop()
 print(json.dumps(found))
