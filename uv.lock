@@ -30,7 +30,7 @@ name = "build"
 version = "1.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "os_name == 'nt'" },
+    { name = "colorama", marker = "(python_full_version < '3.12' and os_name == 'nt') or (os_name == 'nt' and sys_platform != 'darwin')" },
     { name = "packaging" },
     { name = "pyproject-hooks" },
 ]
@@ -438,11 +438,11 @@ wheels = [
 
 [[package]]
 name = "livingproof-scenario-parameters"
-version = "3.3.10"
+version = "4.0.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/87/66/6306c5bef9786d7c230c7419ed680b3c2e9dc1625f46f6b21c439b485f5a/livingproof_scenario_parameters-3.3.10.tar.gz", hash = "sha256:4c42d092f3a810e325dd4b2c94fa7551f6a24514874e658daacf5baa0445de4c", size = 15106, upload-time = "2026-12-04T22:37:02.976Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/23/31/5830ce7a5125bb2d6306c38316d71f97dd354b060f361db2d19207dbe776/livingproof_scenario_parameters-4.0.1.tar.gz", hash = "sha256:4daa62782d4b5282e37584bcab0a1824724e3828d9c7da444ec5fa3c797d7b34", size = 29154, upload-time = "2026-12-12T02:53:28.107Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c3/f6/86ced00f4a69d1878a380b5989da2b7b213a6e0bf672d473396ad28d5bea/livingproof_scenario_parameters-3.3.10-py3-none-any.whl", hash = "sha256:87f89daee5d949dcced5856550bf95b341162151aff502c55580079fce55b384", size = 15909, upload-time = "2026-12-04T22:37:02.003Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/d2/33a68087e76b9d4caf271ff95f11cd895b45164275fb4bf6f52154cdbe3d/livingproof_scenario_parameters-4.0.1-py3-none-any.whl", hash = "sha256:71bc4659ffd09f332cc20dde8b5d2fcae615aa8968a6d368b9dad6437e1d9d0f", size = 44982, upload-time = "2026-12-12T02:53:27.024Z" },
 ]
 
 [[package]]
