@@ -361,7 +361,7 @@ image = [
     { name = "livingproof-results-github-actions", marker = "python_full_version == '3.12.*'", specifier = ">=2.0.8" },
     { name = "livingproof-robot", marker = "python_full_version == '3.12.*'", specifier = ">=1.4.1" },
     { name = "livingproof-sim", marker = "python_full_version == '3.12.*'", specifier = ">=1.5.0" },
-    { name = "livingproof-sim-mujoco", extras = ["media"], marker = "python_full_version == '3.12.*'", specifier = ">=5.1.0,<8" },
+    { name = "livingproof-sim-mujoco", extras = ["media"], marker = "python_full_version == '3.12.*'", specifier = ">=5.1.0,<10" },
     { name = "livingproof-unitree-g1", marker = "python_full_version == '3.12.*'", specifier = ">=3.0.0" },
     { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'", specifier = ">=11.5.0" },
     { name = "torch", marker = "python_full_version == '3.12.*'", specifier = ">=2.15.0", index = "https://download.pytorch.org/whl/cpu" },
@@ -489,7 +489,7 @@ wheels = [
 
 [[package]]
 name = "livingproof-sim-mujoco"
-version = "7.0.0"
+version = "9.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-common" },
@@ -497,9 +497,9 @@ dependencies = [
     { name = "mujoco" },
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9d/93/678133b01271ace5e90374f4e5f4ef6363dda790c788cffd8e188ba82af2/livingproof_sim_mujoco-7.0.0.tar.gz", hash = "sha256:d610a9f6b84372e79b8a202f96e67fc6820aa3ca2ced6c69f7eb5ff63174e492", size = 233134, upload-time = "2026-12-12T12:21:51.557Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7c/3a/62f3d44b4c44703ba0b5399f03d2a86993138761335de44de08a723fe73f/livingproof_sim_mujoco-9.0.0.tar.gz", hash = "sha256:1df34495350d25375bc379fc9cdda3a85df35417139edf47fad0a77fe752b606", size = 235463, upload-time = "2026-12-12T13:23:37.441Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bf/f1/385cddf62463c229a0178ab10e8e26e17410745a8ef8ef229a5f10d4136f/livingproof_sim_mujoco-7.0.0-py3-none-any.whl", hash = "sha256:e74e432c3518e0d91a0fd166c653663409672dbc8fe41db3ca530cbea2910743", size = 31402, upload-time = "2026-12-12T12:21:50.332Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/0b/812ab048b1760ac21f9faab2fbda02d8c1bc4a4402548340a05818f272e1/livingproof_sim_mujoco-9.0.0-py3-none-any.whl", hash = "sha256:330ce8370c719ab406465452ffa6b1eb83a0dc9070cf2caa872c0179d7270f9f", size = 31934, upload-time = "2026-12-12T13:23:36.06Z" },
 ]
 
 [package.optional-dependencies]
@@ -523,7 +523,7 @@ wheels = [
 
 [[package]]
 name = "livingproof-verifier"
-version = "16.0.0"
+version = "16.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -533,9 +533,9 @@ dependencies = [
     { name = "livingproof-sim" },
     { name = "mcap" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e0/ae/e9496d67ede57aa2cce2ae594a062165a24b5e12038cc8d0f48855ec5fcc/livingproof_verifier-16.0.0.tar.gz", hash = "sha256:62551242dd83a1faa9e139f8473fc8538f784728110bd9b658f442155d6c5249", size = 164643, upload-time = "2026-12-12T11:01:05.189Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3b/61/abb0af7514925989bd67ef2a66e7314cadccceb52ba80761b7f35b125abf/livingproof_verifier-16.1.0.tar.gz", hash = "sha256:1738f01eeedf7464145a19b940b144f8e981ae88a29614bffe5cda73b2f28475", size = 166984, upload-time = "2026-12-12T13:19:14.466Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7b/e9/a0d4e05229588fb8f2acdfbad535b7547063476529196e69eba9b92c5029/livingproof_verifier-16.0.0-py3-none-any.whl", hash = "sha256:559ce8491fb890b4d67a338cbb559194ad97fc983709ec5ea3365d1d32c9ffb6", size = 42003, upload-time = "2026-12-12T11:01:03.621Z" },
+    { url = "https://files.pythonhosted.org/packages/66/7c/ef2b3e35ceff47d3ff5a3bcd8c15864ac31827f278c3091d26348af191d0/livingproof_verifier-16.1.0-py3-none-any.whl", hash = "sha256:d8aaef4635a61ca7d6c5b64a3b986a9c8d25090edc0a2a571f0bb93a6101fec9", size = 42662, upload-time = "2026-12-12T13:19:13.085Z" },
 ]
 
 [[package]]

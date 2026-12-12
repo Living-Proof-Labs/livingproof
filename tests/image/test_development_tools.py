@@ -207,15 +207,21 @@ def test_the_g1_robot_walks_the_hallway_scenario_and_the_scenario_evaluator_grad
     }, found
 
 
-def test_the_mujoco_simulator_refuses_unknown_setup_and_trial_keys():
-    """The image's MuJoCo simulator checks its setup config and trial with livingproof-sim's
-    validators: a valid setup runs, and an unknown key is refused with ContractValidationError
-    naming it. sim-mujoco 6 ignores both keys."""
+def test_the_mujoco_simulator_checks_setup_trial_and_each_robots_own_model():
+    """The image's MuJoCo simulator checks what it is given on entry. A valid setup runs; an
+    unknown setup or trial key is refused with ContractValidationError naming it (sim-mujoco 6
+    ignores both). With no setup robot_model, a second run_with_robot checks that robot's own
+    model and refuses one naming a base body its file lacks (sim-mujoco 8 ignores it and reuses
+    the first robot's model)."""
     found = _probe('sim_mujoco_probe.py', _hallway())
     assert found == {
         'valid': 3,
         'setup_unknown_key': ['ContractValidationError', 'colour'],
         'trial_unknown_key': ['ContractValidationError', 'colour'],
+        'first_robot': 2,
+        'second_robot_broken_model': [
+            'ValueError', "robot_model base_body 'no-such-body' is not in the model.",
+        ],
     }, found
 
 def test_chromium_runtime_libraries_load():
