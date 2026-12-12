@@ -80,6 +80,19 @@ def test_saved_container(variant, mode):
     help_output = run([*docker(), image, "--help"])
     assert "report" in help_output
     assert "verifier" in help_output
+    # The verifier writes this as run.json provenance.image.version: the image's own version.
+    image_version, installed = run(
+        [
+            *docker(),
+            "--entrypoint",
+            "python",
+            image,
+            "-c",
+            "import importlib.metadata as m, os; "
+            "print(os.environ['LIVINGPROOF_IMAGE_VERSION'], m.version('livingproof'))",
+        ]
+    ).split()
+    assert image_version == installed
     run([*docker(), "--user", f"{os.getuid()}:{os.getgid()}",
          *root_probe_arguments(ROOT),
          "--entrypoint", "python", image, "/probe.py", mode,

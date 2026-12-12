@@ -840,12 +840,20 @@ def _docker_args_from_setup_shim(tmp_path, image, ambient_ref=None):
     return [part.decode() for part in record.read_bytes().split(b"\0") if part]
 
 
-def test_a_digest_pinned_image_reaches_the_container_as_its_reference(tmp_path):
+@pytest.mark.parametrize(
+    "image",
+    [
+        PINNED_IMAGE,
+        # The published-image integration runs the image by digest alone, with no tag.
+        "ghcr.io/living-proof-labs/livingproof@sha256:" + "cd" * 32,
+    ],
+)
+def test_a_digest_pinned_image_reaches_the_container_as_its_reference(tmp_path, image):
     """The verifier records provenance.image.ref from LIVINGPROOF_IMAGE_REF inside the container."""
-    recorded = _docker_args_from_setup_shim(tmp_path, PINNED_IMAGE)
-    ref_at = recorded.index(f"LIVINGPROOF_IMAGE_REF={PINNED_IMAGE}")
+    recorded = _docker_args_from_setup_shim(tmp_path, image)
+    ref_at = recorded.index(f"LIVINGPROOF_IMAGE_REF={image}")
     assert recorded[ref_at - 1] == "-e"
-    assert recorded[-3:] == [PINNED_IMAGE, "verifier", "run"]
+    assert recorded[-3:] == [image, "verifier", "run"]
 
 
 @pytest.mark.parametrize(

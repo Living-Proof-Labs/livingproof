@@ -202,13 +202,14 @@ decisions are `livingproof system-test plan`, `require-simulator` and `require-v
 workflow runs in the image. Callers that pass none of these inputs run the mock cases as before.
 
 The `livingproof` command that runs the image also tells the verifier which image it is in,
-so `run.json` records `provenance.image`. The image sets `LIVINGPROOF_IMAGE_VERSION` to its own
-version (the runtime and development targets both do). The command passes
-`LIVINGPROOF_IMAGE_REF` into the container only when the image it runs is a digest-pinned
-reference (`name:tag@sha256:<64 hex digits>`), such as the pinned image or the published image
-by digest. The in-run image archive (`0.0.0-amd64`) and a candidate image built in the job have
-no digest to record, so they get a version and no reference. A command run outside the image sets
-neither variable, and the run records no `provenance.image`. The decision is in
+so a verifier that reads these variables can record `provenance.image` in `run.json`. The image
+sets `LIVINGPROOF_IMAGE_VERSION` to its own version (the runtime and development targets both
+do). The command passes `LIVINGPROOF_IMAGE_REF` into the container only when the image it runs
+is a digest-pinned reference (`name[:tag]@sha256:<64 lowercase hex digits>`), such as the pinned
+image (`name:tag@sha256:...`) or the published image by digest alone (`name@sha256:...`). The
+in-run image archive (`0.0.0-amd64`) and a candidate image built in the job have no digest to
+record, so they get a version and no reference. A command run outside the image sets neither
+variable, and the run records no `provenance.image`. The decision is in
 `.github/actions/system-test/image_cli_shim.sh`. The workflow and the action only pass the
 image through.
 
