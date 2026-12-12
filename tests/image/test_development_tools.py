@@ -176,9 +176,13 @@ def test_the_g1_robot_uses_the_images_livingproof_robot_schemas():
     (livingproof-robot 2.1 accepts Decimal NaN, sNaN and Infinity), a complex value and a
     finite Decimal too big for a float (livingproof-robot 3 accepts complex('nan') and
     Decimal('1E+400')) with the failing key, and the image's livingproof-sim refuses a target
-    for an actuator the G1 model lacks."""
+    for an actuator the G1 model lacks and a complex or NaN Decimal target for one it has
+    with ContractValidationError naming that actuator (livingproof-sim 3 raises a raw
+    TypeError or InvalidOperation)."""
     found = _probe('g1_robot_probe.py')
     key = "command['velocity_command'][0]"
+    refused = ['ContractValidationError', found.get('sim_actuator')]
+    assert found.get('sim_actuator'), found
     assert found == {
         'observe': ['actuator_targets', 'tick'],
         'apply': 'refused',
@@ -186,6 +190,10 @@ def test_the_g1_robot_uses_the_images_livingproof_robot_schemas():
         'decimal': {'NaN': key, 'sNaN': key, 'Infinity': key},
         'unfloatable': {"complex('nan')": key, "Decimal('1E+400')": key},
         'sim_targets': ['no-such-joint', True],
+        'sim_actuator': found['sim_actuator'],
+        'sim_unfloatable': {
+            "complex('nan')": refused, "Decimal('NaN')": refused, "Decimal('sNaN')": refused,
+        },
     }, found
 
 
