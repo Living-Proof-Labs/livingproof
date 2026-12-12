@@ -124,6 +124,8 @@ def stage_wheels():
 def image_requirements(lock):
     """One exact requirement per image group entry for this interpreter, at its locked version.
 
+    Extras the group requests are kept (``livingproof-sim-mujoco[media]==6.1.0``), so the
+    offline install also installs the extra's dependencies, which the closure stages.
     Read from the lock rather than the staged closure, which leaves out Common (staged by its
     own verified wheel step) although the group declares it.
     """
@@ -135,7 +137,9 @@ def image_requirements(lock):
     for item in root.get("dev-dependencies", {}).get("image", []):
         if not item.get("marker") or Marker(item["marker"]).evaluate():
             locked = _locked_package(packages[item["name"]], item)
-            lines.append(f"{item['name']}=={locked['version']}\n")
+            extras = ",".join(sorted(item.get("extra", [])))
+            name = f"{item['name']}[{extras}]" if extras else item["name"]
+            lines.append(f"{name}=={locked['version']}\n")
     return "".join(lines)
 
 

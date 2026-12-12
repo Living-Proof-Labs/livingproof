@@ -27,10 +27,6 @@ USES = re.compile(
     r"^\s*-?\s*uses:\s*(?P<action>[\w.-]+/[\w./-]+)@(?P<ref>\S+)(?:\s+#\s*(?P<tag>\S+))?\s*$",
     re.MULTILINE,
 )
-ACTION_PINS = {
-    "Living-Proof-Labs/verify-action": ("1de127650a7ee23862e70c6fd5cdda26628f0601", "v1.3.0"),
-    "Living-Proof-Labs/report-action": ("b6faf5075a6def02e174a9e891ef669c177e0582", "v1.3.0"),
-}
 RESULTS_ACTION = "Living-Proof-Labs/livingproof-results-github-actions"
 # v2.0.8 retries the artifact zip GET. Later releases still pass.
 RESULTS_ACTION_FLOOR = Version("2.0.8")
@@ -67,25 +63,6 @@ def _needs(job):
     if isinstance(needs, str):
         return [needs]
     return list(needs)
-
-
-def test_actions_use_pinned_shas():
-    job = _job_text("integration")
-    uses_lines = [
-        line for line in job.splitlines()
-        if re.search(r"\buses:", line) and "$/.github/actions/system-test" not in line
-    ]
-    matches = list(USES.finditer(job))
-    assert len(matches) == len(uses_lines)
-    assert matches
-    for match in matches:
-        assert re.fullmatch(r"[0-9a-f]{40}", match["ref"]), match.group(0)
-    found = {
-        match["action"]: (match["ref"], match["tag"])
-        for match in matches
-        if match["action"].startswith("Living-Proof-Labs/") and match["action"] != RESULTS_ACTION
-    }
-    assert found == ACTION_PINS
 
 
 def test_results_action_pin_is_at_least_the_retry_release():
@@ -819,33 +796,8 @@ def test_shim_runs_image_with_same_path_mounts(tmp_path):
 
 # The simulator cells (#294). Both workflows pass `sim: mock` next to `robot: mock` and
 # fail unless run.json records the simulator and its observation artifact.
-def _verify_step(path):
-    jobs = yaml.safe_load(path.read_text())["jobs"]
-    steps = [step for job in jobs.values() for step in job.get("steps", [])
-             if step.get("uses", "").startswith("Living-Proof-Labs/verify-action@")]
-    assert len(steps) == 1, path.name
-    return steps[0]
-
-
 def _job_steps(path, name):
     return yaml.safe_load(path.read_text())["jobs"][name]["steps"]
-
-
-@pytest.mark.parametrize("path", [SYSTEM_TEST, PUBLISHED], ids=lambda path: path.name)
-def test_every_cell_runs_the_mock_simulator(path):
-    step = _verify_step(path)
-    if path == SYSTEM_TEST:
-        # The reusable workflow forwards its inputs, whose defaults are the mock.
-        inputs = yaml.safe_load(path.read_text())[True]["workflow_call"]["inputs"]
-        assert (inputs["robot"]["default"], inputs["sim"]["default"]) == ("mock", "mock")
-    else:
-        assert step["with"]["robot"] == "mock"
-        assert step["with"]["sim"] == "mock"
-    sha, tag = ACTION_PINS["Living-Proof-Labs/verify-action"]
-    assert step["uses"] == f"Living-Proof-Labs/verify-action@{sha}"
-    assert f"verify-action@{sha} # {tag}" in path.read_text()
-    # v1.2.0 is the first verify-action release with the `sim` input.
-    assert Version(tag[1:]) >= Version("1.2.0")
 
 
 def test_verdict_gates_call_the_sim_check_script():

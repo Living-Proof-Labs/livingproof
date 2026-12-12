@@ -176,11 +176,46 @@ def test_percent_encoded_local_version_is_staged_under_its_wheel_name(tmp_path):
     assert [path.name for path in wheels.iterdir()] == [filename]
 
 
+def _shipped(lock):
+    """Image requirements as {name: exact version}."""
+    shipped = {}
+    for line in _distributions().image_requirements(lock).splitlines():
+        requirement = Requirement(line)
+        (pin,) = requirement.specifier
+        assert pin.operator == "==", line
+        shipped[requirement.name] = pin.version
+    return shipped
+
+
+def test_image_requirements_keep_the_extras_the_image_group_requests():
+    """An extra in the image group must reach the offline install, or its dependencies
+    are staged but never installed (sim-mujoco[media] needs PyAV for the trial video)."""
+    lock = {"package": [
+        {"name": "livingproof", "dev-dependencies": {"image": [
+            {"name": "plain"},
+            {"name": "withextra", "extra": ["media", "cli"]},
+        ]}},
+        {"name": "plain", "version": "1.0.0"},
+        {"name": "withextra", "version": "6.1.0"},
+    ]}
+    assert _distributions().image_requirements(lock) == (
+        "plain==1.0.0\nwithextra[cli,media]==6.1.0\n")
+
+
+def test_the_image_installs_sim_mujoco_with_its_media_extra():
+    """The image records trial video by default, so sim-mujoco ships with [media] and PyAV."""
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    lines = _distributions().image_requirements(lock).splitlines()
+    (mujoco,) = [Requirement(line) for line in lines if line.startswith("livingproof-sim-mujoco")]
+    assert mujoco.extras == {"media"}
+    staged = {package["name"] for package in _distributions().registry_runtime_packages(lock)}
+    assert "av" in staged
+
+
 def test_image_requirements_name_every_group_package_at_its_locked_version():
     """Common is declared in the image group but staged outside the registry closure (#176)."""
     lock = tomllib.loads((ROOT / "uv.lock").read_text())
-    requirements = dict(line.split("==", 1)
-                        for line in _distributions().image_requirements(lock).splitlines())
+    requirements = _shipped(lock)
     root, = [p for p in lock["package"] if p["name"] == "livingproof"]
     declared = {item["name"] for item in root["dev-dependencies"]["image"]}
     assert "livingproof-common" in declared
@@ -202,8 +237,7 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
     declared = {Requirement(line).name for line in project["dependency-groups"]["image"]}
     root, = [package for package in lock["package"] if package["name"] == "livingproof"]
     locked_group = {item["name"] for item in root["dev-dependencies"]["image"]}
-    requirements = dict(line.split("==", 1)
-                        for line in _distributions().image_requirements(lock).splitlines())
+    requirements = _shipped(lock)
     for name in ("livingproof-robot", "livingproof-sim"):
         assert name in declared
         assert name in locked_group
@@ -274,8 +308,7 @@ def test_image_lock_and_pins_meet_floors():
     root, = [package for package in lock["package"] if package["name"] == "livingproof"]
     locked_specifiers = {item["name"]: item["specifier"]
                          for item in root["metadata"]["requires-dev"]["image"]}
-    shipped = dict(line.split("==", 1)
-                   for line in _distributions().image_requirements(lock).splitlines())
+    shipped = _shipped(lock)
     for name, floor in IMAGE_FLOORS.items():
         required = Version(floor)
         pin = declared[name]

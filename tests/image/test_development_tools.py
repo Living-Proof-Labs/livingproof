@@ -106,6 +106,34 @@ def test_egl_renders_a_mujoco_scene_offscreen_without_a_gpu():
     assert int(red) > 0
 
 
+def test_the_trial_video_path_encodes_and_decodes_a_vp9_webm_offline():
+    """sim-mujoco[media] records each trial as VP9 WebM through PyAV, on livingproof-sim 2
+    and livingproof-robot 2."""
+    script = (
+        'import importlib.metadata as m, io, av, numpy\n'
+        'import livingproof_sim_mujoco.screencast as screencast\n'
+        'buffer = io.BytesIO()\n'
+        'with av.open(buffer, "w", format="webm") as container:\n'
+        '    stream = container.add_stream("libvpx-vp9", rate=25)\n'
+        '    stream.width, stream.height, stream.pix_fmt = 64, 48, "yuv420p"\n'
+        '    for i in range(5):\n'
+        '        frame = av.VideoFrame.from_ndarray(\n'
+        '            numpy.full((48, 64, 3), i * 40, numpy.uint8), format="rgb24")\n'
+        '        container.mux(stream.encode(frame))\n'
+        '    container.mux(stream.encode())\n'
+        'buffer.seek(0)\n'
+        'with av.open(buffer) as container:\n'
+        '    codec = container.streams.video[0].codec_context.name\n'
+        '    frames = sum(1 for _ in container.decode(video=0))\n'
+        'print(m.version("livingproof-sim"), m.version("livingproof-robot"), codec, frames,'
+        ' screencast.MEDIA_TYPE)\n'
+    )
+    sim, robot, codec, frames, media_type = run('/opt/livingproof/bin/python -', script).split()
+    assert int(sim.split('.')[0]) >= 2
+    assert int(robot.split('.')[0]) >= 2
+    assert (codec, int(frames), media_type) == ('vp9', 5, 'video/webm')
+
+
 def test_chromium_runtime_libraries_load():
     libraries = [
         'libnss3.so', 'libnspr4.so', 'libatk-1.0.so.0', 'libatk-bridge-2.0.so.0',
@@ -122,7 +150,9 @@ def test_chromium_runtime_libraries_load():
 def test_living_proof_libraries_are_installed_in_their_virtualenv():
     """The image's virtualenv holds the staged wheel set the image was built from."""
     requirements = (ROOT / 'dist/wheels/image-requirements.txt').read_text().split()
-    expected = dict(line.split('==', 1) for line in requirements)
+    # A line may carry extras (livingproof-sim-mujoco[media]==...); the distribution is the name.
+    expected = {re.sub(r'\[.*\]', '', name): version
+                for name, version in (line.split('==', 1) for line in requirements)}
     probe = (
         'import importlib.metadata as m, json, sys\n'
         f'names = {sorted(expected) + ["livingproof", "livingproof-common"]!r}\n'
