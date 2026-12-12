@@ -132,6 +132,109 @@ def test_check_image_resolves_descriptor(tmp_path, monkeypatch):
     assert "path=/opt/descriptors/mock-evaluator-pass.json" in out.read_text()
 
 
+def test_plan_runs_the_three_mock_cases_unless_the_caller_expects_a_verdict():
+    assert system_test.plan_cases() == {"include": [
+        {"mock": "pass", "verdict": "PASS"},
+        {"mock": "fail", "verdict": "FAIL"},
+        {"mock": "advisory", "verdict": "INCONCLUSIVE"},
+    ]}
+    assert system_test.plan_cases(sim="mujoco", expected="PASS") == {
+        "include": [{"mock": "pass", "verdict": "PASS"}]}
+    assert system_test.plan_cases(expected="FAIL") == {
+        "include": [{"mock": "pass", "verdict": "FAIL"}]}
+    for expected in ("", "pass", "MAYBE"):
+        with pytest.raises(system_test.SystemTestError, match="mujoco"):
+            system_test.plan_cases(sim="mujoco", expected=expected)
+
+
+def test_plan_writes_the_matrix_output(tmp_path, monkeypatch):
+    out = tmp_path / "gh_output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    assert system_test.main(["plan", "--sim", "mujoco", "--expected", "PASS"]) == 0
+    assert out.read_text() == 'matrix={"include":[{"mock":"pass","verdict":"PASS"}]}\n'
+    assert system_test.main(["plan", "--sim", "mujoco"]) == 1
+
+
+def test_prepare_image_rejects_a_verifier_version_the_caller_did_not_ask_for(tmp_path, monkeypatch):
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "gh_output"))
+
+    def fake_run(cmd, **kwargs):
+        return SimpleNamespace(returncode=0, stdout="11.3.1\n")
+
+    asked = system_test.prepare_image(
+        base_image="base:tag", expected_verifier="11.3.1", runner=fake_run)
+    assert asked["verifier-version"] == "11.3.1"
+    with pytest.raises(system_test.SystemTestError, match="'11.3.1'.*'11.4.0'"):
+        system_test.prepare_image(
+            base_image="base:tag", expected_verifier="11.4.0", runner=fake_run)
+
+
+def _entry_point_dist(folder, *sims):
+    info = folder / "fixture_sims-1.0.dist-info"
+    info.mkdir(parents=True)
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: fixture-sims\nVersion: 1.0\n")
+    (info / "entry_points.txt").write_text(
+        "[livingproof.sims]\n" + "".join(f"{name} = fixture:{name}\n" for name in sims))
+
+
+def test_check_image_requires_the_requested_simulator_entry_point(tmp_path, monkeypatch):
+    import os
+    import subprocess
+
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "gh_output"))
+    _entry_point_dist(tmp_path / "site", "mock", "mujoco")
+    _entry_point_dist(tmp_path / "mock-only", "mock")
+
+    def in_site(site):
+        def runner(cmd, **kwargs):
+            if "livingproof_evaluator_mock" in " ".join(cmd):
+                return SimpleNamespace(returncode=0, stdout="/descriptors/mock.json\n")
+            at = cmd.index("-c")
+            return subprocess.run(
+                [sys.executable, "-c", *cmd[at + 1:]], check=True, capture_output=True,
+                env={**os.environ, "PYTHONPATH": str(site)})
+        return runner
+
+    site = tmp_path / "site"
+    assert system_test.check_image(
+        image="img", mock="pass", sim="mujoco", runner=in_site(site)) == "/descriptors/mock.json"
+    mock_only = tmp_path / "mock-only"
+    system_test.check_image(image="img", mock="pass", runner=in_site(mock_only))
+    with pytest.raises(subprocess.CalledProcessError):
+        system_test.check_image(image="img", mock="pass", sim="mujoco", runner=in_site(mock_only))
+
+
+def test_verify_verdict_and_record_use_the_requested_simulator(tmp_path, monkeypatch):
+    import json
+
+    run_dir = tmp_path / "run"
+    mcap = run_dir / "trials/t/observation/sim-observations.mcap"
+    mcap.parent.mkdir(parents=True)
+    mcap.write_bytes(b"mcap")
+    simulator = {"name": "mujoco", "distribution": "livingproof-sim-mujoco",
+                 "version": "0.4.0", "entry_point": "mujoco_sim:Sim"}
+    run_json = run_dir / "run.json"
+    run_json.write_text(json.dumps({
+        "verdict": "PASS",
+        "provenance": {"simulator": simulator},
+        "artifacts": [{"role": "observation", "path": "trials/t/observation/sim-observations.mcap"}],
+    }))
+    verdict = dict(verdict="PASS", expected="PASS", run_id="run-1", run_json=run_json, mock="pass")
+    system_test.verify_verdict(sim="mujoco", **verdict)
+    with pytest.raises(system_test.SystemTestError, match="'mujoco', expected 'mock'"):
+        system_test.verify_verdict(**verdict)
+
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    system_test.record_run(
+        mock="pass", label="Real sim", prefix="integration", candidate_artifact="",
+        run_id="run-1", verdict="PASS", expected_verifier="11.3.1", wheel_name="",
+        wheel_sha256="", results_artifact="results", run_json=str(run_json),
+        job_status="success", image="", github_run_id="1", github_run_attempt="1",
+        sim="mujoco")
+    assert "Simulator: `mujoco`, livingproof-sim-mujoco 0.4.0" in summary.read_text()
+
+
 def test_record_run_writes_summary_and_pass_outputs(tmp_path, monkeypatch):
     out = tmp_path / "gh_output"
     summary = tmp_path / "summary.md"

@@ -189,6 +189,15 @@ pass case is the one report-action uploads as
 reports and upload `livingproof-report-fail-<run id>-<attempt>` and
 `livingproof-report-advisory-<run id>-<attempt>`.
 
+Another repository can call the same workflow, `system-test.yml`, to test its own
+proposed code. It passes `candidate-artifact` (one wheel and its `SHA256SUMS`, installed
+into the image with `livingproof install`), and the same `robot`, `sim`, `config` and
+`evaluators` the actions take. A caller that names a simulator other than `mock` also
+passes `expected-verdict`, and runs one case instead of three. The job fails when
+`run.json` does not record that simulator or verdict, or when the installed
+`livingproof-verifier` is not the `expected-verifier-version` the caller asked for.
+Callers that pass none of these inputs run the mock cases as before.
+
 Download `livingproof-report-<run id>-<attempt>` for the pass case. The
 artifact contains `index.html`, `index.json`, `.nojekyll`, and
 `runs/<run id>/run.json`. Each case also uploads

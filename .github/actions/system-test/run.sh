@@ -5,6 +5,9 @@ set -euo pipefail
 action_dir="${ACTION_PATH:?ACTION_PATH is required}"
 
 case "${INPUT_STEP:?INPUT_STEP is required}" in
+  plan)
+    python3 "$action_dir/system_test.py" plan
+    ;;
   load-image)
     python3 "$action_dir/system_test.py" load-image
     ;;
@@ -38,7 +41,7 @@ case "${INPUT_STEP:?INPUT_STEP is required}" in
       /mnt/tools/check_system_run.py verify-run "/mnt/results/${rel_run}" \
         --expected-verdict "$EXPECTED" \
         --expected-verifier-version "$EXPECTED_VERIFIER" \
-        --expected-simulator mock
+        --expected-simulator "${SIM:-mock}"
     ;;
   verify-report)
     publish="${RUNNER_TEMP}/integration-report-${MOCK}"
@@ -51,7 +54,7 @@ case "${INPUT_STEP:?INPUT_STEP is required}" in
         --run-id "$RUN_ID" \
         --expected-verdict "$EXPECTED" \
         --expected-verifier-version "$EXPECTED_VERIFIER" \
-        --expected-simulator mock
+        --expected-simulator "${SIM:-mock}"
     ;;
   record)
     python3 "$action_dir/system_test.py" record

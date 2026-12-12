@@ -49,8 +49,25 @@ PACKAGE_NAMES = (
 )
 
 
+# The mock fixture runs three cases; each expects the verdict its evaluator is built to give.
+MOCK_CASES = (("pass", "PASS"), ("fail", "FAIL"), ("advisory", "INCONCLUSIVE"))
+VERDICTS = ("PASS", "FAIL", "INCONCLUSIVE")
+
+
 class SystemTestError(Exception):
     """Raised when a system-test step fails validation."""
+
+
+def plan_cases(*, sim: str = "mock", expected: str = "") -> dict[str, list[dict[str, str]]]:
+    """Return the matrix of cases to run: the three mock cases, or one caller-defined case."""
+    if not expected and sim == "mock":
+        return {"include": [{"mock": mock, "verdict": verdict} for mock, verdict in MOCK_CASES]}
+    if expected not in VERDICTS:
+        raise SystemTestError(
+            f"A run with simulator {sim!r} needs an expected verdict of "
+            f"{', '.join(VERDICTS)}; got {expected!r}"
+        )
+    return {"include": [{"mock": "pass", "verdict": expected}]}
 
 
 def _write_github_output(values: dict[str, str], output_path: str | None = None) -> None:
@@ -162,6 +179,13 @@ def load_image(
     return base
 
 
+def _require_verifier(expected: str, installed: str) -> None:
+    if expected and installed != expected:
+        raise SystemTestError(
+            f"Installed livingproof-verifier is {installed!r}, the run asked for {expected!r}"
+        )
+
+
 def prepare_image(
     *,
     base_image: str,
@@ -170,9 +194,14 @@ def prepare_image(
     mock: str = "pass",
     run_id: str = "local",
     run_attempt: str = "1",
+    expected_verifier: str = "",
     runner=subprocess.run,
 ) -> dict[str, str]:
-    """Install a candidate wheel offline into a committed image or inspect base_image."""
+    """Install a candidate wheel offline into a committed image or inspect base_image.
+
+    A non-empty expected_verifier is the Verifier version the caller asked for; the image
+    must report exactly that version.
+    """
     if candidate_artifact:
         try:
             wheel_path, wheel_sha256, _ = check_system_run.check_candidate_checksums(
@@ -209,6 +238,7 @@ def prepare_image(
             expected_ver = result.stdout.strip()
             if not expected_ver or len(expected_ver.splitlines()) != 1:
                 raise SystemTestError("Expected one installed Verifier version from the candidate image")
+            _require_verifier(expected_verifier, expected_ver)
             runner(
                 [
                     "docker", "commit",
@@ -238,6 +268,7 @@ def prepare_image(
             capture_output=True,
             text=True,
         )
+        _require_verifier(expected_verifier, res.stdout.strip())
         outputs = {
             "image": base_image,
             "verifier-version": res.stdout.strip(),
@@ -249,16 +280,18 @@ def prepare_image(
     return outputs
 
 
-def check_image(*, image: str, mock: str, runner=subprocess.run) -> str:
-    """Verify the mock simulator entry point and resolve the mock evaluator descriptor."""
+def check_image(*, image: str, mock: str, sim: str = "mock", runner=subprocess.run) -> str:
+    """Verify the requested simulator's entry point and resolve the mock evaluator descriptor."""
     runner(
         [
             "docker", "run", "--rm", "--entrypoint", "python", image, "-c",
             (
-                'from importlib.metadata import entry_points; '
+                'import sys; from importlib.metadata import entry_points; '
                 'names = [ep.name for ep in entry_points(group="livingproof.sims")]; '
-                'assert "mock" in names, f"missing mock simulator entry point: {names}"'
+                'assert sys.argv[1] in names, '
+                'f"missing {sys.argv[1]} simulator entry point: {names}"'
             ),
+            sim,
         ],
         check=True,
     )
@@ -287,6 +320,7 @@ def verify_verdict(
     run_id: str,
     run_json: Path,
     mock: str,
+    sim: str = "mock",
 ) -> None:
     """Validate recorded verdict, simulator provenance, and advisory payload."""
     if verdict != expected or not run_id or not run_json.is_file():
@@ -295,7 +329,7 @@ def verify_verdict(
             f"got verdict={verdict!r} run_id={run_id!r} run_json={str(run_json)!r}"
         )
     try:
-        check_sim_run.check(run_json, "mock")
+        check_sim_run.check(run_json, sim)
     except check_sim_run.SimCheckError as exc:
         raise SystemTestError(str(exc)) from exc
 
@@ -363,6 +397,7 @@ def record_run(
     image: str,
     github_run_id: str,
     github_run_attempt: str,
+    sim: str = "mock",
     runner=subprocess.run,
 ) -> dict[str, str]:
     """Record step outputs for the pass case and append the step summary."""
@@ -400,7 +435,7 @@ def record_run(
         lines.append(f"- Image packages: `{versions}`")
     if run_json and Path(run_json).is_file():
         try:
-            simulator = check_sim_run.check(Path(run_json), "mock")
+            simulator = check_sim_run.check(Path(run_json), sim)
             lines.append(check_sim_run.summary_line(simulator))
         except check_sim_run.SimCheckError:
             pass
@@ -438,10 +473,18 @@ def main(argv: list[str] | None = None) -> int:
     p_prep.add_argument(
         "--run-attempt", default=os.environ.get("GITHUB_RUN_ATTEMPT", "1")
     )
+    p_prep.add_argument(
+        "--expected-verifier", default=os.environ.get("EXPECTED_VERIFIER", "")
+    )
+
+    p_plan = sub.add_parser("plan")
+    p_plan.add_argument("--sim", default=os.environ.get("SIM") or "mock")
+    p_plan.add_argument("--expected", default=os.environ.get("EXPECTED", ""))
 
     p_chk = sub.add_parser("check-image")
     p_chk.add_argument("--image", default=os.environ.get("IMAGE", ""))
     p_chk.add_argument("--mock", default=os.environ.get("MOCK", "pass"))
+    p_chk.add_argument("--sim", default=os.environ.get("SIM") or "mock")
 
     p_ver = sub.add_parser("verify-verdict")
     p_ver.add_argument("--verdict", default=os.environ.get("VERDICT", ""))
@@ -449,6 +492,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ver.add_argument("--run-id", default=os.environ.get("RUN_ID", ""))
     p_ver.add_argument("--run-json", type=Path, default=Path(os.environ.get("RUN_JSON", "")))
     p_ver.add_argument("--mock", default=os.environ.get("MOCK", "pass"))
+    p_ver.add_argument("--sim", default=os.environ.get("SIM") or "mock")
 
     p_rec = sub.add_parser("record")
     p_rec.add_argument("--mock", default=os.environ.get("MOCK", "pass"))
@@ -476,6 +520,7 @@ def main(argv: list[str] | None = None) -> int:
     p_rec.add_argument(
         "--github-run-attempt", default=os.environ.get("GITHUB_RUN_ATTEMPT", "1")
     )
+    p_rec.add_argument("--sim", default=os.environ.get("SIM") or "mock")
 
     args = parser.parse_args(argv)
     try:
@@ -497,11 +542,16 @@ def main(argv: list[str] | None = None) -> int:
                 mock=args.mock,
                 run_id=args.run_id,
                 run_attempt=args.run_attempt,
+                expected_verifier=args.expected_verifier,
             )
+        elif args.command == "plan":
+            matrix = plan_cases(sim=args.sim, expected=args.expected)
+            _write_github_output({"matrix": json.dumps(matrix, separators=(",", ":"))})
+            print(json.dumps(matrix))
         elif args.command == "check-image":
             if not args.image:
                 raise SystemTestError("--image is required")
-            check_image(image=args.image, mock=args.mock)
+            check_image(image=args.image, mock=args.mock, sim=args.sim)
         elif args.command == "verify-verdict":
             verify_verdict(
                 verdict=args.verdict,
@@ -509,6 +559,7 @@ def main(argv: list[str] | None = None) -> int:
                 run_id=args.run_id,
                 run_json=args.run_json,
                 mock=args.mock,
+                sim=args.sim,
             )
         elif args.command == "record":
             record_run(
@@ -527,6 +578,7 @@ def main(argv: list[str] | None = None) -> int:
                 image=args.image,
                 github_run_id=args.github_run_id,
                 github_run_attempt=args.github_run_attempt,
+                sim=args.sim,
             )
     except SystemTestError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

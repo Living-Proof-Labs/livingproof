@@ -206,7 +206,7 @@ def _write_run(folder, verdict, artifacts=(), simulator=SIMULATOR, observation=T
 ACTION_DIR = ROOT / ".github/actions/system-test"
 
 
-def _run_gate(verdict, expected, run_json, mock="pass"):
+def _run_gate(verdict, expected, run_json, mock="pass", sim=None):
     return subprocess.run(
         ["bash", str(ACTION_DIR / "run.sh")],
         capture_output=True,
@@ -221,6 +221,7 @@ def _run_gate(verdict, expected, run_json, mock="pass"):
             "RUN_ID": "run-1",
             "RUN_JSON": str(run_json),
             "MOCK": mock,
+            **({"SIM": sim} if sim else {}),
         },
     )
 
@@ -232,6 +233,55 @@ def test_verdict_gate_rejects_a_recorded_mismatch(tmp_path):
     mismatched = _run_gate("FAIL", "PASS", run_json)
     assert mismatched.returncode != 0
     assert "PASS" in mismatched.stderr
+
+
+def test_verdict_gate_requires_the_requested_simulator(tmp_path):
+    mujoco = {**SIMULATOR, "name": "mujoco"}
+    ran_mujoco = _write_run(tmp_path / "mujoco", "PASS", simulator=mujoco)
+    ran_mock = _write_run(tmp_path / "mock", "PASS")
+    assert _run_gate("PASS", "PASS", ran_mujoco, sim="mujoco").returncode == 0
+    # A run that quietly fell back to mock must not satisfy a mujoco request.
+    fell_back = _run_gate("PASS", "PASS", ran_mock, sim="mujoco")
+    assert fell_back.returncode != 0
+    assert "'mock'" in fell_back.stderr and "'mujoco'" in fell_back.stderr
+    # Without a request the mock default still applies.
+    assert _run_gate("PASS", "PASS", ran_mock).returncode == 0
+    assert _run_gate("PASS", "PASS", ran_mujoco).returncode != 0
+
+
+@pytest.mark.parametrize("step", ["verify-run", "verify-report"])
+def test_image_checks_expect_the_requested_simulator(tmp_path, step):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "docker").write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$DOCKER_ARGS"\n')
+    (bin_dir / "docker").chmod(0o755)
+
+    def expected_simulator(sim):
+        args = tmp_path / f"{step}-{sim}.args"
+        subprocess.run(
+            ["bash", str(ACTION_DIR / "run.sh")],
+            check=True,
+            env={
+                **os.environ,
+                "PATH": f"{bin_dir}:{os.environ['PATH']}",
+                "DOCKER_ARGS": str(args),
+                "ACTION_PATH": str(ACTION_DIR),
+                "INPUT_STEP": step,
+                "RUNNER_TEMP": str(tmp_path),
+                "MOCK": "pass",
+                "RUN_JSON": str(tmp_path / "integration-results-pass/runs/r/run.json"),
+                "RUN_ID": "r",
+                "EXPECTED": "PASS",
+                "EXPECTED_VERIFIER": "11.3.1",
+                "IMAGE": "img",
+                **({"SIM": sim} if sim else {}),
+            },
+        )
+        lines = args.read_text().splitlines()
+        return lines[lines.index("--expected-simulator") + 1]
+
+    assert expected_simulator("mujoco") == "mujoco"
+    assert expected_simulator(None) == "mock"
 
 
 def test_advisory_cell_requires_the_advisory_key(tmp_path):
@@ -340,10 +390,6 @@ def test_integration_stages_with_the_image_adapter():
 
 def test_integration_matrix_artifacts_are_unique_per_case():
     job = yaml.safe_load(SYSTEM_TEST.read_text())["jobs"]["system-test"]
-    matrix = job["strategy"]["matrix"]
-    assert matrix["mock"] == ["pass", "fail", "advisory"]
-    assert {row["mock"]: row["verdict"] for row in matrix["include"]} == {
-        "pass": "PASS", "fail": "FAIL", "advisory": "INCONCLUSIVE"}
     steps = job["steps"]
     verify = next(step for step in steps if step.get("id") == "verify")
     results = next(step for step in steps if step.get("id") == "upload-results")
@@ -788,8 +834,15 @@ def _job_steps(path, name):
 @pytest.mark.parametrize("path", [SYSTEM_TEST, PUBLISHED], ids=lambda path: path.name)
 def test_every_cell_runs_the_mock_simulator(path):
     step = _verify_step(path)
-    assert step["with"]["robot"] == "mock"
-    assert step["with"]["sim"] == "mock"
+    if path == SYSTEM_TEST:
+        # The reusable workflow forwards its inputs, whose defaults are the mock.
+        inputs = yaml.safe_load(path.read_text())[True]["workflow_call"]["inputs"]
+        assert (inputs["robot"]["default"], inputs["sim"]["default"]) == ("mock", "mock")
+        assert step["with"]["robot"] == "${{ inputs.robot }}"
+        assert step["with"]["sim"] == "${{ inputs.sim }}"
+    else:
+        assert step["with"]["robot"] == "mock"
+        assert step["with"]["sim"] == "mock"
     sha, tag = ACTION_PINS["Living-Proof-Labs/verify-action"]
     assert step["uses"] == f"Living-Proof-Labs/verify-action@{sha}"
     assert f"verify-action@{sha} # {tag}" in path.read_text()
@@ -827,7 +880,6 @@ def test_in_run_image_lists_the_mock_simulator():
     assert "continue-on-error" not in step
     system_test_py = (ACTION_DIR / "system_test.py").read_text()
     assert 'group="livingproof.sims"' in system_test_py
-    assert '"mock" in names' in system_test_py
 
 
 def test_integration_fixture_names_a_world_for_the_simulator():
@@ -849,7 +901,7 @@ def test_gate_rejects_a_run_without_the_simulator(tmp_path):
 def _external_caller_problems(workflow_text):
     problems = []
     doc = yaml.safe_load(workflow_text)
-    steps = doc["jobs"]["system-test"]["steps"]
+    steps = [step for job in doc["jobs"].values() for step in job["steps"]]
     for step in steps:
         uses = str(step.get("uses", ""))
         if uses.startswith("actions/checkout"):
@@ -860,7 +912,9 @@ def _external_caller_problems(workflow_text):
         if re.search(r"(?<![_a-zA-Z0-9/])tools/", run):
             problems.append(f"caller-tools-path:{step.get('name') or step.get('id')}")
     verify_step = next((s for s in steps if s.get("id") == "verify"), None)
-    if (verify_step or {}).get("with", {}).get("config") != "${{ steps.stage-config.outputs.config-path }}":
+    if (verify_step or {}).get("with", {}).get("config") != (
+        "${{ inputs.config || steps.stage-config.outputs.config-path }}"
+    ):
         problems.append("unstaged-config-path")
     return problems
 
@@ -871,7 +925,7 @@ def test_system_test_uses_workflow_relative_composite_action_without_checkout():
     reverted_rel = text.replace("uses: $/.github/actions/system-test", "uses: ./.github/actions/system-test", 1)
     assert "caller-relative-action" in _external_caller_problems(reverted_rel)
     reverted_cfg = text.replace(
-        "config: ${{ steps.stage-config.outputs.config-path }}",
+        "config: ${{ inputs.config || steps.stage-config.outputs.config-path }}",
         "config: tests/fixtures/integration/config.json",
         1,
     )
