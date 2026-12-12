@@ -107,7 +107,8 @@ def test_egl_renders_a_mujoco_scene_offscreen_without_a_gpu():
 
 
 def test_the_trial_video_path_encodes_and_decodes_a_vp9_webm_offline():
-    """sim-mujoco[media] records each trial as VP9 WebM through PyAV, against livingproof-sim 2."""
+    """sim-mujoco[media] records each trial as VP9 WebM through PyAV, on livingproof-sim 2
+    and livingproof-robot 2."""
     script = (
         'import importlib.metadata as m, io, av, numpy\n'
         'import livingproof_sim_mujoco.screencast as screencast\n'
@@ -124,10 +125,12 @@ def test_the_trial_video_path_encodes_and_decodes_a_vp9_webm_offline():
         'with av.open(buffer) as container:\n'
         '    codec = container.streams.video[0].codec_context.name\n'
         '    frames = sum(1 for _ in container.decode(video=0))\n'
-        'print(m.version("livingproof-sim"), codec, frames, screencast.MEDIA_TYPE)\n'
+        'print(m.version("livingproof-sim"), m.version("livingproof-robot"), codec, frames,'
+        ' screencast.MEDIA_TYPE)\n'
     )
-    sim, codec, frames, media_type = run('/opt/livingproof/bin/python -', script).split()
+    sim, robot, codec, frames, media_type = run('/opt/livingproof/bin/python -', script).split()
     assert int(sim.split('.')[0]) >= 2
+    assert int(robot.split('.')[0]) >= 2
     assert (codec, int(frames), media_type) == ('vp9', 5, 'video/webm')
 
 
