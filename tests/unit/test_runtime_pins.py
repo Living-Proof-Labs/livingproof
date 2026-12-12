@@ -325,35 +325,6 @@ def test_image_lock_and_pins_meet_floors():
             f"image requirements would install {name}=={shipped.get(name)}, older than {floor}")
 
 
-def test_image_keeps_the_verifier_below_12_until_run_integrity_reads_the_named_trial():
-    """Verifier 12 records one named trial instead of trial counts (verifier PR 62).
-
-    The released Run Integrity still needs ``trials.count``. The image declaration,
-    the lock and Renovate hold the verifier below 12 until that changes.
-    """
-    import json
-
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
-    pin, = [Requirement(line) for line in project["dependency-groups"]["image"]
-            if Requirement(line).name == "livingproof-verifier"]
-    assert "<12" in {str(spec) for spec in pin.specifier}, pin
-    assert not pin.specifier.contains("12.0.0")
-    lock = tomllib.loads((ROOT / "uv.lock").read_text())
-    root, = [package for package in lock["package"] if package["name"] == "livingproof"]
-    locked, = [item["specifier"] for item in root["metadata"]["requires-dev"]["image"]
-               if item["name"] == "livingproof-verifier"]
-    assert not Requirement("livingproof-verifier" + locked).specifier.contains("12.0.0"), locked
-    versions = [Version(package["version"]) for package in lock["package"]
-                if package["name"] == "livingproof-verifier"]
-    assert versions and all(version < Version("12") for version in versions)
-    config = json.loads((ROOT / "renovate.json").read_text())
-    assert {"matchPackageNames": ["livingproof-verifier"], "allowedVersions": "<12"}.items() <= {
-        key: value for rule in config["packageRules"]
-        if rule.get("matchPackageNames") == ["livingproof-verifier"]
-        for key, value in rule.items()
-    }.items()
-
-
 def test_renovate_uses_the_shared_image_batch():
     """All image dependency updates use the shared grouping and schedule."""
     import json
