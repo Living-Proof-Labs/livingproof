@@ -172,13 +172,16 @@ def test_run_integrity_accepts_the_trial_the_verifier_names():
 
 def test_the_g1_robot_uses_the_images_livingproof_robot_schemas():
     """The image's G1 robot reports actuator_targets and refuses unknown inputs, and the
-    image's livingproof-robot refuses an int too large for a float with the failing key, and
+    image's livingproof-robot refuses an int too large for a float and a non-finite Decimal
+    (livingproof-robot 2.1 accepts Decimal NaN, sNaN and Infinity) with the failing key, and
     the image's livingproof-sim refuses a target for an actuator the G1 model lacks."""
     found = _probe('g1_robot_probe.py')
+    key = "command['velocity_command'][0]"
     assert found == {
         'observe': ['actuator_targets', 'tick'],
         'apply': 'refused',
-        'huge': "command['velocity_command'][0]",
+        'huge': key,
+        'decimal': {'NaN': key, 'sNaN': key, 'Infinity': key},
         'sim_targets': ['no-such-joint', True],
     }, found
 
