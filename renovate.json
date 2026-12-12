@@ -3,6 +3,20 @@
   "description": "Use the released organization preset while retaining Python project and development-container coverage.",
   "extends": ["github>Living-Proof-Labs/collaboration-guidelines:renovate-batching/image#v10.0.11"],
   "enabledManagers": ["github-actions", "dockerfile", "docker-compose", "npm", "pip-compile", "custom.regex", "renovate-config", "pep621", "devcontainer"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Keep the system-test action's default image on the latest livingproof release, tag and digest together.",
+      "managerFilePatterns": [
+        "/^\\.github/actions/system-test/system_test\\.py$/"
+      ],
+      "matchStrings": [
+        "\"ghcr\\.io/living-proof-labs/livingproof:(?<currentValue>\\d+\\.\\d+\\.\\d+)\"\\s+\"@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "depNameTemplate": "ghcr.io/living-proof-labs/livingproof",
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
       "description": "Hold livingproof-verifier below 12 until Run Integrity reads the named trial (verifier PR 62, livingproof-evaluator-run#191). Remove with the cap in pyproject.toml.",
