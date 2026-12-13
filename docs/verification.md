@@ -213,6 +213,12 @@ variable, and the run records no `provenance.image`. The decision is in
 `.github/actions/system-test/image_cli_shim.sh`. The workflow and the action only pass the
 image through.
 
+The same command passes `LIVINGPROOF_VERIFIER_COMMIT` and `LIVINGPROOF_VERIFIER_CI_RUN_URL`
+into the container, like the verifier's other `LIVINGPROOF_VERIFIER_*` options. verify-action sets
+them from the workflow's commit and run URL, and a verifier with `--commit` and `--ci-run-url`
+records them as `provenance.commit` and `provenance.ci_run_url`. One that is not set is not passed,
+and a verifier without those options ignores them.
+
 Download `livingproof-report-<run id>-<attempt>` for the pass case. The
 artifact contains `index.html`, `index.json`, `.nojekyll`, and
 `runs/<run id>/run.json`. Each case also uploads
