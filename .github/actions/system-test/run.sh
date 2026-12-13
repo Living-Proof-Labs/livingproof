@@ -29,7 +29,7 @@ case "${INPUT_STEP:?INPUT_STEP is required}" in
   stage-config)
     fixture_dir="${RUNNER_TEMP:?RUNNER_TEMP is required}/system-test-fixture-${MOCK:-pass}"
     mkdir -p "$fixture_dir"
-    cp "$action_dir/config.json" "$action_dir/manifest.json" "$fixture_dir/"
+    cp "$action_dir/config.json" "$fixture_dir/"
     echo "config-path=$fixture_dir/config.json" >> "$GITHUB_OUTPUT"
     ;;
   verify-verdict)

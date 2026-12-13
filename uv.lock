@@ -48,7 +48,7 @@ name = "build"
 version = "1.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "(python_full_version != '3.12.*' and os_name == 'nt') or (os_name == 'nt' and sys_platform != 'darwin')" },
+    { name = "colorama", marker = "os_name == 'nt'" },
     { name = "packaging" },
     { name = "pyproject-hooks" },
 ]
@@ -333,7 +333,7 @@ image = [
     { name = "livingproof-sim", marker = "python_full_version == '3.12.*'", specifier = ">=1.5.0" },
     { name = "livingproof-sim-mujoco", extras = ["media"], marker = "python_full_version == '3.12.*'", specifier = ">=5.1.0,<10" },
     { name = "livingproof-unitree-g1", marker = "python_full_version == '3.12.*'", specifier = ">=3.0.0" },
-    { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'", specifier = ">=11.5.0" },
+    { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'", specifier = ">=18.0.0" },
     { name = "torch", marker = "python_full_version == '3.12.*'", specifier = ">=2.15.0", index = "https://download.pytorch.org/whl/cpu" },
 ]
 
@@ -493,7 +493,7 @@ wheels = [
 
 [[package]]
 name = "livingproof-verifier"
-version = "17.1.0"
+version = "18.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -504,9 +504,9 @@ dependencies = [
     { name = "livingproof-sim" },
     { name = "mcap" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/03/24/85610f46ab51036b8becc187aa04c970b525420f342d60927b1a390a59e2/livingproof_verifier-17.1.0.tar.gz", hash = "sha256:5ac3afbef0bfe5c4cbeeaffcefc57da640598719ba5c30029149f1f05d1d5c5d", size = 201789, upload-time = "2026-12-13T16:16:53.916Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f8/9e/4c5258d7349a7bf1dbd91c7d91cdff08d459ecf4b8446c84a136b12cdee2/livingproof_verifier-18.0.0.tar.gz", hash = "sha256:8e2ef4abb0ed9788a8f200cd75df1ea9c7b8c4e693ad27f478e035408ecedda1", size = 206842, upload-time = "2026-12-13T22:07:00.013Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/30/fe/74876aafc59229878f7793b44dc2a039cd1e8c83a87cdb6d709338487b6b/livingproof_verifier-17.1.0-py3-none-any.whl", hash = "sha256:d38cef5ef76ce6cad9f653078c3a5d66d0c4ea670c50dd37a4b51755f8cdaf7f", size = 53174, upload-time = "2026-12-13T16:16:52.184Z" },
+    { url = "https://files.pythonhosted.org/packages/6e/18/1f350a527d710b05c7f59fa99bc83e40fa08ea8445f11bfdcced55fc0a47/livingproof_verifier-18.0.0-py3-none-any.whl", hash = "sha256:e45bc2e4d26c551ec4091b9767415c966e9ff2fa28e58914a70545278d9bf401", size = 55481, upload-time = "2026-12-13T22:06:58.64Z" },
 ]
 
 [[package]]

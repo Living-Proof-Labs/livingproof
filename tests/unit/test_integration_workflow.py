@@ -1175,6 +1175,21 @@ def test_caller_inputs_reach_verify_action():
     assert (mock["config"], mock["evaluators"]) == ("/t/config.json", "/d/mock.json")
 
 
+def test_stage_config_stages_only_the_config_the_verifier_reads(tmp_path):
+    """Run the action's stage-config step for real. The fixture config is staged on its own: the
+    verifier generates the evidence manifest, so no manifest file travels with it (verifier#89)."""
+    env = {**os.environ, "ACTION_PATH": str(ACTION_DIR), "INPUT_STEP": "stage-config",
+           "RUNNER_TEMP": str(tmp_path / "temp"), "GITHUB_OUTPUT": str(tmp_path / "output"),
+           "MOCK": "pass"}
+    done = subprocess.run(["bash", str(ACTION_DIR / "run.sh")], env=env,
+                          capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    outputs = dict(line.split("=", 1) for line in (tmp_path / "output").read_text().splitlines())
+    staged = Path(outputs["config-path"])
+    assert json.loads(staged.read_text()) == json.loads((ACTION_DIR / "config.json").read_text())
+    assert sorted(path.name for path in staged.parent.iterdir()) == ["config.json"]
+
+
 def _plan(tmp_path, caller):
     """Run the workflow's plan step for real: run.sh calls the package CLI, as the shim would."""
     shim = tmp_path / "shim"
