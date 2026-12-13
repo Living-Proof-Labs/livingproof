@@ -479,16 +479,16 @@ media = [
 
 [[package]]
 name = "livingproof-unitree-g1"
-version = "5.0.4"
+version = "5.0.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-robot" },
     { name = "numpy" },
     { name = "onnxruntime" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6a/16/8242092572f4e944718baf624e81fdd0011bf1f1be637f641424b3e227b8/livingproof_unitree_g1-5.0.4.tar.gz", hash = "sha256:cf0d3337b6aaae2c8cf61c2635492a998e32fa4062e4b248422f452db72c5b44", size = 31051, upload-time = "2026-12-13T09:47:12.024Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9f/9b/ef598b4ae6710f88f079d4872e1fce43b5924c45bf19ef3ca4cf195476c0/livingproof_unitree_g1-5.0.5.tar.gz", hash = "sha256:06347aa7f08ddec696ea35f47708aae1a59f6e224a017435bc4bcb9a955fb522", size = 31049, upload-time = "2026-12-13T19:00:30.056Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3f/15/c1a5cbbb94773e3147dc3c320e9e47bdfa796c1dcbd6b0dd90854aaa227e/livingproof_unitree_g1-5.0.4-py3-none-any.whl", hash = "sha256:f2b62929f95e3acd2f85cc0d5442654f859fc0c7f521dc01bf8ea50b1505f638", size = 39144, upload-time = "2026-12-13T09:47:10.785Z" },
+    { url = "https://files.pythonhosted.org/packages/05/db/20039a493aa6ede06643341650080e1acb04478191c6264c75ff5457be85/livingproof_unitree_g1-5.0.5-py3-none-any.whl", hash = "sha256:81b1e21ad06110ce4418fb5b81f0fb0c08ee085b6e96953348c8b199ddd618f5", size = 39142, upload-time = "2026-12-13T19:00:28.685Z" },
 ]
 
 [[package]]
