@@ -794,6 +794,85 @@ def test_shim_runs_image_with_same_path_mounts(tmp_path):
     ]
 
 
+PINNED_IMAGE = "ghcr.io/living-proof-labs/livingproof:10.0.2@sha256:" + "ab" * 32
+
+
+def _docker_args_from_setup_shim(tmp_path, image, ambient_ref=None):
+    """Call the setup-shim step as system-test.yml does, run the command it wrote, return docker's args."""
+    workspace = tmp_path / "workspace"
+    runner = tmp_path / "runner"
+    bin_dir = tmp_path / "bin"
+    for folder in (workspace, runner, bin_dir):
+        folder.mkdir()
+    record = tmp_path / "docker-args"
+    docker = bin_dir / "docker"
+    docker.write_text('#!/bin/sh\nprintf \'%s\\0\' "$@" > "$DOCKER_RECORD"\n')
+    docker.chmod(0o755)
+    github_env = tmp_path / "github-env"
+    github_path = tmp_path / "github-path"
+    step = _action_step("system-test", "setup-shim")
+    context = _workflow_context({}, steps={"candidate": {"outputs": {"image": image}}})
+    env = {
+        **os.environ,
+        **_action_env(step, context),
+        "ACTION_PATH": str(ACTION_DIR),
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "GITHUB_WORKSPACE": str(workspace),
+        "RUNNER_TEMP": str(runner),
+        "GITHUB_ENV": str(github_env),
+        "GITHUB_PATH": str(github_path),
+        "DOCKER_RECORD": str(record),
+    }
+    env.pop("LIVINGPROOF_IMAGE_REF", None)
+    subprocess.run(["bash", str(ACTION_DIR / "run.sh")], check=True, env=env)
+    # GitHub puts what the step wrote to GITHUB_ENV and GITHUB_PATH into the later steps.
+    later = {
+        **os.environ,
+        "PATH": f"{runner / 'image-bin'}{os.pathsep}{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "GITHUB_WORKSPACE": str(workspace),
+        "RUNNER_TEMP": str(runner),
+        "DOCKER_RECORD": str(record),
+        **dict(line.split("=", 1) for line in github_env.read_text().splitlines()),
+    }
+    if ambient_ref is not None:
+        later["LIVINGPROOF_IMAGE_REF"] = ambient_ref
+    subprocess.run(["livingproof", "verifier", "run"], check=True, env=later)
+    return [part.decode() for part in record.read_bytes().split(b"\0") if part]
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        PINNED_IMAGE,
+        # The published-image integration runs the image by digest alone, with no tag.
+        "ghcr.io/living-proof-labs/livingproof@sha256:" + "cd" * 32,
+    ],
+)
+def test_a_digest_pinned_image_reaches_the_container_as_its_reference(tmp_path, image):
+    """The verifier records provenance.image.ref from LIVINGPROOF_IMAGE_REF inside the container."""
+    recorded = _docker_args_from_setup_shim(tmp_path, image)
+    ref_at = recorded.index(f"LIVINGPROOF_IMAGE_REF={image}")
+    assert recorded[ref_at - 1] == "-e"
+    assert recorded[-3:] == [image, "verifier", "run"]
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        # The in-run image archive and a candidate image committed in the job have no digest.
+        "ghcr.io/living-proof-labs/livingproof:0.0.0-amd64",
+        "livingproof-system-test:pass-123-1",
+        # A digest that is not a full lowercase sha256 is not a pinned reference.
+        "ghcr.io/living-proof-labs/livingproof:10.0.2@sha256:abc",
+        "ghcr.io/living-proof-labs/livingproof:10.0.2@sha256:" + "AB" * 32,
+    ],
+)
+def test_an_image_with_no_known_digest_gets_no_reference_and_no_stale_one(tmp_path, image):
+    recorded = _docker_args_from_setup_shim(tmp_path, image, ambient_ref=PINNED_IMAGE)
+    assert not [arg for arg in recorded if arg.startswith("LIVINGPROOF_IMAGE_REF")]
+    assert PINNED_IMAGE not in recorded
+
+
 # The simulator cells (#294). Both workflows pass `sim: mock` next to `robot: mock` and
 # fail unless run.json records the simulator and its observation artifact.
 def _job_steps(path, name):

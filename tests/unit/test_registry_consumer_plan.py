@@ -72,13 +72,21 @@ def test_actual_root_record_consumed_without_combined_lookup(tmp_path, monkeypat
     cases = consumer.test_saved_container.pytestmark[0].args[1]
     assert cases == [('', 'root')]
     commands = []
-    monkeypatch.setattr(consumer, 'run', lambda args, **kw: commands.append(args) or 'report verifier')
+    def consumer_run(args, **kw):
+        commands.append(args)
+        # The image-version check prints the image's LIVINGPROOF_IMAGE_VERSION and livingproof version.
+        if any('LIVINGPROOF_IMAGE_VERSION' in arg for arg in args):
+            return '1.0.0 1.0.0\n'
+        return 'report verifier'
+    monkeypatch.setattr(consumer, 'run', consumer_run)
     for variant, mode in cases:
         consumer.test_saved_container(variant, mode)
     assert commands[0] == ['docker', 'pull', json.loads(record)['root']['image']]
     assert all('-reporting' not in ' '.join(args) for args in commands)
     probe, = [args for args in commands if '/probe.py' in args]
     assert probe[probe.index(expected) - 1] == '-e'
+    version_check, = [args for args in commands if any('LIVINGPROOF_IMAGE_VERSION' in a for a in args)]
+    assert json.loads(record)['root']['image'] in version_check
     monkeypatch.delenv('REGISTRY_IMAGES')
     local = load(tmp_path / 'tests/installed/test_distributions.py', 'local_consumer')
     assert local.test_saved_container.pytestmark[0].args[1] == [('', 'root')]

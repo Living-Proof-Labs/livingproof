@@ -3,6 +3,9 @@
 # Write $RUNNER_TEMP/image-bin/livingproof and append that directory to $GITHUB_PATH.
 # The wrapper runs IMAGE with docker. Actions call livingproof from PATH and pass
 # host paths, so the workspace and runner temp are mounted at those same paths.
+# When IMAGE is a digest-pinned reference (name:tag@sha256:...) the wrapper passes it into the
+# container as LIVINGPROOF_IMAGE_REF, so the verifier records which image it ran in. A local tag
+# or an image built in this job has no digest to record, so nothing is passed.
 set -euo pipefail
 
 if [[ -z "${IMAGE:-}" ]]; then
@@ -19,6 +22,10 @@ mkdir -p "$bindir"
 cat > "$bindir/livingproof" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+ref=()
+if [[ "${IMAGE:-}" =~ ^[^@[:space:]]+@sha256:[0-9a-f]{64}$ ]]; then
+  ref=(-e "LIVINGPROOF_IMAGE_REF=$IMAGE")
+fi
 exec docker run --rm -i \
   --user "$(id -u):$(id -g)" \
   -e HOME=/tmp \
@@ -30,6 +37,7 @@ exec docker run --rm -i \
   -e LIVINGPROOF_VERIFIER_ROBOT \
   -e LIVINGPROOF_VERIFIER_SIM \
   -e LIVINGPROOF_VERIFIER_RESULT_FILE \
+  ${ref[@]+"${ref[@]}"} \
   -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" \
   -v "$RUNNER_TEMP:$RUNNER_TEMP" \
   -w "$PWD" \

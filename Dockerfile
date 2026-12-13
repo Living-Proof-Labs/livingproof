@@ -23,6 +23,10 @@ FROM python-base AS runtime
 ARG VERSION
 LABEL org.opencontainers.image.source="https://github.com/Living-Proof-Labs/livingproof"
 LABEL org.opencontainers.image.version="${VERSION}"
+# run.json provenance.image.version (livingproof-verifier) reads this. ARG VERSION is declared
+# above in this stage, so it is in scope. The reference, LIVINGPROOF_IMAGE_REF, is only known to
+# whatever starts the container, which passes it in (image_cli_shim.sh).
+ENV LIVINGPROOF_IMAGE_VERSION=${VERSION}
 # OSMesa lets the verifier's MuJoCo simulator render offscreen with no display or GPU,
 # as the verifier's hallway image did. Same apt script as the development stage, without
 # the build CA secret: the published runtime stage carries no CA or secret handling.
@@ -117,6 +121,10 @@ WORKDIR /workspace/livingproof
 # only this step. Keep pip in the venv for the explicit plugin-management commands.
 ARG VERSION
 LABEL org.opencontainers.image.version="${VERSION}"
+# run.json provenance.image.version (livingproof-verifier) reads this. ARG VERSION is declared
+# above in this stage, so it is in scope. The reference, LIVINGPROOF_IMAGE_REF, is only known to
+# whatever starts the container, which passes it in (image_cli_shim.sh).
+ENV LIVINGPROOF_IMAGE_VERSION=${VERSION}
 RUN --mount=type=bind,source=dist/wheels,target=/tmp/wheels \
     python3 -m venv /opt/livingproof \
     && uv pip install --offline --no-cache --python /opt/livingproof/bin/python \
