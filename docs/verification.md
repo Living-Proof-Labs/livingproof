@@ -183,7 +183,15 @@ loads the runtime image that the `verify` job built in the same run
 `packages-0.0.0-amd64` artifact). A `livingproof` command on `PATH` runs that
 image. The released verify-action then runs the mock robot against
 `.github/actions/system-test/config.json` three times: the mock pass, fail, and advisory
-evaluators. Each case has its own results folder and results artifact. The
+evaluators. That config is `livingproof-verifier-config/2.0.0` and has no
+`trial.evidence_manifest`: since livingproof-verifier 18.0.0 the verifier generates the
+evidence manifest itself (deprecated, kept for the current evaluators), refuses a config that sets
+the key or is in 1.0.0, and refuses a world document with no string `id` or `content_version`.
+A run that reads a scenario spec or a world document copies it into the run and names both in
+`run.json` (top-level `scenario` and `world`, each `{id, version, sha256}`, with the sha256 of the
+copy listed in the run's artifacts). Callers that pass their own config, such as verify-action and
+the robot and template repositories, move that config to 2.0.0 after the image that ships
+verifier 18.0.0 is released. Each case has its own results folder and results artifact. The
 pass case is the one report-action uploads as
 `livingproof-report-<run id>-<attempt>`. Fail and advisory assemble their own
 reports and upload `livingproof-report-fail-<run id>-<attempt>` and

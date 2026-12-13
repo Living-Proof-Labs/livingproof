@@ -46,10 +46,8 @@ RUN_INTEGRITY = {
 command, mode = json.loads(sys.argv[1]), sys.argv[2]
 image_ref = sys.argv[3] if len(sys.argv) > 3 else ""
 work = Path(tempfile.mkdtemp())
-(work / "manifest.json").write_text(json.dumps({"id": "image-probe"}))
 trial = {
     "name": "image-probe",
-    "evidence_manifest": "manifest.json",
     "duration_s": 0.2,
     "command": command,
 }
@@ -67,7 +65,7 @@ else:
         "exit_codes": {"0": "result"},
     }))
 (work / "config.json").write_text(json.dumps({
-    "format": "livingproof-verifier-config/1.0.0",
+    "format": "livingproof-verifier-config/2.0.0",
     "trial": trial,
     "evaluators": [{"descriptor": "eval.json"}],
 }))

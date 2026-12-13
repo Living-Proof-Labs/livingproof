@@ -31,7 +31,6 @@ Path(args.out).write_text(json.dumps({"conclusion": "PASS"}))
 REF = "ghcr.io/living-proof-labs/livingproof:1.2.3@sha256:" + "ab" * 32
 
 work = Path(tempfile.mkdtemp())
-(work / "manifest.json").write_text(json.dumps({"id": "image-probe"}))
 (work / "stub_eval.py").write_text(STUB)
 (work / "eval.json").write_text(json.dumps({
     "id": "stub-eval",
@@ -40,10 +39,9 @@ work = Path(tempfile.mkdtemp())
     "exit_codes": {"0": "result"},
 }))
 (work / "config.json").write_text(json.dumps({
-    "format": "livingproof-verifier-config/1.0.0",
+    "format": "livingproof-verifier-config/2.0.0",
     "trial": {
         "name": "image-probe",
-        "evidence_manifest": "manifest.json",
         "duration_s": 0.2,
         "command": {"velocity_command": [0.5, 0, 0]},
     },

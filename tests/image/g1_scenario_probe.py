@@ -9,6 +9,7 @@ line: the verifier's exit code and verdict, the trial outcome and end, how far t
 and the scenario evaluator's step verdicts.
 """
 import base64
+import hashlib
 import json
 import os
 import shutil
@@ -52,16 +53,14 @@ shutil.copyfile(
 )
 (work / "worlds" / "worlds" / "hallway-open" / "0.2.0").mkdir(parents=True)
 shutil.copyfile(work / "hallway-open.json", work / "worlds" / "worlds" / "hallway-open" / "0.2.0" / "world.json")
-(work / "manifest.json").write_text(json.dumps({"id": "g1-hallway"}))
 (work / "scenario.json").write_text(json.dumps(SCENARIO))
 # argv[2], when given, is a JSON object of trial keys (duration_s, command) to run instead of the
 # default one-second walk.
 trial_extra = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
 (work / "config.json").write_text(json.dumps({
-    "format": "livingproof-verifier-config/1.0.0",
+    "format": "livingproof-verifier-config/2.0.0",
     "trial": {
         "name": "g1-hallway",
-        "evidence_manifest": "manifest.json",
         "duration_s": trial_extra.pop("duration_s", 1.0),
         **trial_extra,
         "world": {"document": "hallway-open.json"},
@@ -82,7 +81,18 @@ done = subprocess.run(
 found = {"code": done.returncode, "stderr": done.stderr[-600:]}
 for run_json in (work / "out").glob("runs/*/run.json"):
     run_dir = run_json.parent
-    found["verdict"] = json.loads(run_json.read_text())["verdict"]
+    result = json.loads(run_json.read_text())
+    found["verdict"] = result["verdict"]
+    # What run.json names (scenario and world) and the copies it lists, each with its sha256 as
+    # listed, beside the sha256 of the catalog's own files.
+    found["named"] = {key: result.get(key) for key in ("scenario", "world")}
+    found["copies"] = {item["role"]: item["sha256"] for item in result["artifacts"]
+                       if item["role"] in ("x-scenario-spec", "x-world")}
+    found["catalog"] = {
+        "x-scenario-spec": hashlib.sha256((work / "specs" / "specs" / "scenarios" / "walk-hallway"
+                                           / "parameters.json").read_bytes()).hexdigest(),
+        "x-world": hashlib.sha256((work / "hallway-open.json").read_bytes()).hexdigest(),
+    }
     (manifest,) = run_dir.glob("trials/*/evidence-manifest/manifest.json")
     recorded = json.loads(manifest.read_text())
     found["outcome"] = recorded["trial"]["outcome"]

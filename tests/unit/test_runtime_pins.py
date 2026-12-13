@@ -257,6 +257,9 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
 # livingproof-results 2.6.0 (`provenance.simulator`). Older ones fail with
 # `ImportError: SimInfo` (#294).
 # The closed-loop trial (livingproof-verifier#42) needs verifier >=11.5.0.
+# livingproof-verifier 18.0.0 is the first to read livingproof-verifier-config/2.0.0 and to refuse
+# 1.0.0 and trial.evidence_manifest (verifier#89). The system-test fixture config and the image
+# probes are 2.0.0 configs, so an older verifier refuses them (tests/image, the integration run).
 # livingproof-sim 1.5.0 stays the declared floor: no code in this image needs a newer one.
 # Its stop contract was removed in livingproof-sim 5, where a runner ends a trial with
 # EndTrial; livingproof-sim-mujoco 9.1.0 requires livingproof-sim>=5.0.0, so the lock
@@ -267,7 +270,7 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
 # that this image used to ship (robot, media and torch code removed in sim-mujoco 4).
 # livingproof-unitree-g1 3.0.0 is the `g1` robot provider. The floor is 3.0.0.
 IMAGE_FLOORS = {
-    "livingproof-verifier": "11.5.0",
+    "livingproof-verifier": "18.0.0",
     "livingproof-results": "2.6.0",
     "livingproof-sim": "1.5.0",
     "livingproof-sim-mujoco": "5.1.0",

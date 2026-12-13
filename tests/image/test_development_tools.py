@@ -160,6 +160,25 @@ def test_the_verifier_checks_the_trial_command_against_livingproof_robot_2():
     assert "'gait' was unexpected" in refused['stderr'], refused
 
 
+def test_the_images_verifier_runs_the_system_test_fixture_config():
+    """The image's verifier accepts the fixture config the system test stages.
+
+    The config is livingproof-verifier-config/2.0.0 with no trial.evidence_manifest; the verifier
+    generates the manifest. A verifier before 18.0.0 refuses it (exit 1, nothing written), and
+    18.0.0 refuses the 1.0.0 form of the same config the same way.
+    """
+    path = ROOT / '.github/actions/system-test/config.json'
+    found = _probe('system_test_config_probe.py', base64.b64encode(path.read_bytes()).decode())
+    assert (found['code'], found['written']) == (0, True), found
+    assert (found['verdict'], found['trial']) == ('PASS', 'livingproof-integration-fixture'), found
+    old = json.loads(path.read_text())
+    old['format'] = 'livingproof-verifier-config/1.0.0'
+    old['trial']['evidence_manifest'] = 'manifest.json'
+    refused = _probe('system_test_config_probe.py',
+                     base64.b64encode(json.dumps(old).encode()).decode())
+    assert (refused['code'], refused['written']) == (1, False), refused
+
+
 def test_the_verifier_records_the_image_it_ran_in_as_run_provenance():
     """The image's verifier writes run.json provenance.image from the image's own
     LIVINGPROOF_IMAGE_VERSION and the digest-pinned LIVINGPROOF_IMAGE_REF its starter passes.
@@ -265,6 +284,27 @@ def test_the_g1_robot_walks_the_hallway_scenario_and_the_scenario_evaluator_grad
         'hallway-lateral-limit': 'PASS',
         'hallway-wall-contact': 'PASS',
         'hallway-fall': 'PASS',
+    }, found
+
+
+def test_the_g1_run_names_its_scenario_and_world_and_lists_their_copies():
+    """The image's verifier, on a real G1 MuJoCo walk-hallway run, copies the scenario spec and
+    the world document into the run and names both in run.json (verifier#89).
+
+    run.json has top-level scenario and world, each {id, version, sha256}. Each sha256 is the
+    sha256 of the catalog file the run used (the installed walk-hallway parameters, the
+    hallway-open 0.2.0 world bytes) and equals its artifact entry's sha256 (roles x-scenario-spec
+    and x-world). A verifier before 18.0.0 writes neither, and livingproof-results before 3.2.0
+    refuses them.
+    """
+    found = _probe('g1_scenario_probe.py', _hallway())
+    assert found['code'] == 0, found
+    assert found['copies'] == found['catalog'], found
+    assert found['named'] == {
+        'scenario': {'id': 'walk-hallway', 'version': '0.2.0',
+                     'sha256': found['catalog']['x-scenario-spec']},
+        'world': {'id': 'hallway-open', 'version': '0.2.0',
+                  'sha256': found['catalog']['x-world']},
     }, found
 
 
