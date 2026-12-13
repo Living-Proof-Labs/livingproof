@@ -28,12 +28,13 @@ def main(argv=None, environ=None):
     environ = os.environ if environ is None else environ
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("prefix", help="Artifact name prefix, e.g. verifier-candidate-dist.")
+    parser.add_argument("--key", default="name", help="GITHUB_OUTPUT key to write (default: name).")
     args = parser.parse_args(argv)
     name = run_artifact(args.prefix, environ.get("GITHUB_RUN_ID", ""))
     print(name)
     if output := environ.get("GITHUB_OUTPUT"):
         with Path(output).open("a") as stream:
-            stream.write(f"name={name}\n")
+            stream.write(f"{args.key}={name}\n")
     return 0
 
 

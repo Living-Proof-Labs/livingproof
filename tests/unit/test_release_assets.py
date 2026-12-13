@@ -131,9 +131,8 @@ def test_optional_debian_failures_cannot_gate_the_pypi_relay():
                for job in optional_jobs)
     build, probe, public = optional_jobs
     assert probe['if'] == "needs.debian-build.outputs.available == 'true'"
-    upload, = [s for s in probe['steps'] if s.get('with', {}).get('name', '').startswith(
-        'debian-tested-')]
-    assert 'github.run_attempt' in upload['with']['name']
+    upload, = [s for s in probe['steps']
+               if s.get('name') == 'Save optional native proof only after actual success']
     assert 'if' not in upload and upload.get('continue-on-error', False) is False
     assert any('task test:debian' in s.get('run', '') and 'sha256sum -c' in s.get('run', '')
                for s in probe['steps'])

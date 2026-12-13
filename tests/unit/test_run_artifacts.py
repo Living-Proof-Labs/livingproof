@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """A failed-jobs rerun finds the candidate artifact the first attempt uploaded (run 49086994245)."""
+import fnmatch
 import importlib.util
 from pathlib import Path
 import sys
@@ -39,3 +40,29 @@ def test_different_runs_do_not_share_an_artifact(tmp_path):
 def test_missing_prefix_or_run_id_is_refused(prefix, run_id):
     with pytest.raises(ValueError):
         ARTIFACTS.run_artifact(prefix, run_id)
+
+
+def _output(tmp_path, prefix, attempt, key=None):
+    output = tmp_path / f'output-{prefix}-{attempt}-{key}'
+    argv = [prefix, *(['--key', key] if key else [])]
+    environ = {'GITHUB_RUN_ID': RUN, 'GITHUB_RUN_ATTEMPT': attempt, 'GITHUB_OUTPUT': str(output)}
+    assert ARTIFACTS.main(argv, environ) == 0
+    return dict(line.split('=', 1) for line in output.read_text().splitlines())
+
+
+def test_publish_rerun_reads_the_debian_candidate_and_proofs_attempt_one_uploaded(tmp_path):
+    # debian-build and debian-proof passed in attempt 1; a failed-jobs rerun reruns only publish.
+    candidate = _output(tmp_path, 'debian-candidate-12.3.4', '1')['name']
+    proofs = [_output(tmp_path, 'debian-tested-12.3.4', '1')['name'] + f'-{arch}'
+              for arch in ('amd64', 'arm64')]
+    publish = {**_output(tmp_path, 'debian-candidate-12.3.4', '2', 'candidate'),
+               **_output(tmp_path, 'debian-tested-12.3.4', '2', 'tested')}
+    assert publish['candidate'] == candidate
+    assert [p for p in proofs if fnmatch.fnmatchcase(p, publish['tested'] + '-*')] == proofs
+    other = _output(tmp_path, 'debian-tested-12.3.5', '1')['name'] + '-amd64'
+    assert not fnmatch.fnmatchcase(other, publish['tested'] + '-*')
+
+
+def test_key_selects_the_output_name(tmp_path):
+    assert set(_output(tmp_path, PREFIX, '1', 'candidate')) == {'candidate'}
+    assert set(_output(tmp_path, PREFIX, '1')) == {'name'}
