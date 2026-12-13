@@ -257,7 +257,10 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
 # livingproof-results 2.6.0 (`provenance.simulator`). Older ones fail with
 # `ImportError: SimInfo` (#294).
 # The closed-loop trial (livingproof-verifier#42) needs verifier >=11.5.0.
-# livingproof-sim 1.5.0 is the stop contract. The floor is that release, not an exact pin.
+# livingproof-sim 1.5.0 stays the declared floor: no code in this image needs a newer one.
+# Its stop contract was removed in livingproof-sim 5, where a runner ends a trial with
+# EndTrial; livingproof-sim-mujoco 9.1.0 requires livingproof-sim>=5.0.0, so the lock
+# resolves 5.x. The floor is that minimum, not an exact pin.
 # livingproof-sim-mujoco 5.1.0 registers `mujoco` in livingproof.sims. The image
 # declaration is >=5.1.0,<6, the range livingproof-unitree-g1 3.0.0 allows. The
 # floor checked here is 5.1.0, not an exact pin. 5.x replaced the 3.x simulator
