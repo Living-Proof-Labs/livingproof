@@ -15,6 +15,7 @@ import subprocess
 import time
 import urllib.request
 
+from packaging.requirements import Requirement
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -184,6 +185,34 @@ def test_run_integrity_accepts_the_trial_the_verifier_names():
     trial = _probe('verifier_trial_probe.py', '{"velocity_command": [0.5, 0, 0]}', 'run-integrity')
     assert (trial['code'], trial['written']) == (0, True), trial
     assert trial['integrity'] == {'run': 'COMPLETED', 'findings': []}, trial
+
+
+def test_the_reporter_assembles_the_run_the_verifier_wrote_and_refuses_artifact_role_trial():
+    """The image's reporter assembles a run the image's verifier wrote, provenance.image included.
+
+    A run folder whose artifact has role trial, which livingproof-results 3 no longer accepts,
+    is refused by the reporter with nothing written (exit code 1).
+    """
+    result = _probe('reporter_assemble_probe.py')
+    assert (result['verifier'], result['assemble'], result['assembled']) == (0, 0, True), result
+    image, = result['image']
+    assert set(image) == {'version', 'ref', 'digest'}, result
+    assert (result['assemble_trial_role'], result['assembled_trial_role']) == (1, False), result
+
+
+def test_the_reporter_will_not_install_beside_a_results_that_refuses_the_images_runs():
+    """The image's reporter requires a livingproof-results that accepts the verifier's runs.
+
+    livingproof-results 3.0.0 refuses run.json provenance.image, which the image's verifier
+    writes. 2.7.4 accepts artifact role trial, which the reporter refuses. The reporter's
+    requirement must admit neither, and must admit the results the image ships.
+    """
+    result = _probe('reporter_assemble_probe.py')
+    requirement, = [Requirement(line) for line in result['reporter_requires']
+                    if Requirement(line).name == 'livingproof-results']
+    assert not requirement.specifier.contains('2.7.4'), result
+    assert not requirement.specifier.contains('3.0.0'), result
+    assert requirement.specifier.contains(result['results']), result
 
 
 def test_the_g1_robot_uses_the_images_livingproof_robot_schemas():
