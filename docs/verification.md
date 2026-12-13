@@ -219,6 +219,9 @@ them from the workflow's commit and run URL, and a verifier with `--commit` and 
 records them as `provenance.commit` and `provenance.ci_run_url`. One that is not set is not passed,
 and a verifier without those options ignores them.
 
+It also passes `LIVINGPROOF_VERIFIER_MEDIA` (verify-action's `media` input) and `LIVINGPROOF_VERIFIER_ROBOT_TIMEOUT`, so an invalid value now fails the run inside the image, as it already did outside it.
+Set `MEDIA` to `true` or `false` (empty means the default, on) and `ROBOT_TIMEOUT` to seconds greater than 0 and at most 600 (default 60), or leave them unset.
+
 Download `livingproof-report-<run id>-<attempt>` for the pass case. The
 artifact contains `index.html`, `index.json`, `.nojekyll`, and
 `runs/<run id>/run.json`. Each case also uploads

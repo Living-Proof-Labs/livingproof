@@ -784,7 +784,9 @@ def test_shim_runs_image_with_same_path_mounts(tmp_path):
         "-e", "LIVINGPROOF_VERIFIER_EVALUATOR",
         "-e", "LIVINGPROOF_VERIFIER_SCENARIO",
         "-e", "LIVINGPROOF_VERIFIER_ROBOT",
+        "-e", "LIVINGPROOF_VERIFIER_ROBOT_TIMEOUT",
         "-e", "LIVINGPROOF_VERIFIER_SIM",
+        "-e", "LIVINGPROOF_VERIFIER_MEDIA",
         "-e", "LIVINGPROOF_VERIFIER_RESULT_FILE",
         "-e", "LIVINGPROOF_VERIFIER_COMMIT",
         "-e", "LIVINGPROOF_VERIFIER_CI_RUN_URL",
@@ -934,6 +936,25 @@ def test_the_shim_passes_the_commit_and_ci_run_url_into_the_container(tmp_path):
 def test_the_shim_passes_no_commit_or_ci_run_url_the_caller_did_not_set(tmp_path):
     container = _container_env_from_shim(tmp_path, {})
     assert not set(_PROVENANCE_ENV) & set(container)
+
+
+# verify-action's media input (on by default) reaches the verifier as LIVINGPROOF_VERIFIER_MEDIA,
+# and verifier 17 also reads LIVINGPROOF_VERIFIER_ROBOT_TIMEOUT; both must reach the container.
+@pytest.mark.parametrize(("name", "value"), [
+    ("LIVINGPROOF_VERIFIER_MEDIA", "true"),
+    ("LIVINGPROOF_VERIFIER_MEDIA", "false"),
+    ("LIVINGPROOF_VERIFIER_MEDIA", ""),
+    ("LIVINGPROOF_VERIFIER_ROBOT_TIMEOUT", "12.5"),
+])
+def test_the_shim_passes_the_media_and_robot_timeout_settings_into_the_container(
+        tmp_path, name, value):
+    container = _container_env_from_shim(tmp_path, {name: value})
+    assert container[name] == value
+
+
+def test_the_shim_passes_no_media_or_robot_timeout_the_caller_did_not_set(tmp_path):
+    container = _container_env_from_shim(tmp_path, {})
+    assert not {"LIVINGPROOF_VERIFIER_MEDIA", "LIVINGPROOF_VERIFIER_ROBOT_TIMEOUT"} & set(container)
 
 
 # The simulator cells (#294). Both workflows pass `sim: mock` next to `robot: mock` and

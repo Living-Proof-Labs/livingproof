@@ -9,6 +9,9 @@
 # LIVINGPROOF_VERIFIER_COMMIT and LIVINGPROOF_VERIFIER_CI_RUN_URL, which verify-action sets from
 # the workflow, are passed through like the other LIVINGPROOF_VERIFIER_* options, so the verifier
 # records provenance.commit and provenance.ci_run_url. A verifier without those options ignores them.
+# LIVINGPROOF_VERIFIER_MEDIA (verify-action's media input) and LIVINGPROOF_VERIFIER_ROBOT_TIMEOUT are
+# passed through like the other LIVINGPROOF_VERIFIER_* options, so the verifier in the image reads
+# them as --media/--no-media and --robot-timeout.
 set -euo pipefail
 
 if [[ -z "${IMAGE:-}" ]]; then
@@ -38,7 +41,9 @@ exec docker run --rm -i \
   -e LIVINGPROOF_VERIFIER_EVALUATOR \
   -e LIVINGPROOF_VERIFIER_SCENARIO \
   -e LIVINGPROOF_VERIFIER_ROBOT \
+  -e LIVINGPROOF_VERIFIER_ROBOT_TIMEOUT \
   -e LIVINGPROOF_VERIFIER_SIM \
+  -e LIVINGPROOF_VERIFIER_MEDIA \
   -e LIVINGPROOF_VERIFIER_RESULT_FILE \
   -e LIVINGPROOF_VERIFIER_COMMIT \
   -e LIVINGPROOF_VERIFIER_CI_RUN_URL \
