@@ -185,10 +185,26 @@ jobs:
         with:
           name: documentation-${{ needs.release.outputs.version }}-amd64
           path: downloaded/documentation
+      # actions/download-artifact can end without an error after a partial extraction
+      # (actions/download-artifact#454, release run 49141119053). Check, fetch again, check again.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        continue-on-error: true
         with:
           name: packages-${{ needs.release.outputs.version }}-amd64
           path: dist
+      - name: Check the download holds every saved file
+        id: first-check
+        continue-on-error: true
+        run: python3 tools/artifact_integrity.py dist SHA256SUMS-amd64
+      - name: Download again after an incomplete download
+        if: steps.first-check.outcome != 'success'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: packages-${{ needs.release.outputs.version }}-amd64
+          path: dist
+      - name: Require every saved file before the manual is rebuilt
+        if: steps.first-check.outcome != 'success'
+        run: python3 tools/artifact_integrity.py dist SHA256SUMS-amd64
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e
         with:
           version: '0.13.13'
@@ -200,7 +216,6 @@ jobs:
           MANUAL_CHANNEL: release
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd dist && sha256sum --ignore-missing -c SHA256SUMS-amd64)
           docker load -i dist/image-amd64.tar
           mkdir -p artifacts
           cp downloaded/documentation/feature-tests.xml artifacts/feature-tests.xml
@@ -638,15 +653,33 @@ jobs:
     env:
       VERSION: ${{ needs.release.outputs.version }}
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      # actions/download-artifact can end without an error after a partial extraction
+      # (actions/download-artifact#454, release run 49141119053). Check, fetch again, check again.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
         with:
           name: packages-${{ needs.release.outputs.version }}-${{ matrix.architecture }}
           path: dist
+      - name: Check the download holds every saved file
+        id: first-check
+        continue-on-error: true
+        run: python3 tools/artifact_integrity.py dist SHA256SUMS-${{ matrix.architecture }}
+      - name: Download again after an incomplete download
+        if: steps.first-check.outcome != 'success'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: packages-${{ needs.release.outputs.version }}-${{ matrix.architecture }}
+          path: dist
+      - name: Require every saved file before anything is pushed
+        if: steps.first-check.outcome != 'success'
+        run: python3 tools/artifact_integrity.py dist SHA256SUMS-${{ matrix.architecture }}
       - name: Publish exact saved images using existing workflow token
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd dist && sha256sum --ignore-missing -c SHA256SUMS-${{ matrix.architecture }})
           docker load -i "dist/image-${{ matrix.architecture }}.tar"
           docker load -i "dist/development-image-${{ matrix.architecture }}.tar"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
