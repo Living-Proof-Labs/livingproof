@@ -255,7 +255,7 @@ jobs:
           retention-days: 14
       - name: Assemble and upload the pass report
         if: matrix.mock == 'pass' && inputs.candidate-artifact == ''
-        uses: Living-Proof-Labs/report-action@b6faf5075a6def02e174a9e891ef669c177e0582 # v1.3.0
+        uses: Living-Proof-Labs/report-action@4e00c6701657ac3b8ced12e1d80e68d05a90791f # v1.3.3
         with:
           target: ${{ github.repository }}#${{ steps.upload-results.outputs.artifact-id }}
           output: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
