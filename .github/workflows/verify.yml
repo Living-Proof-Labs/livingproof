@@ -66,10 +66,15 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.name }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.4.0
         with:
           persist-credentials: false
+      - name: Name the candidate artifact for this run, not this attempt
+        id: artifact
+        run: python3 tools/run_artifacts.py verifier-candidate-dist
       - name: Download latest released livingproof-verifier wheel and SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
@@ -81,9 +86,10 @@ jobs:
           (cd candidate-dist && sha256sum --ignore-missing -c SHA256SUMS)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: verifier-candidate-dist-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ steps.artifact.outputs.name }}
           path: candidate-dist/
           if-no-files-found: error
+          overwrite: true
           retention-days: 14
   system-test-verifier:
     name: system-test (verifier candidate, not required)
@@ -94,7 +100,7 @@ jobs:
       actions: read
     with:
       image-artifact: packages-0.0.0-amd64
-      candidate-artifact: verifier-candidate-dist-${{ github.run_id }}-${{ github.run_attempt }}
+      candidate-artifact: ${{ needs.verifier-candidate.outputs.artifact }}
       summary-label: Verifier candidate
       artifact-prefix: verifier-candidate
   default-image:
