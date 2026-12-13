@@ -6,6 +6,9 @@
 # When IMAGE is a digest-pinned reference (name:tag@sha256:...) the wrapper passes it into the
 # container as LIVINGPROOF_IMAGE_REF, so the verifier records which image it ran in. A local tag
 # or an image built in this job has no digest to record, so nothing is passed.
+# LIVINGPROOF_VERIFIER_COMMIT and LIVINGPROOF_VERIFIER_CI_RUN_URL, which verify-action sets from
+# the workflow, are passed through like the other LIVINGPROOF_VERIFIER_* options, so the verifier
+# records provenance.commit and provenance.ci_run_url. A verifier without those options ignores them.
 set -euo pipefail
 
 if [[ -z "${IMAGE:-}" ]]; then
@@ -37,6 +40,8 @@ exec docker run --rm -i \
   -e LIVINGPROOF_VERIFIER_ROBOT \
   -e LIVINGPROOF_VERIFIER_SIM \
   -e LIVINGPROOF_VERIFIER_RESULT_FILE \
+  -e LIVINGPROOF_VERIFIER_COMMIT \
+  -e LIVINGPROOF_VERIFIER_CI_RUN_URL \
   ${ref[@]+"${ref[@]}"} \
   -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" \
   -v "$RUNNER_TEMP:$RUNNER_TEMP" \
