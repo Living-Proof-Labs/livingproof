@@ -203,7 +203,7 @@ jobs:
           mock: ${{ matrix.mock }}
       - name: Run verify-action on the tested image
         id: verify
-        uses: Living-Proof-Labs/verify-action@5e79f3a8cdf2e0c5902e0516fbc6184e5c6635ec # v1.5.0
+        uses: Living-Proof-Labs/verify-action@4966388869aad85f7db9432ebe7070cc8b04b9a1 # v1.5.1
         with:
           config: ${{ steps.stage-inputs.outputs.config || steps.stage-config.outputs.config-path }}
           output: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
