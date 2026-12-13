@@ -251,9 +251,11 @@ def test_the_g1_robot_walks_the_hallway_scenario_and_the_scenario_evaluator_grad
     scenario evaluator grades the trial the verifier recorded.
 
     The trial is cut to one second, so the exit is not reached: G1 must walk forward and stay
-    up, and the lateral, wall and fall steps are graded from the recorded limits. G1 4.x stops
-    the run (its observation has targets, which livingproof-robot 2 refuses), and
-    evaluator-scenario 1.16 refuses a verifier-recorded trial.
+    up, and the lateral, wall and fall steps are graded from the recorded limits. The scenario is
+    walk-hallway 0.2.0, which livingproof-scenario-parameters 5 provides and 4 does not, on the
+    bounded hallway-open 0.2.0 world; the evaluator grades it through the catalog roots the trial
+    names, which evaluator-scenario 1 ignored for walk-hallway (INCONCLUSIVE, whatever G1 did).
+    G1 4.x stops the run (its observation has targets, which livingproof-robot 2 refuses).
     """
     found = _probe('g1_scenario_probe.py', _hallway())
     assert (found['code'], found.get('outcome'), found.get('end')) == (0, 'PASS', 'time_limit'), found
@@ -264,6 +266,19 @@ def test_the_g1_robot_walks_the_hallway_scenario_and_the_scenario_evaluator_grad
         'hallway-wall-contact': 'PASS',
         'hallway-fall': 'PASS',
     }, found
+
+
+def test_a_trial_that_leaves_the_bounded_hallway_ends_there_and_is_graded_failed():
+    """G1 told to walk sideways crosses the hallway's boundary. The image's verifier ends the
+    trial there (end left-world) instead of running on to the time limit, and the scenario
+    evaluator fails the lateral-limit step. livingproof-verifier 16 and livingproof-sim-mujoco 9.1
+    have no boundary ending, so the trial runs to the time limit and nothing fails."""
+    found = _probe('g1_scenario_probe.py', _hallway(),
+                   '{"duration_s": 25, "command": {"velocity_command": [0.0, 0.5, 0.0]}}')
+    assert (found['code'], found.get('outcome'), found.get('end')) == (0, 'PASS', 'left-world'), found
+    assert found['verdict'] == 'FAIL', found
+    assert found['steps']['hallway-lateral-limit'] == 'FAIL', found
+    assert found['steps']['hallway-fall'] == 'PASS', found
 
 
 def test_the_mujoco_simulator_checks_setup_trial_and_each_robots_own_model():

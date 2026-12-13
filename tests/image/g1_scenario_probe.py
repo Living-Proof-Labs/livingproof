@@ -11,13 +11,18 @@ and the scenario evaluator's step verdicts.
 import base64
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
+import livingproof_scenario_parameters
+
 G1_ROOT = Path(os.environ["LIVINGPROOF_UNITREE_G1_ROOT"])
 # livingproof-evaluator-scenario's own descriptor (livingproof-evaluator.json), without its media step.
+# Its catalog roots are conditional: a scenario on its own world (walk-hallway 0.2.0) is graded
+# through them, and the verifier fills them from the trial's specs_root and worlds_root.
 SCENARIO = {
     "format": "livingproof-evaluator-implementation/1",
     "id": "livingproof-scenario",
@@ -26,22 +31,42 @@ SCENARIO = {
     "package": {"name": "livingproof-evaluator-scenario"},
     "runtime": {"python": "3.12"},
     "entrypoint": {"module": "livingproof_evaluator_scenario"},
-    "arguments": ["{evidence_manifest}", "--out", "{result_dir}"],
+    "arguments": [
+        "{evidence_manifest}", "--out", "{result_dir}",
+        {"if": "specs_root", "then": ["--specs-root", "{specs_root}"]},
+        {"if": "worlds_root", "then": ["--worlds-root", "{worlds_root}"]},
+    ],
     "exit_codes": {"0": "result", "1": "refused"},
     "result": "livingproof-evaluator-result/1.1.0",
 }
 
 work = Path(tempfile.mkdtemp())
 (work / "hallway-open.json").write_bytes(base64.b64decode(sys.argv[1]))
+# The catalog checkouts the evaluator reads, laid out as robot-capability-specs and
+# livingproof-worlds are: the scenario's parameters from the installed livingproof-scenario-parameters
+# and the world's bytes unchanged, so the sha256 the verifier recorded is the one it finds.
+(work / "specs" / "specs" / "scenarios" / "walk-hallway").mkdir(parents=True)
+shutil.copyfile(
+    Path(livingproof_scenario_parameters.__file__).parent / "scenarios" / "walk-hallway" / "parameters.json",
+    work / "specs" / "specs" / "scenarios" / "walk-hallway" / "parameters.json",
+)
+(work / "worlds" / "worlds" / "hallway-open" / "0.2.0").mkdir(parents=True)
+shutil.copyfile(work / "hallway-open.json", work / "worlds" / "worlds" / "hallway-open" / "0.2.0" / "world.json")
 (work / "manifest.json").write_text(json.dumps({"id": "g1-hallway"}))
 (work / "scenario.json").write_text(json.dumps(SCENARIO))
+# argv[2], when given, is a JSON object of trial keys (duration_s, command) to run instead of the
+# default one-second walk.
+trial_extra = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
 (work / "config.json").write_text(json.dumps({
     "format": "livingproof-verifier-config/1.0.0",
     "trial": {
         "name": "g1-hallway",
         "evidence_manifest": "manifest.json",
-        "duration_s": 1.0,
+        "duration_s": trial_extra.pop("duration_s", 1.0),
+        **trial_extra,
         "world": {"document": "hallway-open.json"},
+        "specs_root": "specs",
+        "worlds_root": "worlds",
         "robot_profile": str(G1_ROOT / "robot.json"),
         "configuration_profile": str(G1_ROOT / "configurations" / "stock.json"),
     },
@@ -50,7 +75,7 @@ work = Path(tempfile.mkdtemp())
 done = subprocess.run(
     ["/opt/livingproof/bin/livingproof-verifier", "run", "--config", str(work / "config.json"),
      "--output", str(work / "out"), "--robot", "g1", "--sim", "mujoco",
-     "--scenario", "walk-hallway@0.1.0"],
+     "--scenario", "walk-hallway@0.2.0"],
     capture_output=True, text=True, cwd=work,
     env={**os.environ, "HOME": str(work), "MUJOCO_GL": "egl", "PYOPENGL_PLATFORM": "egl"},
 )
