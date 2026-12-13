@@ -48,7 +48,7 @@ name = "build"
 version = "1.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "os_name == 'nt'" },
+    { name = "colorama", marker = "(python_full_version != '3.12.*' and os_name == 'nt') or (os_name == 'nt' and sys_platform != 'darwin')" },
     { name = "packaging" },
     { name = "pyproject-hooks" },
 ]
@@ -459,7 +459,7 @@ wheels = [
 
 [[package]]
 name = "livingproof-sim-mujoco"
-version = "9.2.0"
+version = "9.2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-common" },
@@ -467,9 +467,9 @@ dependencies = [
     { name = "mujoco" },
     { name = "numpy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a6/12/df35ebe2f81c9faa3998d20f9fa039a933436620ac15d5393896d1586c28/livingproof_sim_mujoco-9.2.0.tar.gz", hash = "sha256:64051cc966f3606036eaa32df3803bb41b5626941712866eef5c0ce57dfb220d", size = 240194, upload-time = "2026-12-13T12:08:12.191Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ad/17/95aaa74163d97409c8096793692437472050120169171f541193bddb06eb/livingproof_sim_mujoco-9.2.1.tar.gz", hash = "sha256:4ae355464ea02229caee4d7bf9329c20f09c7da52f63b2e546df11e23b504b13", size = 240523, upload-time = "2026-12-13T20:56:49.387Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/78/46/a85efd0f6d4ff1dc89f83327a41db7e59381850ee88f1f20a68169395ee0/livingproof_sim_mujoco-9.2.0-py3-none-any.whl", hash = "sha256:af1e62edf04ca61e41a9de883676c7233ff386a3b594637313523c288759db65", size = 33827, upload-time = "2026-12-13T12:08:11.178Z" },
+    { url = "https://files.pythonhosted.org/packages/86/8c/ee1021360197e5286112fc4fa56379e133feed550fd1bfa87d02b74ae08b/livingproof_sim_mujoco-9.2.1-py3-none-any.whl", hash = "sha256:3dd5aa45e4349e761964d7926eacb0f7fc7c2b0b766a131aa4a0427108eb32d4", size = 33922, upload-time = "2026-12-13T20:56:48.344Z" },
 ]
 
 [package.optional-dependencies]
