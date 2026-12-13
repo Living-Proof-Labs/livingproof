@@ -788,6 +788,8 @@ def test_shim_runs_image_with_same_path_mounts(tmp_path):
         "-e", "LIVINGPROOF_VERIFIER_SIM",
         "-e", "LIVINGPROOF_VERIFIER_MEDIA",
         "-e", "LIVINGPROOF_VERIFIER_RESULT_FILE",
+        "-e", "LIVINGPROOF_VERIFIER_COMMIT",
+        "-e", "LIVINGPROOF_VERIFIER_CI_RUN_URL",
         "-v", f"{workspace}:{workspace}:ro",
         "-v", f"{runner}:{runner}",
         "-w", os.getcwd(),
@@ -936,6 +938,67 @@ def test_an_image_with_no_known_digest_gets_no_reference_and_no_stale_one(tmp_pa
     recorded = _docker_args_from_setup_shim(tmp_path, image, ambient_ref=PINNED_IMAGE)
     assert not [arg for arg in recorded if arg.startswith("LIVINGPROOF_IMAGE_REF")]
     assert PINNED_IMAGE not in recorded
+
+
+# Provenance pass-through (Rivet's ruling, 2026-12-14). verify-action sets these from the
+# workflow; the verifier records them as provenance.commit and provenance.ci_run_url.
+_PROVENANCE_ENV = {
+    "LIVINGPROOF_VERIFIER_COMMIT": "1" * 40,
+    "LIVINGPROOF_VERIFIER_CI_RUN_URL": "https://github.com/Living-Proof-Labs/example/actions/runs/123",
+}
+# A docker stand-in that writes the environment the container would get: docker passes
+# "-e NAME" as the caller's NAME when it is set, and nothing when it is not.
+_ENV_DOCKER = """#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+seen = []
+for flag, value in zip(args, args[1:]):
+    if flag != "-e":
+        continue
+    name, sep, given = value.partition("=")
+    if sep:
+        seen.append(f"{name}={given}")
+    elif name in os.environ:
+        seen.append(f"{name}={os.environ[name]}")
+with open(os.environ["DOCKER_RECORD"], "w") as record:
+    record.write("\\n".join(seen))
+"""
+
+
+def _container_env_from_shim(tmp_path, caller_env):
+    workspace = tmp_path / "workspace"
+    runner = tmp_path / "runner"
+    bin_dir = tmp_path / "bin"
+    for folder in (workspace, runner, bin_dir):
+        folder.mkdir()
+    record = tmp_path / "container-env"
+    docker = bin_dir / "docker"
+    docker.write_text(_ENV_DOCKER)
+    docker.chmod(0o755)
+    env = {
+        **{k: v for k, v in os.environ.items() if not k.startswith("LIVINGPROOF_")},
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "IMAGE": "ghcr.io/living-proof-labs/livingproof:0.0.0-amd64",
+        "GITHUB_WORKSPACE": str(workspace),
+        "RUNNER_TEMP": str(runner),
+        "GITHUB_PATH": str(tmp_path / "github-path"),
+        "DOCKER_RECORD": str(record),
+    }
+    subprocess.run(["bash", str(ACTION_DIR / "image_cli_shim.sh")], check=True, env=env)
+    later = {**env, **caller_env, "PATH": f"{runner / 'image-bin'}{os.pathsep}{env['PATH']}"}
+    subprocess.run(["livingproof", "verifier", "run"], check=True, env=later)
+    return dict(line.split("=", 1) for line in record.read_text().splitlines() if line)
+
+
+def test_the_shim_passes_the_commit_and_ci_run_url_into_the_container(tmp_path):
+    container = _container_env_from_shim(tmp_path, _PROVENANCE_ENV)
+    for name, value in _PROVENANCE_ENV.items():
+        assert container[name] == value
+
+
+def test_the_shim_passes_no_commit_or_ci_run_url_the_caller_did_not_set(tmp_path):
+    container = _container_env_from_shim(tmp_path, {})
+    assert not set(_PROVENANCE_ENV) & set(container)
 
 
 # The simulator cells (#294). Both workflows pass `sim: mock` next to `robot: mock` and
