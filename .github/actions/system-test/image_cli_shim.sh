@@ -6,6 +6,9 @@
 # When IMAGE is a digest-pinned reference (name:tag@sha256:...) the wrapper passes it into the
 # container as LIVINGPROOF_IMAGE_REF, so the verifier records which image it ran in. A local tag
 # or an image built in this job has no digest to record, so nothing is passed.
+# LIVINGPROOF_VERIFIER_MEDIA (verify-action's media input) and LIVINGPROOF_VERIFIER_ROBOT_TIMEOUT are
+# passed through like the other LIVINGPROOF_VERIFIER_* options, so the verifier in the image reads
+# them as --media/--no-media and --robot-timeout.
 set -euo pipefail
 
 if [[ -z "${IMAGE:-}" ]]; then
@@ -35,7 +38,9 @@ exec docker run --rm -i \
   -e LIVINGPROOF_VERIFIER_EVALUATOR \
   -e LIVINGPROOF_VERIFIER_SCENARIO \
   -e LIVINGPROOF_VERIFIER_ROBOT \
+  -e LIVINGPROOF_VERIFIER_ROBOT_TIMEOUT \
   -e LIVINGPROOF_VERIFIER_SIM \
+  -e LIVINGPROOF_VERIFIER_MEDIA \
   -e LIVINGPROOF_VERIFIER_RESULT_FILE \
   ${ref[@]+"${ref[@]}"} \
   -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" \
