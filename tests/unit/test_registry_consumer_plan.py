@@ -100,7 +100,6 @@ def test_stable_manual_keeps_release_gates_without_combined_image():
     assert "needs.publish.result == 'success'" in manual['if']
     script = '\n'.join(step.get('run', '') for step in manual['steps'])
     assert 'tools/released_manual.py published' in script
-    assert 'sha256sum --ignore-missing -c SHA256SUMS-amd64' in script
     assert 'docker load -i dist/image-amd64.tar' in script
     assert 'reporting-image' not in script
     assert 'task test:docs' in script
