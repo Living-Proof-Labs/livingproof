@@ -4,11 +4,14 @@
 Fed to the image's Python on stdin by tests/image/test_development_tools.py.
 argv[1] is the trial command as JSON. argv[2] is the evaluator: "plain" runs a stub evaluator
 with no simulator; "run-integrity" runs the image's Run Integrity (livingproof-evaluator-run)
-on the mock simulator.
-Prints the exit code, whether a run was written, the end of stderr, and Run Integrity's run
-status and findings, as one JSON line.
+on the mock simulator. An optional argv[3] is passed as LIVINGPROOF_IMAGE_REF, the
+digest-pinned reference whatever starts the container would pass; the image's own
+LIVINGPROOF_IMAGE_VERSION always reaches the verifier, as it does in the image.
+Prints the exit code, whether a run was written, the end of stderr, run.json's
+provenance.image, and Run Integrity's run status and findings, as one JSON line.
 """
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -41,6 +44,7 @@ RUN_INTEGRITY = {
 }
 
 command, mode = json.loads(sys.argv[1]), sys.argv[2]
+image_ref = sys.argv[3] if len(sys.argv) > 3 else ""
 work = Path(tempfile.mkdtemp())
 (work / "manifest.json").write_text(json.dumps({"id": "image-probe"}))
 trial = {
@@ -71,8 +75,15 @@ done = subprocess.run(
     [VERIFIER, "run", "--config", str(work / "config.json"), "--output", str(work / "out"),
      *args],
     capture_output=True, text=True, cwd=work,
-    env={"PATH": "/usr/bin:/bin", "HOME": str(work), "PYTHONPATH": str(work)},
+    env={
+        "PATH": "/usr/bin:/bin", "HOME": str(work), "PYTHONPATH": str(work),
+        **{name: os.environ[name] for name in ["LIVINGPROOF_IMAGE_VERSION"] if name in os.environ},
+        **({"LIVINGPROOF_IMAGE_REF": image_ref} if image_ref else {}),
+    },
 )
+image = None
+for path in (work / "out").glob("runs/*/run.json"):
+    image = json.loads(path.read_text())["provenance"].get("image")
 integrity = None
 for path in (work / "out").glob("runs/*/evaluators/livingproof-run-integrity/*.json"):
     result = json.loads(path.read_text())["integrity"]
@@ -86,5 +97,6 @@ print(json.dumps({
     "code": done.returncode,
     "written": (work / "out").exists(),
     "stderr": done.stderr[-600:],
+    "image": image,
     "integrity": integrity,
 }))

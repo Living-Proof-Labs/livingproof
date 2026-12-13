@@ -159,6 +159,22 @@ def test_the_verifier_checks_the_trial_command_against_livingproof_robot_2():
     assert "'gait' was unexpected" in refused['stderr'], refused
 
 
+def test_the_verifier_records_the_image_it_ran_in_as_run_provenance():
+    """The image's verifier writes run.json provenance.image from the image's own
+    LIVINGPROOF_IMAGE_VERSION and the digest-pinned LIVINGPROOF_IMAGE_REF its starter passes.
+
+    livingproof-verifier before 16.2.0 records no provenance.image.
+    """
+    digest = 'sha256:' + 'ab' * 32
+    ref = f'ghcr.io/living-proof-labs/livingproof:1.2.3@{digest}'
+    version = run('printenv LIVINGPROOF_IMAGE_VERSION')
+    trial = _probe('verifier_trial_probe.py', '{"velocity_command": [0.5, 0, 0]}', 'plain', ref)
+    assert (trial['code'], trial['written']) == (0, True), trial
+    assert trial['image'] == {'version': version, 'ref': ref, 'digest': digest}, trial
+    unpinned = _probe('verifier_trial_probe.py', '{"velocity_command": [0.5, 0, 0]}', 'plain')
+    assert unpinned['image'] == {'version': version}, unpinned
+
+
 def test_run_integrity_accepts_the_trial_the_verifier_names():
     """The image's Run Integrity reads the one named trial its verifier records.
 
