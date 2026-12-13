@@ -485,19 +485,26 @@ jobs:
           pattern: registry-evidence-*
           path: release-assets
           merge-multiple: true
+      - name: Name the optional Debian artifacts for this run, not this attempt
+        id: debian-names
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          python3 tools/run_artifacts.py "debian-candidate-$VERSION" --key candidate
+          python3 tools/run_artifacts.py "debian-tested-$VERSION" --key tested
       - name: Read optional Debian candidate
         timeout-minutes: 2
         continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: debian-candidate-${{ needs.release.outputs.version }}-${{ github.run_attempt }}
+          name: ${{ steps.debian-names.outputs.candidate }}
           path: ${{ runner.temp }}/debian-release
       - name: Read optional native Debian proof
         timeout-minutes: 2
         continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          pattern: debian-tested-${{ needs.release.outputs.version }}-${{ github.run_attempt }}-*
+          pattern: ${{ steps.debian-names.outputs.tested }}-*
           merge-multiple: true
           path: ${{ runner.temp }}/debian-release
       - name: Assemble exact proven public packages and evidence

@@ -283,6 +283,7 @@ jobs:
       contents: read
     outputs:
       available: ${{ steps.candidate.outputs.artifact-id != '' }}
+      candidate: ${{ steps.candidate-name.outputs.name }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -304,13 +305,17 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS-amd64)
           task setup
           task package:debian
+      - name: Name the candidate for this run, not this attempt
+        id: candidate-name
+        run: python3 tools/run_artifacts.py "debian-candidate-${{ inputs.version }}"
       - name: Save candidate separately from required distributions
         id: candidate
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: debian-candidate-${{ inputs.version }}-${{ github.run_attempt }}
+          name: ${{ steps.candidate-name.outputs.name }}
           path: dist/livingproof_*_all.deb
           if-no-files-found: error
+          overwrite: true
           retention-days: 14
       - name: Warn if the optional candidate was not saved
         if: failure()
@@ -346,7 +351,7 @@ jobs:
       - name: Download the same candidate on both native architectures
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: debian-candidate-${{ inputs.version }}-${{ github.run_attempt }}
+          name: ${{ needs.debian-build.outputs.candidate }}
           path: dist
       - name: Test optional Debian and record its exact bytes
         timeout-minutes: 10
@@ -365,10 +370,14 @@ jobs:
           (cd dist && sha256sum -c "$RUNNER_TEMP/debian-before")
           cp "$RUNNER_TEMP/debian-before" "artifacts/debian-sha256-${ARCH}"
           uv run --locked --no-sync python tools/compatibility_summary.py --debian >> "$GITHUB_STEP_SUMMARY"
+      - name: Name the native proof for this run, not this attempt
+        id: tested-name
+        run: python3 tools/run_artifacts.py "debian-tested-${{ inputs.version }}"
       - name: Save optional native proof only after actual success
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: debian-tested-${{ inputs.version }}-${{ github.run_attempt }}-${{ matrix.architecture }}
+          name: ${{ steps.tested-name.outputs.name }}-${{ matrix.architecture }}
+          overwrite: true
           path: |
             artifacts/debian-sha256-${{ matrix.architecture }}
             artifacts/debian-compatibility-${{ matrix.architecture }}.*
