@@ -369,16 +369,16 @@ wheels = [
 
 [[package]]
 name = "livingproof-evaluator-scenario"
-version = "2.0.0"
+version = "2.0.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-scenario-parameters" },
     { name = "mcap" },
     { name = "zstandard" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ff/2f/85515348cd9fe7480d6f7bcc0261d8f2f2e5223d50f65c1a2195b16416d0/livingproof_evaluator_scenario-2.0.0.tar.gz", hash = "sha256:b925aee9f1398cdc70c61aee1bfa56e3e00a7e89645cec4faed3976b1a014ef4", size = 1051754, upload-time = "2026-12-13T12:18:35.806Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/de/52/b74b96052195e551b4416237b71c3679badc8773edf0248fed2b1ead0a62/livingproof_evaluator_scenario-2.0.2.tar.gz", hash = "sha256:161b96bd39a5b362eb5e35f0546001425ab4c02a9ac2faee3ecedef32e7dff6c", size = 1051748, upload-time = "2026-12-13T17:29:30.996Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/52/1d/5a2fa48991c2c04a5ab8fc4bdd832e830d1e6fd67433845a0df8fc3ba233/livingproof_evaluator_scenario-2.0.0-py3-none-any.whl", hash = "sha256:937401c9324f79201800d3e5a82c83c694210a91707f6bc633f8c7dc73cbeca0", size = 50952, upload-time = "2026-12-13T12:18:34.694Z" },
+    { url = "https://files.pythonhosted.org/packages/e1/1c/5068b011d73b221c0ce02b104c6ff179e6e6cbcd0a55206af5a0f24d2dc2/livingproof_evaluator_scenario-2.0.2-py3-none-any.whl", hash = "sha256:6a42ec4da2e251cb555919d09f5e0631a1f42713c9442c2bc2ad919402ac5e89", size = 50952, upload-time = "2026-12-13T17:29:29.282Z" },
 ]
 
 [[package]]
