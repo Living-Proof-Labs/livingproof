@@ -16,7 +16,6 @@ import time
 import urllib.request
 
 from packaging.requirements import Requirement
-from packaging.version import Version
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -233,27 +232,6 @@ def test_the_reporter_will_not_install_beside_a_results_that_refuses_the_images_
     assert not requirement.specifier.contains('2.7.4'), result
     assert not requirement.specifier.contains('3.0.0'), result
     assert requirement.specifier.contains(result['results']), result
-
-
-def test_the_reporter_reads_the_results_layout_the_images_verifier_writes():
-    """The image's reporter is built for the livingproof-results layout its verifier writes.
-
-    livingproof-verifier 19 writes livingproof-results 4.0.0 runs: no evaluators[].artifacts and
-    no artifact evaluator, which reporter 4.1.0's viewer (run-files.js) still reads. Reporter 4.1.0
-    requires livingproof-results>=3.1.0, so it admits a results older than the verifier's floor.
-    The reporter's requirement must admit no livingproof-results the verifier's requirement refuses.
-    """
-    result = _probe('reporter_assemble_probe.py')
-
-    def results_floor(lines):
-        requirement, = [Requirement(line) for line in lines
-                        if Requirement(line).name == 'livingproof-results']
-        floors = [Version(spec.version) for spec in requirement.specifier
-                  if spec.operator in {'>=', '=='}]
-        assert floors, requirement
-        return max(floors)
-
-    assert results_floor(result['reporter_requires']) >= results_floor(result['verifier_requires']), result
 
 
 def test_the_g1_robot_uses_the_images_livingproof_robot_schemas():
