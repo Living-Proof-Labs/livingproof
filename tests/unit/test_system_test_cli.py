@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import tomllib
 from types import SimpleNamespace
 
 import pytest
@@ -93,3 +94,31 @@ def test_stage_inputs_asks_for_the_artifact_when_none_was_downloaded(tmp_path):
     result = run("stage-inputs", "--root", str(tmp_path / "absent"), "--config", "g1.json")
     assert result.exit_code == 1
     assert "inputs-artifact" in result.output
+
+@pytest.mark.parametrize(
+    ("candidate", "needs_group"),
+    [("livingproof-evaluator-mcp", True), ("livingproof-verifier", False), ("livingproof", False)],
+)
+def test_external_candidate_is_included_in_sync_without_changing_image_group(
+    tmp_path, candidate, needs_group
+):
+    project = tmp_path / "pyproject.toml"
+    original_group = ["livingproof-verifier>=18; python_version == '3.12'"]
+    project.write_text(
+        "[dependency-groups]\n"
+        'image = ["livingproof-verifier>=18; python_version == \'3.12\'"]\n',
+        encoding="utf-8",
+    )
+    wheel = tmp_path / f"{candidate.replace('-', '_')}-1.0.0-py3-none-any.whl"
+
+    assert system_test._prepare_temp_pyproject(project, candidate, wheel) is needs_group
+
+    amended = tomllib.loads(project.read_text(encoding="utf-8"))
+    groups = amended["dependency-groups"]
+    assert groups["image"] == original_group
+    if needs_group:
+        assert groups["system-test-candidate"] == [f"{candidate}; python_version == '3.12'"]
+    else:
+        assert "system-test-candidate" not in groups
+    if candidate != "livingproof":
+        assert amended["tool"]["uv"]["sources"][candidate]["path"] == str(wheel)
