@@ -3,7 +3,7 @@
 ARG PYTHON_IMAGE=python:3.12.12-slim-bookworm
 FROM ${PYTHON_IMAGE} AS python-base
 
-FROM ghcr.io/astral-sh/uv:0.12.23 AS uv-tools
+FROM ghcr.io/astral-sh/uv:0.13.15 AS uv-tools
 
 FROM ghcr.io/living-proof-labs/collaboration-guidelines/tooling:v10.0.11@sha256:897f8b3f6fb383f1e1194cb2ee1016ea7ec99a986259a706cb36a1fe63155001 AS task-tools
 
