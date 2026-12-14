@@ -265,8 +265,7 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
 # EndTrial; livingproof-sim-mujoco 9.1.0 requires livingproof-sim>=5.0.0, so the lock
 # resolves 5.x. The floor is that minimum, not an exact pin.
 # livingproof-sim-mujoco 5.1.0 registers `mujoco` in livingproof.sims. The image
-# declaration is >=5.1.0,<6, the range livingproof-unitree-g1 3.0.0 allows. The
-# floor checked here is 5.1.0, not an exact pin. 5.x replaced the 3.x simulator
+# declaration is >=5.1.0 with no upper cap. The floor checked here is 5.1.0, not an exact pin. 5.x replaced the 3.x simulator
 # that this image used to ship (robot, media and torch code removed in sim-mujoco 4).
 # livingproof-unitree-g1 3.0.0 is the `g1` robot provider. The floor is 3.0.0.
 IMAGE_FLOORS = {
