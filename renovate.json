@@ -17,5 +17,12 @@
       "datasourceTemplate": "docker"
     }
   ],
-  "packageRules": []
+  "packageRules": [
+    {
+      "description": "Update the system-test default livingproof image at any time instead of waiting for the internal batching window.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/living-proof-labs/livingproof"],
+      "schedule": ["at any time"]
+    }
+  ]
 }

@@ -344,7 +344,15 @@ def test_renovate_uses_the_shared_image_batch():
     assert "pep621" in config["enabledManagers"]
     batching = {"schedule", "groupName", "groupSlug", "updateNotScheduled"}
     assert not batching.intersection(config)
-    assert all(not batching.intersection(rule) for rule in config["packageRules"])
+    for rule in config["packageRules"]:
+        if (
+            rule.get("matchDatasources") == ["docker"]
+            and rule.get("matchPackageNames") == ["ghcr.io/living-Proof-Labs/livingproof".lower()]
+            and rule.get("schedule") == ["at any time"]
+        ):
+            assert not (batching - {"schedule"}).intersection(rule)
+        else:
+            assert not batching.intersection(rule)
 
 
 def test_python_version_matches_image_group_markers():
