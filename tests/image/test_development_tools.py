@@ -309,6 +309,20 @@ def test_the_g1_robot_walks_the_hallway_scenario_and_the_scenario_evaluator_grad
     }, found
 
 
+def test_the_g1_hallway_trial_starts_at_the_scenarios_start_place():
+    """The image's verifier passes the scenario's start place to the simulator setup, and the
+    image's MuJoCo simulator puts G1 there.
+
+    walk-hallway 0.2.0 starts at the world's spawn-entrance pose. livingproof-verifier before 20
+    sends no start, so the base begins at the world origin instead.
+    """
+    world = json.loads((ROOT / 'tests/image/fixtures/hallway-open.json').read_text())
+    spawn, = [place['position'] for place in world['places'] if place['name'] == 'spawn-entrance']
+    found = _probe('g1_scenario_probe.py', _hallway())
+    assert found['code'] == 0, found
+    x, y = found['start_xy']
+    assert abs(x - spawn[0]) < 0.1 and abs(y - spawn[1]) < 0.1, found
+
 def test_the_g1_run_names_its_scenario_and_world_and_lists_their_copies():
     """The image's verifier, on a real G1 MuJoCo walk-hallway run, copies the scenario spec and
     the world document into the run and names both in run.json (verifier#89).
