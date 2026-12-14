@@ -95,14 +95,16 @@ def test_prepare_image_installs_candidate_offline_and_commits(tmp_path, monkeypa
     assert result["wheel-name"] == wheel.name
     assert result["wheel-sha256"] == digest
     assert result["lock-sha256"] == "abc123"
+    assert "sync-provenance" in result
     create_cmd = next(c for c in calls if c[:2] == ["docker", "create"])
     assert "--network" not in create_cmd
     assert any(arg.endswith(":/tmp/uv:ro") for arg in create_cmd)
     assert any(arg.endswith(":/mnt/lock/pyproject.toml:ro") for arg in create_cmd)
     assert any(arg.endswith(":/mnt/lock/uv.lock:ro") for arg in create_cmd)
-    assert "/tmp/uv lock --project /tmp/uv-work" in create_cmd[-1]
-    assert "/tmp/uv sync --project /tmp/uv-work --locked --no-install-project --group image --inexact" in create_cmd[-1]
-    assert "pip check" in create_cmd[-1]
+    assert "sync-candidate" in create_cmd
+    assert "/tmp/synced-env" in create_cmd
+    commit_cmd = next(c for c in calls if c[:2] == ["docker", "commit"])
+    assert 'ENTRYPOINT ["/tmp/synced-env/bin/livingproof"]' in commit_cmd
 
 
 def test_prepare_image_without_candidate_queries_base_image(tmp_path, monkeypatch):

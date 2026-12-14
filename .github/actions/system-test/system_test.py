@@ -220,32 +220,6 @@ def prepare_image(
         cname = f"candidate-install-{mock}-{run_id}-{run_attempt}"
         target_image = f"livingproof-system-test:{mock}-{run_id}-{run_attempt}"
         runner(["docker", "rm", "-f", cname], check=False, capture_output=True)
-        sync_script = (
-            "set -eu; "
-            "mkdir -p /tmp/uv-work; "
-            "cp /mnt/lock/pyproject.toml /mnt/lock/uv.lock /tmp/uv-work/; "
-            "touch /tmp/uv-work/README.md /tmp/uv-work/LICENSE; "
-            "sed -i '/^\\[tool\\.hatch\\.build\\.hooks\\.custom\\]/,/^$/d' /tmp/uv-work/pyproject.toml; "
-            'pkg=$(/opt/livingproof/bin/python -c "'
-            "from packaging.utils import parse_wheel_filename; "
-            f"print(parse_wheel_filename('{wheel_name}')[0])"
-            '"); '
-            'if [ "$pkg" = "livingproof" ]; then '
-            "UV_PROJECT_ENVIRONMENT=/opt/livingproof /tmp/uv sync --project /tmp/uv-work --locked --no-install-project --group image --inexact >&2; "
-            f"/tmp/uv pip install --python /opt/livingproof/bin/python --no-deps /mnt/candidate/{wheel_name} >&2; "
-            "else "
-            f'printf "\\n%s = {{ path = \\"/mnt/candidate/{wheel_name}\\" }}\\n" "$pkg" >> /tmp/uv-work/pyproject.toml; '
-            '/tmp/uv lock --project /tmp/uv-work --upgrade-package "$pkg" >&2; '
-            "UV_PROJECT_ENVIRONMENT=/opt/livingproof /tmp/uv sync --project /tmp/uv-work --locked --no-install-project --group image --inexact >&2; "
-            "fi; "
-            "/opt/livingproof/bin/python -m pip check >&2; "
-            "/opt/livingproof/bin/python -c \""
-            "import hashlib, importlib.metadata as m, json; "
-            "from pathlib import Path; "
-            "lock_sha = hashlib.sha256(Path('/tmp/uv-work/uv.lock').read_bytes()).hexdigest(); "
-            "print(json.dumps({'verifier': m.version('livingproof-verifier'), 'lock_sha256': lock_sha}))"
-            '"'
-        )
         try:
             runner(
                 [
@@ -254,8 +228,12 @@ def prepare_image(
                     "-v", f"{uv_bin}:/tmp/uv:ro",
                     "-v", f"{(lock_dir / 'pyproject.toml').resolve()}:/mnt/lock/pyproject.toml:ro",
                     "-v", f"{(lock_dir / 'uv.lock').resolve()}:/mnt/lock/uv.lock:ro",
-                    "--entrypoint", "/bin/sh", base_image,
-                    "-c", sync_script,
+                    "--entrypoint", LIVINGPROOF, base_image,
+                    "system-test", "sync-candidate",
+                    "--uv-bin", "/tmp/uv",
+                    "--lock-dir", "/mnt/lock",
+                    "--candidate-wheel", f"/mnt/candidate/{wheel_name}",
+                    "--target-env", "/tmp/synced-env",
                 ],
                 check=True,
             )
@@ -269,7 +247,8 @@ def prepare_image(
             runner(
                 [
                     "docker", "commit",
-                    "--change", 'ENTRYPOINT ["livingproof"]',
+                    "--change", 'ENV PATH="/tmp/synced-env/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"',
+                    "--change", 'ENTRYPOINT ["/tmp/synced-env/bin/livingproof"]',
                     "--change", 'CMD ["--help"]',
                     cname, target_image,
                 ],
@@ -284,6 +263,7 @@ def prepare_image(
             "wheel-name": wheel_name,
             "wheel-sha256": wheel_sha256,
             "lock-sha256": lock_sha256,
+            "sync-provenance": json.dumps(info, separators=(",", ":")),
         }
     else:
         res = runner(

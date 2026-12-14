@@ -62,6 +62,9 @@ inputs:
   wheel-sha256:
     required: false
     default: ''
+  sync-provenance:
+    required: false
+    default: ''
   results-artifact:
     required: false
     default: ''
@@ -89,6 +92,10 @@ outputs:
     value: ${{ steps.run.outputs.wheel-name }}
   wheel-sha256:
     value: ${{ steps.run.outputs.wheel-sha256 }}
+  lock-sha256:
+    value: ${{ steps.run.outputs.lock-sha256 }}
+  sync-provenance:
+    value: ${{ steps.run.outputs.sync-provenance }}
   path:
     value: ${{ steps.run.outputs.path }}
   config-path:
