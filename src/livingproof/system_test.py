@@ -123,8 +123,8 @@ def _canonical(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def _prepare_temp_pyproject(pyproject_path: Path, candidate_pkg: str, wheel_path: Path) -> None:
-    """Strip hatch custom build hook and set candidate wheel in [tool.uv.sources]."""
+def _prepare_temp_pyproject(pyproject_path: Path, candidate_pkg: str, wheel_path: Path) -> bool:
+    """Set the wheel source and return whether a new candidate-only group is needed."""
     text = pyproject_path.read_text(encoding="utf-8")
     data = tomllib.loads(text)
     lines = text.splitlines(keepends=True)
@@ -137,13 +137,31 @@ def _prepare_temp_pyproject(pyproject_path: Path, candidate_pkg: str, wheel_path
         if not skip_section:
             out.append(line)
     updated = "".join(out)
+    extra_group = False
     if candidate_pkg != "livingproof":
+        image = data.get("dependency-groups", {}).get("image", [])
+        extra_group = not any(
+            isinstance(dep, str) and _canonical(Requirement(dep).name) == candidate_pkg
+            for dep in image
+        )
+        if extra_group:
+            # The image runs Python 3.12, but the project lock also covers Python 3.11.
+            dependency = json.dumps(f"{candidate_pkg}; python_version == '3.12'")
+            updated, count = re.subn(
+                r"(?m)^\[dependency-groups\][ \t]*$",
+                lambda match: f"{match.group()}\nsystem-test-candidate = [{dependency}]",
+                updated,
+                count=1,
+            )
+            if count != 1:
+                raise click.ClickException("System-test lock is missing [dependency-groups].")
         entry = f'{candidate_pkg} = {{ path = "{wheel_path}" }}\n'
         if "sources" in data.get("tool", {}).get("uv", {}):
             updated = updated.replace("[tool.uv.sources]\n", f"[tool.uv.sources]\n{entry}", 1)
         else:
             updated = updated.rstrip() + f"\n\n[tool.uv.sources]\n{entry}"
     pyproject_path.write_text(updated, encoding="utf-8")
+    return extra_group
 
 
 def _locked_versions(lock_path: Path) -> dict[str, str]:
@@ -228,7 +246,8 @@ def sync_candidate_env(
     the image installed stay. The lock's image group is synced inexactly on top, with the
     candidate's own floors resolved by uv; base_env is never changed.
     """
-    candidate_pkg = _canonical(str(parse_wheel_filename(candidate_wheel.name)[0]))
+    wheel_name, wheel_version, _, _ = parse_wheel_filename(candidate_wheel.name)
+    candidate_pkg = _canonical(str(wheel_name))
     if target_env.exists():
         shutil.rmtree(target_env)
     shutil.copytree(base_env, target_env, symlinks=True)
@@ -246,7 +265,7 @@ def sync_candidate_env(
         # hook so metadata resolution succeeds without a source checkout.
         (work / "README.md").touch()
         (work / "LICENSE").touch()
-        _prepare_temp_pyproject(work / "pyproject.toml", candidate_pkg, candidate_wheel)
+        extra_group = _prepare_temp_pyproject(work / "pyproject.toml", candidate_pkg, candidate_wheel)
 
         env = {**os.environ, "UV_PROJECT_ENVIRONMENT": str(target_env)}
         if candidate_pkg != "livingproof":
@@ -264,6 +283,7 @@ def sync_candidate_env(
             [
                 str(uv_bin), "sync", "--project", str(work),
                 "--locked", "--inexact", "--no-install-project", "--only-group", "image",
+                *(["--only-group", "system-test-candidate"] if extra_group else []),
             ],
             check=True,
             env=env,
@@ -286,6 +306,13 @@ def sync_candidate_env(
         lock_sha256 = hashlib.sha256((work / "uv.lock").read_bytes()).hexdigest()
 
     synced_pkgs = _list_livingproof_packages(target_python, runner=runner)
+    installed = synced_pkgs.get(candidate_pkg)
+    if candidate_pkg.startswith("livingproof") and (
+        installed is None or Version(installed) != wheel_version
+    ):
+        raise click.ClickException(
+            f"Candidate {candidate_pkg} {wheel_version} was not installed (found {installed!r})."
+        )
     packages = [
         {
             "name": name,
