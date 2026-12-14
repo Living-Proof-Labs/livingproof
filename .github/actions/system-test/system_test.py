@@ -232,12 +232,7 @@ def prepare_image(
             "UV_PROJECT_ENVIRONMENT=/opt/livingproof /tmp/uv sync --project /tmp/uv-work --locked --no-install-project --group image --inexact >&2; "
             f"/tmp/uv pip install --python /opt/livingproof/bin/python --no-deps /mnt/candidate/{wheel_name} >&2; "
             "else "
-            '/opt/livingproof/bin/python -c "'
-            "from pathlib import Path; "
-            "p = Path('/tmp/uv-work/pyproject.toml'); "
-            "text = p.read_text(encoding='utf-8'); "
-            f"p.write_text(text + f'\\n{{\\'$pkg\\'}} = {{ path = \\\"/mnt/candidate/{wheel_name}\\\" }}\\n', encoding='utf-8')"
-            '" ; '
+            f'printf "\\n%s = {{ path = \\"/mnt/candidate/{wheel_name}\\" }}\\n" "$pkg" >> /tmp/uv-work/pyproject.toml; '
             '/tmp/uv lock --project /tmp/uv-work --upgrade-package "$pkg" >&2; '
             "UV_PROJECT_ENVIRONMENT=/opt/livingproof /tmp/uv sync --project /tmp/uv-work --locked --no-install-project --group image --inexact >&2; "
             "fi; "
