@@ -158,7 +158,10 @@ jobs:
         with:
           name: ${{ inputs.candidate-artifact }}
           path: candidate-dist
-      - name: Install candidate wheel offline and check dependencies
+      - name: Install uv on runner
+        if: inputs.candidate-artifact != ''
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - name: Sync candidate wheel with uv.lock and check dependencies
         id: candidate
         uses: $/.github/actions/system-test
         with:

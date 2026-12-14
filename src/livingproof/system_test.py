@@ -1,10 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 """Decisions the reusable system test makes, so a CI wrapper only forwards its inputs."""
+import hashlib
 from importlib.metadata import PackageNotFoundError, entry_points, version
 import json
+import os
 from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import tomllib
 
 import click
+from packaging.requirements import Requirement
+from packaging.utils import parse_wheel_filename
+from packaging.version import Version
 
 SIM_GROUP = "livingproof.sims"
 VERIFIER = "livingproof-verifier"
@@ -106,3 +116,217 @@ def stage_inputs_command(root, config, evaluators):
     """Print config= and evaluators= lines with absolute paths."""
     for key, value in stage_inputs(root, config, evaluators).items():
         click.echo(f"{key}={value}")
+
+
+def _canonical(name: str) -> str:
+    """Return the PEP 503 normalized form of a distribution name."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _prepare_temp_pyproject(pyproject_path: Path, candidate_pkg: str, wheel_path: Path) -> None:
+    """Strip hatch custom build hook and set candidate wheel in [tool.uv.sources]."""
+    text = pyproject_path.read_text(encoding="utf-8")
+    data = tomllib.loads(text)
+    lines = text.splitlines(keepends=True)
+    out: list[str] = []
+    skip_section = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("["):
+            skip_section = stripped == "[tool.hatch.build.hooks.custom]"
+        if not skip_section:
+            out.append(line)
+    updated = "".join(out)
+    if candidate_pkg != "livingproof":
+        entry = f'{candidate_pkg} = {{ path = "{wheel_path}" }}\n'
+        if "sources" in data.get("tool", {}).get("uv", {}):
+            updated = updated.replace("[tool.uv.sources]\n", f"[tool.uv.sources]\n{entry}", 1)
+        else:
+            updated = updated.rstrip() + f"\n\n[tool.uv.sources]\n{entry}"
+    pyproject_path.write_text(updated, encoding="utf-8")
+
+
+def _locked_versions(lock_path: Path) -> dict[str, str]:
+    """Return {canonical_name: version} for the livingproof* packages pinned in a uv.lock."""
+    data = tomllib.loads(lock_path.read_text(encoding="utf-8"))
+    return {
+        _canonical(pkg["name"]): pkg["version"]
+        for pkg in data.get("package", [])
+        if _canonical(pkg["name"]).startswith("livingproof") and "version" in pkg
+    }
+
+
+def _list_livingproof_packages(python_bin: Path, runner=subprocess.run) -> dict[str, str]:
+    """Return {canonical_name: version} for all livingproof* packages in python_bin's env."""
+    code = (
+        "import importlib.metadata as m, json, re; "
+        "names = {}; "
+        "[names.__setitem__(re.sub(r'[-_.]+', '-', d.metadata['Name']).lower(), d.version) "
+        "for d in m.distributions()]; "
+        "print(json.dumps({k: v for k, v in names.items() if k.startswith('livingproof')}))"
+    )
+    res = runner([str(python_bin), "-I", "-c", code], check=True, capture_output=True, text=True)
+    return json.loads(res.stdout)
+
+
+def _relocate_scripts(target_env: Path, base_env: Path) -> None:
+    """Point scripts copied from base_env at target_env's interpreter.
+
+    Installers write the absolute interpreter path into each script, so a copied
+    bin/livingproof would still run base_env's packages, not the synced ones.
+    """
+    old = str(base_env / "bin" / "python").encode()
+    new = str(target_env / "bin" / "python").encode()
+    for script in (target_env / "bin").iterdir():
+        if script.is_symlink() or not script.is_file():
+            continue
+        data = script.read_bytes()
+        if not data.startswith(b"#!"):
+            continue
+        head, sep, body = data.partition(b"\n")
+        # uv writes a two-line sh launcher when the interpreter path is long.
+        if b"/bin/sh" in head:
+            second, sep2, rest = body.partition(b"\n")
+            head = head + sep + second.replace(old, new)
+            sep, body = sep2, rest
+        else:
+            head = head.replace(old, new)
+        script.write_bytes(head + sep + body)
+
+
+def check_upgrade(record: dict[str, object], requirement: str) -> dict[str, str]:
+    """Require that the lock did not satisfy requirement and the synced environment does.
+
+    Returns the package's record entry. This is how CI shows the sync raised a floor.
+    """
+    req = Requirement(requirement)
+    name = _canonical(req.name)
+    entry = next((p for p in record["packages"] if p["name"] == name), None)
+    if entry is None:
+        raise click.ClickException(f"{name} is not in the synced environment")
+    locked = entry.get("locked", "")
+    if locked and req.specifier.contains(Version(locked), prereleases=True):
+        raise click.ClickException(f"The lock already satisfies {requirement} ({name} {locked})")
+    if not req.specifier.contains(Version(entry["version"]), prereleases=True):
+        raise click.ClickException(
+            f"The synced environment has {name} {entry['version']}, which does not satisfy {requirement}")
+    return entry
+
+
+def sync_candidate_env(
+    *,
+    uv_bin: Path,
+    lock_dir: Path,
+    candidate_wheel: Path,
+    target_env: Path,
+    base_env: Path = Path("/opt/livingproof"),
+    runner=subprocess.run,
+) -> dict[str, object]:
+    """Sync candidate wheel against uv.lock into a separate target_env and return its record.
+
+    target_env starts as a copy of base_env, so the livingproof project and anything else
+    the image installed stay. The lock's image group is synced inexactly on top, with the
+    candidate's own floors resolved by uv; base_env is never changed.
+    """
+    candidate_pkg = _canonical(str(parse_wheel_filename(candidate_wheel.name)[0]))
+    if target_env.exists():
+        shutil.rmtree(target_env)
+    shutil.copytree(base_env, target_env, symlinks=True)
+    _relocate_scripts(target_env, base_env)
+    base_pkgs = _list_livingproof_packages(base_env / "bin" / "python", runner=runner)
+    locked = _locked_versions(lock_dir / "uv.lock")
+    target_python = target_env / "bin" / "python"
+
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        shutil.copy2(lock_dir / "pyproject.toml", work / "pyproject.toml")
+        shutil.copy2(lock_dir / "uv.lock", work / "uv.lock")
+        # uv lock invokes hatchling to read pyproject.toml metadata even with
+        # --no-install-project; stub README.md/LICENSE and strip the custom build
+        # hook so metadata resolution succeeds without a source checkout.
+        (work / "README.md").touch()
+        (work / "LICENSE").touch()
+        _prepare_temp_pyproject(work / "pyproject.toml", candidate_pkg, candidate_wheel)
+
+        env = {**os.environ, "UV_PROJECT_ENVIRONMENT": str(target_env)}
+        if candidate_pkg != "livingproof":
+            # Floor resolution: the candidate's requirements may need newer packages than
+            # the lock pins, and uv moves only what they need.
+            runner(
+                [str(uv_bin), "lock", "--project", str(work), "--upgrade-package", candidate_pkg],
+                check=True,
+                env=env,
+                stdout=subprocess.PIPE,
+            )
+        # --inexact keeps what the lock's image group does not name, the livingproof
+        # project itself included; its entrypoint is the committed image's command.
+        runner(
+            [
+                str(uv_bin), "sync", "--project", str(work),
+                "--locked", "--inexact", "--no-install-project", "--only-group", "image",
+            ],
+            check=True,
+            env=env,
+            stdout=subprocess.PIPE,
+        )
+        if candidate_pkg == "livingproof":
+            # With dependencies, so the candidate's own floors resolve (no --no-deps).
+            runner(
+                [str(uv_bin), "pip", "install", "--python", str(target_python), str(candidate_wheel)],
+                check=True,
+                env=env,
+                stdout=subprocess.PIPE,
+            )
+        runner(
+            [str(uv_bin), "pip", "check", "--python", str(target_python)],
+            check=True,
+            env=env,
+            stdout=subprocess.PIPE,
+        )
+        lock_sha256 = hashlib.sha256((work / "uv.lock").read_bytes()).hexdigest()
+
+    synced_pkgs = _list_livingproof_packages(target_python, runner=runner)
+    packages = [
+        {
+            "name": name,
+            "version": ver,
+            "locked": locked.get(name, ""),
+            "source": "upgraded" if (name == candidate_pkg or base_pkgs.get(name) != ver) else "image",
+        }
+        for name, ver in sorted(synced_pkgs.items())
+    ]
+    return {
+        "candidate": candidate_pkg,
+        "verifier": synced_pkgs.get(VERIFIER, ""),
+        "image_version": os.environ.get("LIVINGPROOF_IMAGE_VERSION", ""),
+        "lock_sha256": lock_sha256,
+        "packages": packages,
+    }
+
+
+@system_test.command("sync-candidate")
+@click.option("--uv-bin", required=True, type=click.Path(path_type=Path))
+@click.option("--lock-dir", required=True, type=click.Path(path_type=Path))
+@click.option("--candidate-wheel", required=True, type=click.Path(path_type=Path))
+@click.option("--target-env", required=True, type=click.Path(path_type=Path))
+@click.option("--base-env", default=Path("/opt/livingproof"), type=click.Path(path_type=Path))
+@click.option("--require-upgrade", "require_upgrade", multiple=True, metavar="REQUIREMENT",
+              help="Fail unless the lock did not satisfy REQUIREMENT and the synced environment does.")
+def sync_candidate_command(uv_bin, lock_dir, candidate_wheel, target_env, base_env, require_upgrade):
+    """Sync a candidate wheel against uv.lock into a temporary environment and print its record JSON."""
+    result = sync_candidate_env(
+        uv_bin=uv_bin,
+        lock_dir=lock_dir,
+        candidate_wheel=candidate_wheel,
+        target_env=target_env,
+        base_env=base_env,
+    )
+    for requirement in require_upgrade:
+        check_upgrade(result, requirement)
+    click.echo(json.dumps(result))
+
+
+if __name__ == "__main__":
+    # The reusable system test runs this file from its own commit with the base image's
+    # Python, so an image released before sync-candidate existed can still be synced.
+    system_test()

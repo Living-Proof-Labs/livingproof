@@ -89,6 +89,8 @@ outputs:
     value: ${{ steps.run.outputs.wheel-name }}
   wheel-sha256:
     value: ${{ steps.run.outputs.wheel-sha256 }}
+  lock-sha256:
+    value: ${{ steps.run.outputs.lock-sha256 }}
   path:
     value: ${{ steps.run.outputs.path }}
   config-path:
