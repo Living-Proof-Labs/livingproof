@@ -17,5 +17,17 @@
       "datasourceTemplate": "docker"
     }
   ],
-  "packageRules": []
+  "packageRules": [
+    {
+      "description": "Offer the default system-test runtime separately at any time; manual merge avoids a release triggering an endless series of new image updates.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": [".github/actions/system-test/system_test.py"],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/living-proof-labs/livingproof"],
+      "groupName": "system-test default runtime image",
+      "groupSlug": "system-test-default-runtime-image",
+      "schedule": ["at any time"],
+      "automerge": false
+    }
+  ]
 }
