@@ -38,16 +38,6 @@ case "${INPUT_STEP:?INPUT_STEP is required}" in
   verify-run)
     results_dir="${RUNNER_TEMP}/integration-results-${MOCK}"
     rel_run="${RUN_JSON#${results_dir}/}"
-    if [ -n "${SYNC_PROVENANCE:-}" ]; then
-      python3 -c '
-import json, os
-from pathlib import Path
-p = Path(os.environ["RUN_JSON"])
-doc = json.loads(p.read_text(encoding="utf-8"))
-doc.setdefault("provenance", {})["sync"] = json.loads(os.environ["SYNC_PROVENANCE"])
-p.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
-'
-    fi
     docker run --rm --network none \
       -v "${results_dir}:/mnt/results:ro" \
       -v "${action_dir}:/mnt/tools:ro" \

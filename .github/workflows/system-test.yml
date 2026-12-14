@@ -230,7 +230,6 @@ jobs:
           expected: ${{ matrix.verdict }}
           run-json: ${{ steps.verify.outputs.run_json }}
           expected-verifier: ${{ steps.candidate.outputs.verifier-version }}
-          sync-provenance: ${{ steps.candidate.outputs.sync-provenance }}
           image: ${{ steps.candidate.outputs.image }}
           mock: ${{ matrix.mock }}
           sim: ${{ inputs.sim }}

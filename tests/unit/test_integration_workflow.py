@@ -632,7 +632,7 @@ def test_pypi_handoff_does_not_depend_on_published_image():
 
 def test_verification_gate_stays_fail_closed_without_published_image():
     gate = yaml.safe_load(WORKFLOW.read_text())["jobs"]["verification-gate"]
-    assert _needs(gate) == ["verify", "development", "integration", "default-image"]
+    assert _needs(gate) == ["verify", "development", "integration", "default-image", "sync-raised-floor"]
     assert gate["env"]["ALLOWED_SKIPS"] == "{}"
     assert "published-image" not in _gate_program()
     skips = gate["env"]["ALLOWED_SKIPS"]

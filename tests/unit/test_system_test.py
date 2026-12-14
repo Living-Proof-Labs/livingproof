@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -95,7 +97,6 @@ def test_prepare_image_installs_candidate_offline_and_commits(tmp_path, monkeypa
     assert result["wheel-name"] == wheel.name
     assert result["wheel-sha256"] == digest
     assert result["lock-sha256"] == "abc123"
-    assert "sync-provenance" in result
     create_cmd = next(c for c in calls if c[:2] == ["docker", "create"])
     assert "--network" not in create_cmd
     assert any(arg.endswith(":/tmp/uv:ro") for arg in create_cmd)
@@ -550,3 +551,62 @@ def test_resolve_image_ref_rejects_a_tagless_or_digestless_ref():
     ):
         with pytest.raises(system_test.SystemTestError, match="is not a ghcr.io"):
             system_test.resolve_image_ref(ref, opener=lambda *a, **k: None)
+
+
+def test_write_floor_candidate_is_a_verifier_wheel_that_requires_the_floor(tmp_path):
+    wheel = system_test.write_floor_candidate(tmp_path, "livingproof-sim>=5.1.1")
+    assert wheel.name == "livingproof_verifier-999.0.0-py3-none-any.whl"
+    import email.parser
+    import zipfile
+    with zipfile.ZipFile(wheel) as zf:
+        assert zf.testzip() is None
+        meta = email.parser.Parser().parsestr(
+            zf.read("livingproof_verifier-999.0.0.dist-info/METADATA").decode())
+        record = zf.read("livingproof_verifier-999.0.0.dist-info/RECORD").decode().splitlines()
+    assert meta["Name"] == "livingproof-verifier"
+    assert meta.get_all("Requires-Dist") == ["livingproof-sim>=5.1.1"]
+    assert {line.split(",")[0] for line in record} == {
+        "livingproof_verifier-999.0.0.dist-info/METADATA",
+        "livingproof_verifier-999.0.0.dist-info/WHEEL",
+        "livingproof_verifier-999.0.0.dist-info/RECORD",
+    }
+
+
+def test_raised_floor_check_syncs_the_old_lock_and_requires_the_upgrade(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(system_test.shutil, "which", lambda name: "/usr/bin/uv")
+    calls = []
+    record = {"verifier": "999.0.0", "packages": [
+        {"name": "livingproof-sim", "version": "5.1.1", "locked": "5.0.0", "source": "upgraded"}]}
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        if cmd[0] == "git":
+            return SimpleNamespace(returncode=0, stdout=f"content of {cmd[-1]}\n")
+        return SimpleNamespace(returncode=0, stdout="uv chatter\n" + json.dumps(record) + "\n")
+
+    got = system_test.raised_floor_check(image="img:tag", work_dir=tmp_path, runner=fake_run)
+
+    assert got == record
+    rev = system_test.RAISED_FLOOR_LOCK_REV
+    assert calls[0][-1] == f"{rev}:pyproject.toml"
+    assert calls[1][-1] == f"{rev}:uv.lock"
+    assert (tmp_path / "lock" / "uv.lock").read_text() == f"content of {rev}:uv.lock\n"
+    docker = calls[2]
+    assert docker[:3] == ["docker", "run", "--rm"]
+    assert docker[docker.index("--entrypoint") + 2] == "img:tag"
+    assert docker[-2:] == ["--require-upgrade", system_test.RAISED_FLOOR_REQUIREMENT]
+    wheel = docker[docker.index("--candidate-wheel") + 1]
+    assert wheel == "/mnt/candidate/livingproof_verifier-999.0.0-py3-none-any.whl"
+    assert '"locked": "5.0.0"' in capsys.readouterr().out
+
+
+def test_raised_floor_check_fails_when_the_sync_refuses(tmp_path, monkeypatch):
+    monkeypatch.setattr(system_test.shutil, "which", lambda name: "/usr/bin/uv")
+
+    def fake_run(cmd, **kwargs):
+        if cmd[0] == "docker":
+            raise subprocess.CalledProcessError(1, cmd)
+        return SimpleNamespace(returncode=0, stdout="x\n")
+
+    with pytest.raises(system_test.SystemTestError):
+        system_test.raised_floor_check(image="img:tag", work_dir=tmp_path, runner=fake_run)

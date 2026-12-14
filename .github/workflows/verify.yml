@@ -103,6 +103,29 @@ jobs:
       candidate-artifact: ${{ needs.verifier-candidate.outputs.artifact }}
       summary-label: Verifier candidate
       artifact-prefix: verifier-candidate
+  sync-raised-floor:
+    name: System-test sync raises a candidate floor
+    # A stand-in candidate needs livingproof-sim>=5.1.1 against an older lock (sim 5.0.0); the
+    # tested image's sync-candidate fails unless the lock missed that floor and the sync met it.
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: packages-0.0.0-amd64
+          path: dist
+      - name: Load the tested runtime image
+        run: python3 .github/actions/system-test/system_test.py load-image --image-artifact packages-0.0.0-amd64
+      - name: Sync a candidate that raises a floor and require the upgrade
+        run: python3 .github/actions/system-test/system_test.py raised-floor-check
   default-image:
     name: System-test default image resolves
     # Callers of system-test.yml without image-artifact or image-ref pull DEFAULT_IMAGE_REF (#313).
@@ -122,7 +145,7 @@ jobs:
     # Only the skips listed per event in ALLOWED_SKIPS pass; every other job must succeed.
     # Adding a verification job to this workflow requires adding it to `needs` here.
     if: always()
-    needs: [verify, development, integration, default-image]
+    needs: [verify, development, integration, default-image, sync-raised-floor]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {}
