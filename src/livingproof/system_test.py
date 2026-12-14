@@ -324,3 +324,9 @@ def sync_candidate_command(uv_bin, lock_dir, candidate_wheel, target_env, base_e
     for requirement in require_upgrade:
         check_upgrade(result, requirement)
     click.echo(json.dumps(result))
+
+
+if __name__ == "__main__":
+    # The reusable system test runs this file from its own commit with the base image's
+    # Python, so an image released before sync-candidate existed can still be synced.
+    system_test()

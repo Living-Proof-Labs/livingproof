@@ -103,6 +103,12 @@ def test_prepare_image_installs_candidate_offline_and_commits(tmp_path, monkeypa
     assert any(arg.endswith(":/mnt/lock/pyproject.toml:ro") for arg in create_cmd)
     assert any(arg.endswith(":/mnt/lock/uv.lock:ro") for arg in create_cmd)
     assert "sync-candidate" in create_cmd
+    script = f"{system_test.SYNC_SCRIPT.resolve()}:/mnt/sync/livingproof_sync.py:ro"
+    assert script in create_cmd
+    assert Path(script.split(":")[0]).is_file()
+    assert create_cmd[create_cmd.index("--entrypoint") + 1] == "/opt/livingproof/bin/python"
+    assert create_cmd[create_cmd.index("-I") + 1:create_cmd.index("-I") + 3] == [
+        "/mnt/sync/livingproof_sync.py", "sync-candidate"]
     assert "/tmp/synced-env" in create_cmd
     commit_cmd = next(c for c in calls if c[:2] == ["docker", "commit"])
     assert 'ENTRYPOINT ["/tmp/synced-env/bin/livingproof"]' in commit_cmd
@@ -610,3 +616,11 @@ def test_raised_floor_check_fails_when_the_sync_refuses(tmp_path, monkeypatch):
 
     with pytest.raises(system_test.SystemTestError):
         system_test.raised_floor_check(image="img:tag", work_dir=tmp_path, runner=fake_run)
+
+
+def test_the_sync_script_runs_as_a_file_outside_the_package():
+    result = subprocess.run(
+        [sys.executable, "-I", str(system_test.SYNC_SCRIPT), "sync-candidate", "--help"],
+        capture_output=True, text=True, cwd="/",
+    )
+    assert result.returncode == 0

@@ -57,6 +57,10 @@ PACKAGE_NAMES = (
 
 LIVINGPROOF = "/opt/livingproof/bin/livingproof"
 SYNCED_ENV = "/tmp/synced-env"
+BASE_PYTHON = "/opt/livingproof/bin/python"
+# sync-candidate runs from this commit's package source, not the image's livingproof, so any
+# image (one released before this command existed included) can take a candidate.
+SYNC_SCRIPT = REPO_ROOT / "src" / "livingproof" / "system_test.py"
 # main just before #376: its uv.lock pins livingproof-sim 5.0.0, below the 5.1.1 every image
 # since then carries, so a candidate needing livingproof-sim>=5.1.1 must raise that floor.
 RAISED_FLOOR_LOCK_REV = "db7e6417c8a344db13f5614963b84de774713840"
@@ -213,8 +217,9 @@ def _sync_command(
         "-v", f"{uv_bin}:/tmp/uv:ro",
         "-v", f"{(lock_dir / 'pyproject.toml').resolve()}:/mnt/lock/pyproject.toml:ro",
         "-v", f"{(lock_dir / 'uv.lock').resolve()}:/mnt/lock/uv.lock:ro",
-        "--entrypoint", LIVINGPROOF, image,
-        "system-test", "sync-candidate",
+        "-v", f"{SYNC_SCRIPT.resolve()}:/mnt/sync/livingproof_sync.py:ro",
+        "--entrypoint", BASE_PYTHON, image,
+        "-I", "/mnt/sync/livingproof_sync.py", "sync-candidate",
         "--uv-bin", "/tmp/uv",
         "--lock-dir", "/mnt/lock",
         "--candidate-wheel", f"/mnt/candidate/{wheel_name}",
