@@ -93,7 +93,7 @@ for run_json in (work / "out").glob("runs/*/run.json"):
                                            / "parameters.json").read_bytes()).hexdigest(),
         "x-world": hashlib.sha256((work / "hallway-open.json").read_bytes()).hexdigest(),
     }
-    (manifest,) = run_dir.glob("trials/*/evidence-manifest/manifest.json")
+    (manifest,) = run_dir.glob("evidence-manifest/manifest.json")
     recorded = json.loads(manifest.read_text())
     found["outcome"] = recorded["trial"]["outcome"]
     trial = json.loads((manifest.parent / recorded["trial"]["path"]).read_text())
