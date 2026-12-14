@@ -9,12 +9,14 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import urllib.error
 import urllib.request
 
 ACTION_DIR = Path(__file__).resolve().parent
+REPO_ROOT = ACTION_DIR.parents[2]
 if str(ACTION_DIR) not in sys.path:
     sys.path.insert(0, str(ACTION_DIR))
 
@@ -192,13 +194,14 @@ def prepare_image(
     base_image: str,
     candidate_artifact: str = "",
     candidate_dir: Path = Path("candidate-dist"),
+    lock_dir: Path = REPO_ROOT,
     mock: str = "pass",
     run_id: str = "local",
     run_attempt: str = "1",
     expected_verifier: str = "",
     runner=subprocess.run,
 ) -> dict[str, str]:
-    """Install a candidate wheel offline into a committed image or inspect base_image.
+    """Sync a candidate wheel with uv.lock into a committed image or inspect base_image.
 
     A non-empty expected_verifier is the Verifier version the caller asked for; the image
     must report exactly that version.
@@ -210,34 +213,61 @@ def prepare_image(
             )
         except check_system_run.SystemRunError as exc:
             raise SystemTestError(str(exc)) from exc
+        uv_bin = shutil.which("uv")
+        if not uv_bin:
+            raise SystemTestError("uv is required on the host to sync candidate dependencies")
         wheel_name = wheel_path.name
         cname = f"candidate-install-{mock}-{run_id}-{run_attempt}"
         target_image = f"livingproof-system-test:{mock}-{run_id}-{run_attempt}"
         runner(["docker", "rm", "-f", cname], check=False, capture_output=True)
+        sync_script = (
+            "set -eu; "
+            "mkdir -p /tmp/uv-work; "
+            "cp /mnt/lock/pyproject.toml /mnt/lock/uv.lock /tmp/uv-work/; "
+            'pkg=$(/opt/livingproof/bin/python -c "'
+            "from packaging.utils import parse_wheel_filename; "
+            f"print(parse_wheel_filename('{wheel_name}')[0])"
+            '"); '
+            'if [ "$pkg" = "livingproof" ]; then '
+            "UV_PROJECT_ENVIRONMENT=/opt/livingproof /tmp/uv sync --project /tmp/uv-work --locked --no-install-project --group image --inexact >&2; "
+            f"/tmp/uv pip install --python /opt/livingproof/bin/python --no-deps /mnt/candidate/{wheel_name} >&2; "
+            "else "
+            '/opt/livingproof/bin/python -c "'
+            "from pathlib import Path; "
+            "p = Path('/tmp/uv-work/pyproject.toml'); "
+            "text = p.read_text(encoding='utf-8'); "
+            f"p.write_text(text + f'\\n{{\\'$pkg\\'}} = {{ path = \\\"/mnt/candidate/{wheel_name}\\\" }}\\n', encoding='utf-8')"
+            '" ; '
+            '/tmp/uv lock --project /tmp/uv-work --upgrade-package "$pkg" >&2; '
+            "UV_PROJECT_ENVIRONMENT=/opt/livingproof /tmp/uv sync --project /tmp/uv-work --locked --no-install-project --group image --inexact >&2; "
+            "fi; "
+            "/opt/livingproof/bin/python -m pip check >&2; "
+            "/opt/livingproof/bin/python -c \""
+            "import hashlib, importlib.metadata as m, json; "
+            "from pathlib import Path; "
+            "lock_sha = hashlib.sha256(Path('/tmp/uv-work/uv.lock').read_bytes()).hexdigest(); "
+            "print(json.dumps({'verifier': m.version('livingproof-verifier'), 'lock_sha256': lock_sha}))"
+            '"'
+        )
         try:
             runner(
                 [
-                    "docker", "create", "--name", cname, "--network", "none",
+                    "docker", "create", "--name", cname,
                     "-v", f"{candidate_dir.resolve()}:/mnt/candidate:ro",
-                    "-v", f"{ACTION_DIR / 'installed_identity.py'}:/tmp/installed_identity.py:ro",
+                    "-v", f"{uv_bin}:/tmp/uv:ro",
+                    "-v", f"{(lock_dir / 'pyproject.toml').resolve()}:/mnt/lock/pyproject.toml:ro",
+                    "-v", f"{(lock_dir / 'uv.lock').resolve()}:/mnt/lock/uv.lock:ro",
                     "--entrypoint", "/bin/sh", base_image,
-                    "-c",
-                    (
-                        "set -eu; "
-                        "receipt=$(/opt/livingproof/bin/livingproof install "
-                        "--artifact /mnt/candidate/*.whl "
-                        "--checksums /mnt/candidate/SHA256SUMS --json); "
-                        "/opt/livingproof/bin/python -m pip check >&2; "
-                        'printf "%s" "$receipt" | /opt/livingproof/bin/python -I '
-                        "/tmp/installed_identity.py /mnt/candidate/*.whl"
-                    ),
+                    "-c", sync_script,
                 ],
                 check=True,
             )
             result = runner(["docker", "start", "-a", cname], check=True,
                             stdout=subprocess.PIPE, text=True)
-            expected_ver = result.stdout.strip()
-            if not expected_ver or len(expected_ver.splitlines()) != 1:
+            info = json.loads(result.stdout.strip().splitlines()[-1])
+            expected_ver = info["verifier"]
+            lock_sha256 = info["lock_sha256"]
+            if not expected_ver:
                 raise SystemTestError("Expected one installed Verifier version from the candidate image")
             runner(
                 [
@@ -256,6 +286,7 @@ def prepare_image(
             "verifier-version": expected_ver,
             "wheel-name": wheel_name,
             "wheel-sha256": wheel_sha256,
+            "lock-sha256": lock_sha256,
         }
     else:
         res = runner(

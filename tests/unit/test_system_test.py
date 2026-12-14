@@ -79,7 +79,7 @@ def test_prepare_image_installs_candidate_offline_and_commits(tmp_path, monkeypa
 
     def fake_run(cmd, **kwargs):
         calls.append(cmd)
-        return SimpleNamespace(returncode=0, stdout="11.4.0\n")
+        return SimpleNamespace(returncode=0, stdout='{"verifier": "11.4.0", "lock_sha256": "abc123"}\n')
 
     result = system_test.prepare_image(
         base_image="base:tag",
@@ -94,12 +94,15 @@ def test_prepare_image_installs_candidate_offline_and_commits(tmp_path, monkeypa
     assert result["verifier-version"] == "11.4.0"
     assert result["wheel-name"] == wheel.name
     assert result["wheel-sha256"] == digest
+    assert result["lock-sha256"] == "abc123"
     create_cmd = next(c for c in calls if c[:2] == ["docker", "create"])
-    assert "--network" in create_cmd
-    assert create_cmd[create_cmd.index("--network") + 1] == "none"
-    assert "livingproof install --artifact" in create_cmd[-1]
+    assert "--network" not in create_cmd
+    assert any(arg.endswith(":/tmp/uv:ro") for arg in create_cmd)
+    assert any(arg.endswith(":/mnt/lock/pyproject.toml:ro") for arg in create_cmd)
+    assert any(arg.endswith(":/mnt/lock/uv.lock:ro") for arg in create_cmd)
+    assert "/tmp/uv lock --project /tmp/uv-work" in create_cmd[-1]
+    assert "/tmp/uv sync --project /tmp/uv-work --locked --no-install-project --group image --inexact" in create_cmd[-1]
     assert "pip check" in create_cmd[-1]
-    assert "/tmp/installed_identity.py /mnt/candidate/*.whl" in create_cmd[-1]
 
 
 def test_prepare_image_without_candidate_queries_base_image(tmp_path, monkeypatch):
@@ -196,7 +199,7 @@ def test_candidate_image_is_checked_for_the_requested_verifier_version(tmp_path,
             assert cmd[cmd.index("--entrypoint") + 2] == "livingproof-system-test:pass-1-1"
             if cmd[-1] != installed["version"]:
                 raise subprocess.CalledProcessError(1, cmd)
-        return SimpleNamespace(returncode=0, stdout="11.4.0\n")
+        return SimpleNamespace(returncode=0, stdout='{"verifier": "11.4.0", "lock_sha256": "abc123"}\n')
 
     ask = dict(base_image="base:tag", candidate_artifact="c", candidate_dir=cand, run_id="1",
                run_attempt="1", runner=fake_run)
