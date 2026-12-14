@@ -5,8 +5,8 @@ Fed to the image's Python on stdin by tests/image/test_development_tools.py. The
 livingproof-results command and the reporter come from the directory of the Python that runs this.
 Assembles the run the verifier wrote, then assembles a copy whose first artifact has role "trial".
 Prints the exit codes, whether anything was written, whether the assembled copy holds the run's
-provenance.image, the reporter's requirement on livingproof-results and the installed
-livingproof-results version, as one JSON line.
+provenance.image, the reporter's and the verifier's requirements on livingproof-results and the
+installed livingproof-results version, as one JSON line.
 """
 import importlib.metadata as metadata
 import json
@@ -77,5 +77,6 @@ if ran.returncode == 0:
     out["assemble_trial_role"], out["assembled_trial_role"] = assemble(
         work / "trial-role", work / "trial-site")
 out["reporter_requires"] = metadata.requires("livingproof-reporter") or []
+out["verifier_requires"] = metadata.requires("livingproof-verifier") or []
 out["results"] = metadata.version("livingproof-results")
 print(json.dumps(out))
