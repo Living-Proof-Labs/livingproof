@@ -224,6 +224,7 @@ def prepare_image(
             "set -eu; "
             "mkdir -p /tmp/uv-work; "
             "cp /mnt/lock/pyproject.toml /mnt/lock/uv.lock /tmp/uv-work/; "
+            "sed -i '/^\\[tool\\.hatch\\.build\\.hooks\\.custom\\]/,/^$/d' /tmp/uv-work/pyproject.toml; "
             'pkg=$(/opt/livingproof/bin/python -c "'
             "from packaging.utils import parse_wheel_filename; "
             f"print(parse_wheel_filename('{wheel_name}')[0])"
