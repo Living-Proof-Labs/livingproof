@@ -67,7 +67,7 @@ def test_load_image_pulls_pinned_ref_when_no_artifact(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("candidate", ["livingproof_verifier-11.4.0", "livingproof_common-1.1.2"])
-def test_prepare_image_installs_candidate_offline_and_commits(tmp_path, monkeypatch, candidate):
+def test_prepare_image_runs_the_package_sync_for_the_candidate(tmp_path, monkeypatch, candidate):
     cand = tmp_path / "candidate-dist"
     cand.mkdir()
     wheel = cand / f"{candidate}-py3-none-any.whl"
@@ -76,6 +76,8 @@ def test_prepare_image_installs_candidate_offline_and_commits(tmp_path, monkeypa
     (cand / "SHA256SUMS").write_text(f"{digest}  {wheel.name}\n")
     out = tmp_path / "gh_output"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+
+    monkeypatch.setattr(system_test.shutil, "which", lambda name: "/usr/bin/uv")
 
     calls = []
 
@@ -97,21 +99,35 @@ def test_prepare_image_installs_candidate_offline_and_commits(tmp_path, monkeypa
     assert result["wheel-name"] == wheel.name
     assert result["wheel-sha256"] == digest
     assert result["lock-sha256"] == "abc123"
-    create_cmd = next(c for c in calls if c[:2] == ["docker", "create"])
-    assert "--network" not in create_cmd
-    assert any(arg.endswith(":/tmp/uv:ro") for arg in create_cmd)
-    assert any(arg.endswith(":/mnt/lock/pyproject.toml:ro") for arg in create_cmd)
-    assert any(arg.endswith(":/mnt/lock/uv.lock:ro") for arg in create_cmd)
-    assert "sync-candidate" in create_cmd
-    script = f"{system_test.SYNC_SCRIPT.resolve()}:/mnt/sync/livingproof_sync.py:ro"
-    assert script in create_cmd
-    assert Path(script.split(":")[0]).is_file()
-    assert create_cmd[create_cmd.index("--entrypoint") + 1] == "/opt/livingproof/bin/python"
-    assert create_cmd[create_cmd.index("-I") + 1:create_cmd.index("-I") + 3] == [
-        "/mnt/sync/livingproof_sync.py", "sync-candidate"]
-    assert "/tmp/synced-env" in create_cmd
-    commit_cmd = next(c for c in calls if c[:2] == ["docker", "commit"])
-    assert 'ENTRYPOINT ["/tmp/synced-env/bin/livingproof"]' in commit_cmd
+    # The action only forwards its inputs: the package's CLI does the sync, run by the host's uv.
+    assert not [c for c in calls if c[0] == "docker"]
+    (cmd,) = calls
+    assert cmd[:2] == ["/usr/bin/uv", "run"]
+    script = cmd.index(str(system_test.SYNC_SCRIPT))
+    assert cmd[script - 2:script] == ["python", "-I"]
+    assert cmd[script + 1] == "build-candidate-image"
+    options = dict(zip(cmd[script + 2::2], cmd[script + 3::2]))
+    assert options["--base-image"] == "base:tag"
+    assert options["--wheel-name"] == wheel.name
+    assert options["--target-image"] == "livingproof-system-test:pass-42-2"
+    assert options["--uv-bin"] == "/usr/bin/uv"
+
+
+def test_prepare_image_reports_a_failed_candidate_sync(tmp_path, monkeypatch):
+    cand = tmp_path / "candidate-dist"
+    cand.mkdir()
+    wheel = cand / "livingproof_verifier-11.4.0-py3-none-any.whl"
+    wheel.write_bytes(b"wheel-bytes")
+    (cand / "SHA256SUMS").write_text(f"{hashlib.sha256(b'wheel-bytes').hexdigest()}  {wheel.name}\n")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "gh_output"))
+    monkeypatch.setattr(system_test.shutil, "which", lambda name: "/usr/bin/uv")
+
+    def fake_run(cmd, **kwargs):
+        raise subprocess.CalledProcessError(1, cmd)
+
+    with pytest.raises(system_test.SystemTestError):
+        system_test.prepare_image(base_image="base:tag", candidate_artifact="c",
+                                  candidate_dir=cand, runner=fake_run)
 
 
 def test_prepare_image_without_candidate_queries_base_image(tmp_path, monkeypatch):
@@ -239,7 +255,6 @@ def test_check_image_requires_the_requested_simulator_in_the_image(image):
 
 
 def test_verify_verdict_and_record_use_the_requested_simulator(tmp_path, monkeypatch):
-    import json
 
     run_dir = tmp_path / "run"
     mcap = run_dir / "trials/t/observation/sim-observations.mcap"
@@ -307,7 +322,6 @@ def test_record_run_writes_summary_and_pass_outputs(tmp_path, monkeypatch):
 
 
 def test_record_run_handles_missing_docker_cli(tmp_path, monkeypatch):
-    import json
 
     out = tmp_path / "gh_output"
     summary = tmp_path / "summary.md"
@@ -365,7 +379,6 @@ def test_record_run_handles_missing_docker_cli(tmp_path, monkeypatch):
 
 
 def _write_advisory_run(tmp_path, *, evaluator_results):
-    import json
 
     run_dir = tmp_path / "run"
     obs = run_dir / "trials/t/observation/sim-observations.mcap"
@@ -451,7 +464,6 @@ DEFAULT = system_test.IMAGE_REF_PATTERN.fullmatch(system_test.DEFAULT_IMAGE_REF)
 def _registry(index, *, digest_header=None, tag_digest=None, missing=()):
     """Fake urlopen serving a ghcr token, a manifest by digest and the same manifest by tag."""
     import io
-    import json
     import urllib.error
 
     digest = DEFAULT["digest"]
@@ -490,7 +502,6 @@ MULTI_ARCH = {"manifests": [
 
 
 def test_renovate_updates_the_default_image_tag_and_digest_together():
-    import json
     import re
 
     config = json.loads((ROOT / "renovate.json").read_text())
@@ -557,70 +568,3 @@ def test_resolve_image_ref_rejects_a_tagless_or_digestless_ref():
     ):
         with pytest.raises(system_test.SystemTestError, match="is not a ghcr.io"):
             system_test.resolve_image_ref(ref, opener=lambda *a, **k: None)
-
-
-def test_write_floor_candidate_is_a_verifier_wheel_that_requires_the_floor(tmp_path):
-    wheel = system_test.write_floor_candidate(tmp_path, "livingproof-sim>=5.1.1")
-    assert wheel.name == "livingproof_verifier-999.0.0-py3-none-any.whl"
-    import email.parser
-    import zipfile
-    with zipfile.ZipFile(wheel) as zf:
-        assert zf.testzip() is None
-        meta = email.parser.Parser().parsestr(
-            zf.read("livingproof_verifier-999.0.0.dist-info/METADATA").decode())
-        record = zf.read("livingproof_verifier-999.0.0.dist-info/RECORD").decode().splitlines()
-    assert meta["Name"] == "livingproof-verifier"
-    assert meta.get_all("Requires-Dist") == ["livingproof-sim>=5.1.1"]
-    assert {line.split(",")[0] for line in record} == {
-        "livingproof_verifier-999.0.0.dist-info/METADATA",
-        "livingproof_verifier-999.0.0.dist-info/WHEEL",
-        "livingproof_verifier-999.0.0.dist-info/RECORD",
-    }
-
-
-def test_raised_floor_check_syncs_the_old_lock_and_requires_the_upgrade(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(system_test.shutil, "which", lambda name: "/usr/bin/uv")
-    calls = []
-    record = {"verifier": "999.0.0", "packages": [
-        {"name": "livingproof-sim", "version": "5.1.1", "locked": "5.0.0", "source": "upgraded"}]}
-
-    def fake_run(cmd, **kwargs):
-        calls.append(cmd)
-        if cmd[0] == "git":
-            return SimpleNamespace(returncode=0, stdout=f"content of {cmd[-1]}\n")
-        return SimpleNamespace(returncode=0, stdout="uv chatter\n" + json.dumps(record) + "\n")
-
-    got = system_test.raised_floor_check(image="img:tag", work_dir=tmp_path, runner=fake_run)
-
-    assert got == record
-    rev = system_test.RAISED_FLOOR_LOCK_REV
-    assert calls[0][-1] == f"{rev}:pyproject.toml"
-    assert calls[1][-1] == f"{rev}:uv.lock"
-    assert (tmp_path / "lock" / "uv.lock").read_text() == f"content of {rev}:uv.lock\n"
-    docker = calls[2]
-    assert docker[:3] == ["docker", "run", "--rm"]
-    assert docker[docker.index("--entrypoint") + 2] == "img:tag"
-    assert docker[-2:] == ["--require-upgrade", system_test.RAISED_FLOOR_REQUIREMENT]
-    wheel = docker[docker.index("--candidate-wheel") + 1]
-    assert wheel == "/mnt/candidate/livingproof_verifier-999.0.0-py3-none-any.whl"
-    assert '"locked": "5.0.0"' in capsys.readouterr().out
-
-
-def test_raised_floor_check_fails_when_the_sync_refuses(tmp_path, monkeypatch):
-    monkeypatch.setattr(system_test.shutil, "which", lambda name: "/usr/bin/uv")
-
-    def fake_run(cmd, **kwargs):
-        if cmd[0] == "docker":
-            raise subprocess.CalledProcessError(1, cmd)
-        return SimpleNamespace(returncode=0, stdout="x\n")
-
-    with pytest.raises(system_test.SystemTestError):
-        system_test.raised_floor_check(image="img:tag", work_dir=tmp_path, runner=fake_run)
-
-
-def test_the_sync_script_runs_as_a_file_outside_the_package():
-    result = subprocess.run(
-        [sys.executable, "-I", str(system_test.SYNC_SCRIPT), "sync-candidate", "--help"],
-        capture_output=True, text=True, cwd="/",
-    )
-    assert result.returncode == 0

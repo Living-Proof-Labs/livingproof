@@ -198,8 +198,21 @@ reports and upload `livingproof-report-fail-<run id>-<attempt>` and
 `livingproof-report-advisory-<run id>-<attempt>`.
 
 Another repository can call the same workflow, `system-test.yml`, to test its own
-proposed code. It passes `candidate-artifact` (one wheel and its `SHA256SUMS`, installed
-into the image with `livingproof install`) and the same `robot` and `sim` the actions take.
+proposed code. It passes `candidate-artifact` (one wheel and its `SHA256SUMS`) and the same
+`robot` and `sim` the actions take. The candidate is not installed with `livingproof install`. The
+job syncs it with uv against the repository's `uv.lock`, into a copy of the image's environment
+at `/tmp/synced-env` that is committed as the tested image; the image itself is unchanged.
+`uv lock --upgrade-package <candidate>` lets uv move only the packages the candidate's floors
+need, then `uv sync --locked --inexact` installs the lock's `image` group and keeps the
+`livingproof` project. The sync runs from the workflow's own commit with the image's Python, so
+an image released before it existed can still take a candidate. The job log prints a
+"Candidate sync record" with the candidate, the Verifier, the lock hash and every
+`livingproof` package: its version, the version the lock pinned, and its `source`.
+`source` is `lock` when the version is the lock's, `upgraded` when it is any other version
+(the candidate itself, or a package uv raised to meet a floor) and `image` for a package the lock
+does not name. The record is not in `run.json`: the results schema has no field for it. The code
+is `livingproof system-test sync-candidate`, `build-candidate-image` and `raised-floor-check`;
+the host runs the last two from the checkout with `uv run`, and the action only forwards its inputs.
 The caller's own verification config and evaluator descriptors travel in a workflow artifact
 named by `inputs-artifact`. `config` and `evaluators` are paths inside that artifact, and
 `livingproof system-test stage-inputs` rejects any path that is missing or leaves it. A caller that

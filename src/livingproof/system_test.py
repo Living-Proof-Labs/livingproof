@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Decisions the reusable system test makes, so a CI wrapper only forwards its inputs."""
+import base64
 import hashlib
 from importlib.metadata import PackageNotFoundError, entry_points, version
 import json
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import tomllib
+import zipfile
 
 import click
 from packaging.requirements import Requirement
@@ -21,6 +23,16 @@ VERIFIER = "livingproof-verifier"
 # The mock fixture runs three cases; each expects the verdict its evaluator is built to give.
 MOCK_CASES = (("pass", "PASS"), ("fail", "FAIL"), ("advisory", "INCONCLUSIVE"))
 VERDICTS = ("PASS", "FAIL", "INCONCLUSIVE")
+BASE_PYTHON = "/opt/livingproof/bin/python"
+SYNCED_ENV = "/tmp/synced-env"
+LOCAL_ARTIFACT_IMAGE = "ghcr.io/living-proof-labs/livingproof:0.0.0-amd64"
+# The sync runs this file from the workflow's own commit, with the base image's Python, so an
+# image released before sync-candidate existed can still take a candidate.
+SYNC_SCRIPT = Path(__file__).resolve()
+# main just before #376: its uv.lock pins livingproof-sim 5.0.0, below the 5.1.1 every image
+# since then carries, so a candidate needing livingproof-sim>=5.1.1 must raise that floor.
+RAISED_FLOOR_LOCK_REV = "db7e6417c8a344db13f5614963b84de774713840"
+RAISED_FLOOR_REQUIREMENT = "livingproof-sim>=5.1.1"
 
 
 def plan_cases(sim="mock", expected=""):
@@ -213,6 +225,18 @@ def check_upgrade(record: dict[str, object], requirement: str) -> dict[str, str]
     return entry
 
 
+def _source(name: str, version: str, locked: dict[str, str], candidate_pkg: str) -> str:
+    """Say where a synced package came from, judged against the lock the sync started from.
+
+    "lock" is the lock's own version, "upgraded" is any other version (the candidate, or a
+    package uv moved to meet its floors), and "image" is a package the lock does not name,
+    which the image keeps.
+    """
+    if name not in locked and name != candidate_pkg:
+        return "image"
+    return "lock" if locked.get(name) == version else "upgraded"
+
+
 def sync_candidate_env(
     *,
     uv_bin: Path,
@@ -233,7 +257,6 @@ def sync_candidate_env(
         shutil.rmtree(target_env)
     shutil.copytree(base_env, target_env, symlinks=True)
     _relocate_scripts(target_env, base_env)
-    base_pkgs = _list_livingproof_packages(base_env / "bin" / "python", runner=runner)
     locked = _locked_versions(lock_dir / "uv.lock")
     target_python = target_env / "bin" / "python"
 
@@ -291,7 +314,7 @@ def sync_candidate_env(
             "name": name,
             "version": ver,
             "locked": locked.get(name, ""),
-            "source": "upgraded" if (name == candidate_pkg or base_pkgs.get(name) != ver) else "image",
+            "source": _source(name, ver, locked, candidate_pkg),
         }
         for name, ver in sorted(synced_pkgs.items())
     ]
@@ -302,6 +325,191 @@ def sync_candidate_env(
         "lock_sha256": lock_sha256,
         "packages": packages,
     }
+
+
+def sync_docker_args(
+    *, image: str, candidate_dir: Path, wheel_name: str, uv_bin: str, lock_dir: Path
+) -> list[str]:
+    """docker create/run arguments that sync a candidate wheel into SYNCED_ENV in image."""
+    return [
+        "-v", f"{candidate_dir.resolve()}:/mnt/candidate:ro",
+        "-v", f"{uv_bin}:/tmp/uv:ro",
+        "-v", f"{(lock_dir / 'pyproject.toml').resolve()}:/mnt/lock/pyproject.toml:ro",
+        "-v", f"{(lock_dir / 'uv.lock').resolve()}:/mnt/lock/uv.lock:ro",
+        "-v", f"{SYNC_SCRIPT}:/mnt/sync/livingproof_sync.py:ro",
+        "--entrypoint", BASE_PYTHON, image,
+        "-I", "/mnt/sync/livingproof_sync.py", "sync-candidate",
+        "--uv-bin", "/tmp/uv",
+        "--lock-dir", "/mnt/lock",
+        "--candidate-wheel", f"/mnt/candidate/{wheel_name}",
+        "--target-env", SYNCED_ENV,
+    ]
+
+
+def parse_sync_record(stdout: str) -> dict:
+    """Parse the sync record (the command's last stdout line) and print it to the job log.
+
+    The record stays in the log, not run.json: the results schema has no field for it yet.
+    """
+    lines = stdout.strip().splitlines()
+    try:
+        record = json.loads(lines[-1])
+    except (IndexError, json.JSONDecodeError):
+        raise click.ClickException("The candidate sync printed no record")
+    click.echo("Candidate sync record:\n" + json.dumps(record, indent=2, sort_keys=True), err=True)
+    return record
+
+
+def write_floor_candidate(out_dir: Path, requirement: str, version: str = "999.0.0") -> Path:
+    """Write a stand-in livingproof-verifier wheel whose only requirement is requirement.
+
+    It replaces the Verifier in the image group, so syncing it must resolve requirement.
+    """
+    dist, name = "livingproof_verifier", "livingproof-verifier"
+    info = f"{dist}-{version}.dist-info"
+    files = {
+        f"{info}/METADATA": (
+            f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
+            f"Requires-Dist: {requirement}\n"
+        ).encode(),
+        f"{info}/WHEEL": (
+            b"Wheel-Version: 1.0\nGenerator: livingproof-system-test\n"
+            b"Root-Is-Purelib: true\nTag: py3-none-any\n"
+        ),
+    }
+    record = []
+    for path, data in files.items():
+        digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+        record.append(f"{path},sha256={digest},{len(data)}")
+    record.append(f"{info}/RECORD,,")
+    files[f"{info}/RECORD"] = ("\n".join(record) + "\n").encode()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    wheel = out_dir / f"{dist}-{version}-py3-none-any.whl"
+    with zipfile.ZipFile(wheel, "w") as zf:
+        for path, data in files.items():
+            zf.writestr(path, data)
+    return wheel
+
+
+def build_candidate_image(
+    *,
+    base_image: str,
+    candidate_dir: Path,
+    wheel_name: str,
+    uv_bin: str,
+    lock_dir: Path,
+    container: str,
+    target_image: str,
+    runner=subprocess.run,
+) -> dict:
+    """Sync a candidate wheel with uv.lock inside base_image and commit it as target_image.
+
+    Returns the sync record. The committed image runs the synced environment's command.
+    """
+    runner(["docker", "rm", "-f", container], check=False, capture_output=True)
+    try:
+        runner(
+            [
+                "docker", "create", "--name", container,
+                *sync_docker_args(image=base_image, candidate_dir=candidate_dir,
+                                  wheel_name=wheel_name, uv_bin=uv_bin, lock_dir=lock_dir),
+            ],
+            check=True,
+        )
+        result = runner(["docker", "start", "-a", container], check=True,
+                        stdout=subprocess.PIPE, text=True)
+        record = parse_sync_record(result.stdout)
+        runner(
+            [
+                "docker", "commit",
+                "--change", f'ENV PATH="{SYNCED_ENV}/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"',
+                "--change", f'ENTRYPOINT ["{SYNCED_ENV}/bin/livingproof"]',
+                "--change", 'CMD ["--help"]',
+                container, target_image,
+            ],
+            check=True,
+            capture_output=True,
+        )
+    finally:
+        runner(["docker", "rm", "-f", container], check=False, capture_output=True)
+    return record
+
+
+def raised_floor_check(
+    *,
+    image: str,
+    repo: Path,
+    lock_rev: str = RAISED_FLOOR_LOCK_REV,
+    requirement: str = RAISED_FLOOR_REQUIREMENT,
+    work_dir: Path | None = None,
+    uv_bin: str = "",
+    runner=subprocess.run,
+) -> dict:
+    """Sync a candidate needing requirement against lock_rev's older lock in image.
+
+    The image's sync-candidate command fails unless the lock did not satisfy requirement
+    and the synced environment does, so this shows the sync raises a candidate's floor.
+    """
+    uv_bin = uv_bin or shutil.which("uv") or ""
+    if not uv_bin:
+        raise click.ClickException("uv is required on the host to sync candidate dependencies")
+    with tempfile.TemporaryDirectory() as tmp:
+        work = work_dir or Path(tmp)
+        lock_dir = work / "lock"
+        lock_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            for name in ("pyproject.toml", "uv.lock"):
+                res = runner(["git", "-C", str(repo), "show", f"{lock_rev}:{name}"],
+                             check=True, capture_output=True, text=True)
+                (lock_dir / name).write_text(res.stdout, encoding="utf-8")
+            wheel = write_floor_candidate(work / "candidate", requirement)
+            result = runner(
+                [
+                    "docker", "run", "--rm",
+                    *sync_docker_args(image=image, candidate_dir=wheel.parent,
+                                      wheel_name=wheel.name, uv_bin=uv_bin, lock_dir=lock_dir),
+                    "--require-upgrade", requirement,
+                ],
+                check=True,
+                stdout=subprocess.PIPE,
+                text=True,
+            )
+        except subprocess.CalledProcessError as exc:
+            raise click.ClickException(f"Raised-floor sync failed: {exc}")
+        return parse_sync_record(result.stdout)
+
+
+@system_test.command("build-candidate-image")
+@click.option("--base-image", required=True)
+@click.option("--candidate-dir", required=True, type=click.Path(path_type=Path))
+@click.option("--wheel-name", required=True)
+@click.option("--uv-bin", required=True)
+@click.option("--lock-dir", required=True, type=click.Path(path_type=Path))
+@click.option("--container", required=True)
+@click.option("--target-image", required=True)
+def build_candidate_image_command(base_image, candidate_dir, wheel_name, uv_bin, lock_dir,
+                                  container, target_image):
+    """Sync a candidate wheel in the base image, commit the image and print the sync record JSON."""
+    try:
+        record = build_candidate_image(
+            base_image=base_image, candidate_dir=candidate_dir, wheel_name=wheel_name,
+            uv_bin=uv_bin, lock_dir=lock_dir, container=container, target_image=target_image,
+        )
+    except subprocess.CalledProcessError as exc:
+        raise click.ClickException(f"The candidate sync failed: {exc}")
+    click.echo(json.dumps(record))
+
+
+@system_test.command("raised-floor-check")
+@click.option("--image", default=lambda: os.environ.get("IMAGE") or LOCAL_ARTIFACT_IMAGE,
+              show_default="$IMAGE or the in-run image")
+@click.option("--repo", default=Path(__file__).resolve().parents[2], type=click.Path(path_type=Path),
+              show_default="this checkout", help="Git checkout that holds the older lock.")
+@click.option("--lock-rev", default=RAISED_FLOOR_LOCK_REV, show_default=True)
+@click.option("--requirement", default=RAISED_FLOOR_REQUIREMENT, show_default=True)
+def raised_floor_check_command(image, repo, lock_rev, requirement):
+    """Fail unless syncing a candidate against an older lock raises the lock's floor."""
+    raised_floor_check(image=image, repo=repo, lock_rev=lock_rev, requirement=requirement)
 
 
 @system_test.command("sync-candidate")
