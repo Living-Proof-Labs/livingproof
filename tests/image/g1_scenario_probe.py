@@ -93,7 +93,7 @@ for run_json in (work / "out").glob("runs/*/run.json"):
                                            / "parameters.json").read_bytes()).hexdigest(),
         "x-world": hashlib.sha256((work / "hallway-open.json").read_bytes()).hexdigest(),
     }
-    (manifest,) = run_dir.glob("trials/*/evidence-manifest/manifest.json")
+    (manifest,) = run_dir.glob("evidence-manifest/manifest.json")
     recorded = json.loads(manifest.read_text())
     found["outcome"] = recorded["trial"]["outcome"]
     trial = json.loads((manifest.parent / recorded["trial"]["path"]).read_text())
@@ -101,6 +101,7 @@ for run_json in (work / "out").glob("runs/*/run.json"):
     first, last = (item["values"]["base_pose"]["position"] for item in
                    (trial["observations"][0], trial["observations"][-1]))
     found["forward_m"] = round(last[0] - first[0], 3)
+    found["start_xy"] = [round(first[0], 3), round(first[1], 3)]
     found["base_height_m"] = round(last[2], 3)
     for path in run_dir.glob("evaluators/livingproof-scenario/*.json"):
         steps = json.loads(path.read_text()).get("scenario", {}).get("steps", [])
