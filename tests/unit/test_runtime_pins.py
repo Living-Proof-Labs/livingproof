@@ -332,7 +332,7 @@ def test_image_lock_and_pins_meet_floors():
 
 
 def test_renovate_uses_the_shared_image_batch():
-    """All image dependency updates use the shared grouping and schedule."""
+    """Only the default runtime regex pin leaves the shared batch."""
     import json
 
     config = json.loads((ROOT / "renovate.json").read_text())
@@ -344,15 +344,16 @@ def test_renovate_uses_the_shared_image_batch():
     assert "pep621" in config["enabledManagers"]
     batching = {"schedule", "groupName", "groupSlug", "updateNotScheduled"}
     assert not batching.intersection(config)
-    for rule in config["packageRules"]:
-        if (
-            rule.get("matchDatasources") == ["docker"]
-            and rule.get("matchPackageNames") == ["ghcr.io/living-Proof-Labs/livingproof".lower()]
-            and rule.get("schedule") == ["at any time"]
-        ):
-            assert not (batching - {"schedule"}).intersection(rule)
-        else:
-            assert not batching.intersection(rule)
+    (exception,) = [rule for rule in config["packageRules"] if batching.intersection(rule)]
+    assert exception["matchManagers"] == ["custom.regex"]
+    assert exception["matchFileNames"] == [".github/actions/system-test/system_test.py"]
+    assert exception["matchDatasources"] == ["docker"]
+    assert exception["matchPackageNames"] == ["ghcr.io/living-proof-labs/livingproof"]
+    assert exception["groupName"] != "Living Proof Labs internal updates"
+    assert exception["groupSlug"] != "living-proof-labs-internal"
+    assert exception["schedule"] == ["at any time"]
+    assert exception["automerge"] is False
+    assert "updateNotScheduled" not in exception
 
 
 def test_python_version_matches_image_group_markers():
