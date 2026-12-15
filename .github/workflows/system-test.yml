@@ -206,7 +206,7 @@ jobs:
           mock: ${{ matrix.mock }}
       - name: Run verify-action on the tested image
         id: verify
-        uses: Living-Proof-Labs/verify-action@4966388869aad85f7db9432ebe7070cc8b04b9a1 # v1.5.1
+        uses: Living-Proof-Labs/verify-action@102f9e2d66ff5210528dcda0886a0fe3478a77a5 # v1.5.4
         with:
           config: ${{ steps.stage-inputs.outputs.config || steps.stage-config.outputs.config-path }}
           output: ${{ runner.temp }}/integration-results-${{ matrix.mock }}
@@ -258,7 +258,7 @@ jobs:
           retention-days: 14
       - name: Assemble and upload the pass report
         if: matrix.mock == 'pass' && inputs.candidate-artifact == ''
-        uses: Living-Proof-Labs/report-action@3b5d161f4c4c4588d8ae369de627899432c929f8 # v1.3.5
+        uses: Living-Proof-Labs/report-action@5898990cf8d03989994f41a1763ce9ae028c1d43 # v1.3.8
         with:
           target: ${{ github.repository }}#${{ steps.upload-results.outputs.artifact-id }}
           output: ${{ runner.temp }}/integration-report-${{ matrix.mock }}
