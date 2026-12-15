@@ -33,18 +33,17 @@ ENV LIVINGPROOF_IMAGE_VERSION=${VERSION}
 ARG APT_MIRROR=
 RUN --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh libosmesa6
 ENV MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa
-COPY dist/wheels/ /tmp/wheels/
-# Reuse the pinned build tool without adding it to the runtime package set.
-# Keep pip in the venv for the explicit plugin-management commands.
+# Reuse the pinned build tool and staged wheels via bind mounts without adding
+# a wheel layer to the runtime image. Keep pip in the venv for explicit plugin commands.
 RUN --mount=from=uv-tools,source=/uv,target=/usr/local/bin/uv \
+    --mount=type=bind,source=dist/wheels,target=/tmp/wheels \
     python -m venv /opt/livingproof \
     && uv pip install --offline --no-cache --python /opt/livingproof/bin/python \
        --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" \
        -r /tmp/wheels/image-requirements.txt \
     && /opt/livingproof/bin/python -m lpl_g1.runtime /opt/livingproof-g1 --fetch \
     && LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1 /opt/livingproof/bin/python -c 'from lpl_g1.robot import make_robot; make_robot().model()' \
-    && chmod -R a+rX /opt/livingproof-g1 \
-    && rm -rf /tmp/wheels
+    && chmod -R a+rX /opt/livingproof-g1
 # The fetch above is in the install layer: the G1 wheel ships profiles and pins,
 # and this step adds the checksum-verified model and policy outside site-packages.
 # Materialize the provider's derived MJCF before either image is used read-only.

@@ -25,3 +25,10 @@ def test_standard_workflows_use_neutral_fixture_and_keep_publication_gates():
     assert 'fetch_reporter' not in stage and 'artifacts/reporter' not in stage
     assert 'shutil.rmtree(wheels' in stage  # No stale optional wheelhouse contents.
     assert 'stage_locked_runtime_wheels(lock' in stage
+
+
+def test_runtime_stage_bind_mounts_wheels_without_copying_them():
+    dockerfile = (ROOT / 'Dockerfile').read_text()
+    runtime = dockerfile.split('FROM python-base AS runtime', 1)[1].split('\nFROM ', 1)[0]
+    assert 'COPY dist/wheels' not in runtime
+    assert '--mount=type=bind,source=dist/wheels,target=/tmp/wheels' in runtime
