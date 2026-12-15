@@ -115,7 +115,7 @@ jobs:
           python3 .github/actions/system-test/check_sim_run.py "$RUN_JSON" --name mock
       - name: Stage the verification results
         id: stage
-        uses: Living-Proof-Labs/livingproof-results-github-actions@7682493934fd6ce9cd77e6c171039946259ced63 # v4.0.3
+        uses: Living-Proof-Labs/livingproof-results-github-actions@a28a13c896106a2dc8b33ac8c1001413f32da8f2 # v4.0.4
         with:
           source: ${{ runner.temp }}/published-image-results
           artifact-name: published-image-results-${{ github.run_id }}-${{ github.run_attempt }}
