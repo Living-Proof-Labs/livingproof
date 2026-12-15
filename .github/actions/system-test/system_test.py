@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import hashlib
 import json
 import os
@@ -13,10 +12,8 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import urllib.error
 import urllib.request
-import zipfile
 
 ACTION_DIR = Path(__file__).resolve().parent
 REPO_ROOT = ACTION_DIR.parents[2]
@@ -56,15 +53,10 @@ PACKAGE_NAMES = (
 
 
 LIVINGPROOF = "/opt/livingproof/bin/livingproof"
-SYNCED_ENV = "/tmp/synced-env"
-BASE_PYTHON = "/opt/livingproof/bin/python"
-# sync-candidate runs from this commit's package source, not the image's livingproof, so any
-# image (one released before this command existed included) can take a candidate.
+# The candidate sync is package code, run from this commit's source (not the image's
+# livingproof, which may predate it) by the host's uv with the package's own dependencies.
 SYNC_SCRIPT = REPO_ROOT / "src" / "livingproof" / "system_test.py"
-# main just before #376: its uv.lock pins livingproof-sim 5.0.0, below the 5.1.1 every image
-# since then carries, so a candidate needing livingproof-sim>=5.1.1 must raise that floor.
-RAISED_FLOOR_LOCK_REV = "db7e6417c8a344db13f5614963b84de774713840"
-RAISED_FLOOR_REQUIREMENT = "livingproof-sim>=5.1.1"
+PACKAGE_REQUIREMENTS = ("click>=8.5.1", "packaging>=25.0")
 
 
 class SystemTestError(Exception):
@@ -208,108 +200,10 @@ def _host_uv() -> str:
     return uv_bin
 
 
-def _sync_command(
-    image: str, candidate_dir: Path, wheel_name: str, uv_bin: str, lock_dir: Path
-) -> list[str]:
-    """docker create/run arguments that sync a candidate wheel into SYNCED_ENV in image."""
-    return [
-        "-v", f"{candidate_dir.resolve()}:/mnt/candidate:ro",
-        "-v", f"{uv_bin}:/tmp/uv:ro",
-        "-v", f"{(lock_dir / 'pyproject.toml').resolve()}:/mnt/lock/pyproject.toml:ro",
-        "-v", f"{(lock_dir / 'uv.lock').resolve()}:/mnt/lock/uv.lock:ro",
-        "-v", f"{SYNC_SCRIPT.resolve()}:/mnt/sync/livingproof_sync.py:ro",
-        "--entrypoint", BASE_PYTHON, image,
-        "-I", "/mnt/sync/livingproof_sync.py", "sync-candidate",
-        "--uv-bin", "/tmp/uv",
-        "--lock-dir", "/mnt/lock",
-        "--candidate-wheel", f"/mnt/candidate/{wheel_name}",
-        "--target-env", SYNCED_ENV,
-    ]
-
-
-def _sync_record(stdout: str) -> dict:
-    """Parse the sync record (the command's last stdout line) and print it to the job log.
-
-    The record stays in the log, not run.json: the results schema has no field for it yet.
-    """
-    lines = stdout.strip().splitlines()
-    try:
-        record = json.loads(lines[-1])
-    except (IndexError, json.JSONDecodeError) as exc:
-        raise SystemTestError("The candidate sync printed no record") from exc
-    print("Candidate sync record:\n" + json.dumps(record, indent=2, sort_keys=True))
-    return record
-
-
-def write_floor_candidate(out_dir: Path, requirement: str, version: str = "999.0.0") -> Path:
-    """Write a stand-in livingproof-verifier wheel whose only requirement is requirement.
-
-    It replaces the Verifier in the image group, so syncing it must resolve requirement.
-    """
-    dist, name = "livingproof_verifier", "livingproof-verifier"
-    info = f"{dist}-{version}.dist-info"
-    files = {
-        f"{info}/METADATA": (
-            f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
-            f"Requires-Dist: {requirement}\n"
-        ).encode(),
-        f"{info}/WHEEL": (
-            b"Wheel-Version: 1.0\nGenerator: livingproof-system-test\n"
-            b"Root-Is-Purelib: true\nTag: py3-none-any\n"
-        ),
-    }
-    record = []
-    for path, data in files.items():
-        digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
-        record.append(f"{path},sha256={digest},{len(data)}")
-    record.append(f"{info}/RECORD,,")
-    files[f"{info}/RECORD"] = ("\n".join(record) + "\n").encode()
-    out_dir.mkdir(parents=True, exist_ok=True)
-    wheel = out_dir / f"{dist}-{version}-py3-none-any.whl"
-    with zipfile.ZipFile(wheel, "w") as zf:
-        for path, data in files.items():
-            zf.writestr(path, data)
-    return wheel
-
-
-def raised_floor_check(
-    *,
-    image: str,
-    lock_rev: str = RAISED_FLOOR_LOCK_REV,
-    requirement: str = RAISED_FLOOR_REQUIREMENT,
-    repo: Path = REPO_ROOT,
-    work_dir: Path | None = None,
-    runner=subprocess.run,
-) -> dict:
-    """Sync a candidate needing requirement against lock_rev's older lock in image.
-
-    The image's sync-candidate command fails unless the lock did not satisfy requirement
-    and the synced environment does, so this shows the sync raises a candidate's floor.
-    """
-    uv_bin = _host_uv()
-    with tempfile.TemporaryDirectory() as tmp:
-        work = work_dir or Path(tmp)
-        lock_dir = work / "lock"
-        lock_dir.mkdir(parents=True, exist_ok=True)
-        try:
-            for name in ("pyproject.toml", "uv.lock"):
-                res = runner(["git", "-C", str(repo), "show", f"{lock_rev}:{name}"],
-                             check=True, capture_output=True, text=True)
-                (lock_dir / name).write_text(res.stdout, encoding="utf-8")
-            wheel = write_floor_candidate(work / "candidate", requirement)
-            result = runner(
-                [
-                    "docker", "run", "--rm",
-                    *_sync_command(image, wheel.parent, wheel.name, uv_bin, lock_dir),
-                    "--require-upgrade", requirement,
-                ],
-                check=True,
-                stdout=subprocess.PIPE,
-                text=True,
-            )
-        except subprocess.CalledProcessError as exc:
-            raise SystemTestError(f"Raised-floor sync failed: {exc}") from exc
-        return _sync_record(result.stdout)
+def _package_command(uv_bin: str, *args: str) -> list[str]:
+    """Command that runs the package's system-test CLI from SYNC_SCRIPT with uv."""
+    with_args = [arg for req in PACKAGE_REQUIREMENTS for arg in ("--with", req)]
+    return [uv_bin, "run", "--no-project", *with_args, "python", "-I", str(SYNC_SCRIPT), *args]
 
 
 def prepare_image(
@@ -338,37 +232,30 @@ def prepare_image(
             raise SystemTestError(str(exc)) from exc
         uv_bin = _host_uv()
         wheel_name = wheel_path.name
-        cname = f"candidate-install-{mock}-{run_id}-{run_attempt}"
         target_image = f"livingproof-system-test:{mock}-{run_id}-{run_attempt}"
-        runner(["docker", "rm", "-f", cname], check=False, capture_output=True)
         try:
-            runner(
-                [
-                    "docker", "create", "--name", cname,
-                    *_sync_command(base_image, candidate_dir, wheel_name, uv_bin, lock_dir),
-                ],
+            result = runner(
+                _package_command(
+                    uv_bin, "build-candidate-image",
+                    "--base-image", base_image,
+                    "--candidate-dir", str(candidate_dir),
+                    "--wheel-name", wheel_name,
+                    "--uv-bin", uv_bin,
+                    "--lock-dir", str(lock_dir),
+                    "--container", f"candidate-install-{mock}-{run_id}-{run_attempt}",
+                    "--target-image", target_image,
+                ),
                 check=True,
+                stdout=subprocess.PIPE,
+                text=True,
             )
-            result = runner(["docker", "start", "-a", cname], check=True,
-                            stdout=subprocess.PIPE, text=True)
-            info = _sync_record(result.stdout)
-            expected_ver = info["verifier"]
-            lock_sha256 = info["lock_sha256"]
-            if not expected_ver:
-                raise SystemTestError("Expected one installed Verifier version from the candidate image")
-            runner(
-                [
-                    "docker", "commit",
-                    "--change", 'ENV PATH="/tmp/synced-env/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"',
-                    "--change", 'ENTRYPOINT ["/tmp/synced-env/bin/livingproof"]',
-                    "--change", 'CMD ["--help"]',
-                    cname, target_image,
-                ],
-                check=True,
-                capture_output=True,
-            )
-        finally:
-            runner(["docker", "rm", "-f", cname], check=False, capture_output=True)
+            info = json.loads(result.stdout.strip().splitlines()[-1])
+        except (subprocess.CalledProcessError, IndexError, ValueError) as exc:
+            raise SystemTestError("The candidate sync failed") from exc
+        expected_ver = info["verifier"]
+        lock_sha256 = info["lock_sha256"]
+        if not expected_ver:
+            raise SystemTestError("Expected one installed Verifier version from the candidate image")
         outputs = {
             "image": target_image,
             "verifier-version": expected_ver,
@@ -589,11 +476,6 @@ def main(argv: list[str] | None = None) -> int:
         "--expected-verifier", default=os.environ.get("EXPECTED_VERIFIER", "")
     )
 
-    p_floor = sub.add_parser("raised-floor-check")
-    p_floor.add_argument("--image", default=os.environ.get("IMAGE") or LOCAL_ARTIFACT_IMAGE)
-    p_floor.add_argument("--lock-rev", default=RAISED_FLOOR_LOCK_REV)
-    p_floor.add_argument("--requirement", default=RAISED_FLOOR_REQUIREMENT)
-
     p_chk = sub.add_parser("check-image")
     p_chk.add_argument("--image", default=os.environ.get("IMAGE", ""))
     p_chk.add_argument("--mock", default=os.environ.get("MOCK", "pass"))
@@ -657,9 +539,6 @@ def main(argv: list[str] | None = None) -> int:
                 run_attempt=args.run_attempt,
                 expected_verifier=args.expected_verifier,
             )
-        elif args.command == "raised-floor-check":
-            raised_floor_check(image=args.image, lock_rev=args.lock_rev,
-                               requirement=args.requirement)
         elif args.command == "check-image":
             if not args.image:
                 raise SystemTestError("--image is required")
