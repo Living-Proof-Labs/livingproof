@@ -62,7 +62,7 @@ jobs:
           python "$GITHUB_WORKSPACE/tools/pypi_release.py" \
             "$RUNNER_TEMP/release-distributions" --download > "$RUNNER_TEMP/pypi-checksums"
       - name: Check exact staged distribution metadata
-        uses: Living-Proof-Labs/pypi-action/.github/actions/check-pypi-metadata@5aa1bb9fed6832865728f2cb8bdd2824d6df99c9 # v1.3.1
+        uses: Living-Proof-Labs/pypi-action/.github/actions/check-pypi-metadata@51a2e3fc429949b665b2ba92b8b35376ac63d2e6 # v1.3.6
         with:
           packages-dir: ${{ runner.temp }}/release-distributions
       # The released development image that .devcontainer pins, not the runner's tools. Each
@@ -115,7 +115,7 @@ jobs:
           path: pypi-dist/
           merge-multiple: true
       - name: Recheck transferred bytes before publication
-        uses: Living-Proof-Labs/pypi-action/.github/actions/verify-pypi@5aa1bb9fed6832865728f2cb8bdd2824d6df99c9 # v1.3.1
+        uses: Living-Proof-Labs/pypi-action/.github/actions/verify-pypi@51a2e3fc429949b665b2ba92b8b35376ac63d2e6 # v1.3.6
         with:
           checksums: ${{ needs.prepare.outputs.checksums }}
       - name: Publish through the existing Trusted Publisher
