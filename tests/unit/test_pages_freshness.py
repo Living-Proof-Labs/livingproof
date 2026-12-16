@@ -112,7 +112,7 @@ def test_the_release_tag_reaches_the_deploy_job_from_the_builder():
 
 def test_every_publication_step_requires_the_latest_release():
     job = documentation_job()
-    assert '    concurrency:\n      group: github-pages\n' in job
+    assert '    concurrency:\n      group: repository-manual-pages\n' in job
     steps = re.split(r'^      - ', job.split('    steps:\n', 1)[1], flags=re.M)[1:]
     freshness = next(i for i, step in enumerate(steps) if 'id: freshness' in step)
     for step in steps[freshness + 1:]:
