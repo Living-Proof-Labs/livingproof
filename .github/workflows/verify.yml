@@ -429,8 +429,8 @@ jobs:
       - name: Assemble open PR previews
         uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@c7b79cc828e2a4745c448ab765589e02f8d8a821 # v2.1.1
         with:
-          workflows: '["Repository manual"]'
-          preview-workflow: manual.yml
+          workflows: '["Verify, package and release"]'
+          preview-workflow: verify.yml
           release-dir: ${{ runner.temp }}/merged-site
           output-dir: ${{ runner.temp }}/merged-site
       - name: Upload merged Pages artifact
