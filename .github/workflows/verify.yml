@@ -424,19 +424,16 @@ jobs:
           verify_readback name "$NAME_OUTCOME" "$NAME_RETRY_OUTCOME"
       - name: Extract release manual
         run: |
-          mkdir -p "${{ runner.temp }}/merged-site"
-          tar -xf "${{ steps.read_id.outcome == 'success' && steps.read_id.outputs.download-path || steps.read_id_retry.outputs.download-path }}/artifact.tar" -C "${{ runner.temp }}/merged-site"
+          set -euo pipefail
+          mkdir -p "${{ runner.temp }}/release-manual"
+          tar -xf "${{ steps.read_id.outcome == 'success' && steps.read_id.outputs.download-path || steps.read_id_retry.outputs.download-path }}/artifact.tar" -C "${{ runner.temp }}/release-manual"
+          test -f "${{ runner.temp }}/release-manual/index.html"
       - name: Assemble open PR previews
         uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@66e94a1c7d6c0baef0d7e52b4ec2034412286531 # v2.4.0
         with:
-          workflows: '["Verify, package and release"]'
+          main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: verify.yml
-          release-dir: ${{ runner.temp }}/merged-site
-          output-dir: ${{ runner.temp }}/merged-site
-      - name: Upload merged Pages artifact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
-        with:
-          path: ${{ runner.temp }}/merged-site
+          output-dir: ${{ runner.temp }}/combined-site
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
       # The live manual must show the latest release, not the tip of main: a non-releasing
       # commit (a Renovate devcontainer pin bump, #204) can land while this run builds, and a
