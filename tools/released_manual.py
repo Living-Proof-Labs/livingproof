@@ -72,7 +72,7 @@ def released_wheel_digest(record, wheel):
 
 def identity(version, commit, wheel=None):
     if os.environ.get('MANUAL_CHANNEL', 'preview') != 'release':
-        return {'channel': 'preview', 'version': version, 'release_tag': None}
+        return {'channel': 'preview', 'edition': 'preview', 'version': version, 'release_tag': None}
     tag = os.environ['RELEASE_TAG']
     if version != os.environ['RELEASE_VERSION'] or commit != os.environ['GITHUB_SHA']:
         raise ValueError('Manual package and verified release identity differ')
@@ -81,7 +81,7 @@ def identity(version, commit, wheel=None):
     if git('status', '--porcelain'):
         raise ValueError('Released manual requires a clean source checkout')
     digest = released_wheel_digest(record, wheel)
-    return {'channel': 'release', 'version': version, 'release_tag': tag,
+    return {'channel': 'release', 'edition': 'release', 'version': version, 'release_tag': tag,
             'release_wheel_sha256': digest}
 
 

@@ -116,7 +116,7 @@ def test_released_identity_requires_matching_package_and_clean_tree(release, mon
     digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
     record['assets'] = [{'name': wheel.name, 'digest': f'sha256:{digest}'}]
     assert manual.identity('1.2.3', commit, wheel) == {
-        'channel': 'release', 'version': '1.2.3', 'release_tag': 'v1.2.3',
+        'channel': 'release', 'edition': 'release', 'version': '1.2.3', 'release_tag': 'v1.2.3',
         'release_wheel_sha256': digest}
     with pytest.raises(ValueError, match='package'):
         manual.identity('0.0.0', commit)

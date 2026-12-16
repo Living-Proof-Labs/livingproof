@@ -151,12 +151,15 @@ jobs:
             artifacts/feature-tests.xml
           if-no-files-found: error
           retention-days: 14
+      - name: Archive PR manual preview site
+        if: ${{ github.event_name == 'pull_request' && matrix.architecture == 'amd64' && hashFiles('artifacts/docs/html/index.html') != '' }}
+        run: tar --dereference --hard-dereference -C artifacts/docs/html -cf "$RUNNER_TEMP/pr-preview.tar" .
       - name: Upload PR manual preview artifact
         if: ${{ github.event_name == 'pull_request' && matrix.architecture == 'amd64' && hashFiles('artifacts/docs/html/index.html') != '' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: repository-manual-preview-${{ github.event.pull_request.number }}
-          path: artifacts/docs/html
+          name: pr-preview-site
+          path: ${{ runner.temp }}/pr-preview.tar
           retention-days: 14
           if-no-files-found: error
       - name: Link browsable documentation artifact

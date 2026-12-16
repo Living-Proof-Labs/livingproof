@@ -22,11 +22,14 @@ def execute(script, env):
     ({'GITHUB_RUN_ATTEMPT': '2'}, True),  # deploy-only retry reuses successful builder
     ({'MANUAL_ID': ''}, False), ({'MANUAL_ID': '12,13'}, False),
     ({'MANUAL_ATTEMPT': '0'}, False), ({'MANUAL_ATTEMPT': '2'}, False),
-    ({'MANUAL_NAME': 'github-pages-999-1'}, False),
-    ({'MANUAL_NAME': 'github-pages-123-2'}, False),
+    ({'MANUAL_TAG': 'v9.9.9'}, False), ({'GITHUB_SHA': 'c' * 40}, False),
+    ({'MANUAL_NAME': f"github-pages-v1.2.3-{'b' * 40}-999-1"}, False),
+    ({'MANUAL_NAME': f"github-pages-v1.2.3-{'b' * 40}-123-2"}, False),
     ({'MANUAL_DIGEST': 'invalid'}, False)])
 def test_run_attempt_native_identity_gate(change, success):
-    env = {'MANUAL_ID': '456', 'MANUAL_NAME': 'github-pages-123-1',
+    sha = 'b' * 40
+    env = {'MANUAL_ID': '456', 'MANUAL_TAG': 'v1.2.3', 'GITHUB_SHA': sha,
+           'MANUAL_NAME': f'github-pages-v1.2.3-{sha}-123-1',
            'MANUAL_ATTEMPT': '1', 'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '1',
            'MANUAL_DIGEST': 'a' * 64, **change}
     result = execute(DEPLOY['steps'][0]['run'], env)
@@ -90,7 +93,32 @@ def test_builder_has_no_write_scopes_and_deploy_has_no_checkout_or_repo_executio
     for forbidden in ('docker ', 'task ', 'python ', 'uv ', 'npm ', 'tools/', 'source '):
         assert forbidden not in scripts
     assert steps[-2]['id'] == 'freshness'  # last operation immediately before deployment
-    assert steps[-1]['if'] == "steps.freshness.outputs.current == 'true'"
+    assert steps[-1]['if'] == "steps.freshness.outputs.current == 'true' && steps.assemble.outputs.published == 'true'"
+
+
+def test_pr_preview_and_release_bundle_contracts():
+    builder_steps = JOBS['stable-manual']['steps']
+    package = next(s for s in builder_steps if s.get('id') == 'package')
+    assert "assert provenance['edition'] == 'release'" in package['run']
+    assert 'github-pages-${RELEASE_TAG}-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}' in package['run']
+    upload = next(s for s in builder_steps if s.get('id') == 'pages')
+    assert upload['with']['retention-days'] == 90
+
+    proof = JOBS['manual-preview-proof']
+    assert 'deploy-pages' not in '\n'.join(s.get('uses', '') for s in proof['steps'])
+    assert 'pr/index.html' in '\n'.join(s.get('run', '') for s in proof['steps'])
+
+    packages = Path(__file__).resolve().parents[2] / '.github/workflows/packages.yml'
+    packages_yaml = packages.read_text()
+    assert 'pr-preview.tar' in packages_yaml
+    assert 'name: pr-preview-site' in packages_yaml
+
+    previews = (Path(__file__).resolve().parents[2] / '.github/workflows/manual-previews.yml').read_text()
+    assert 'v2.4.1' in previews
+    assert 'preview-workflow: verify.yml' in previews
+    assert 'release-workflow: verify.yml' in previews
+    assert "allow-missing-release-bundle: 'true'" in previews
+    assert "steps.assemble.outputs.published == 'true'" in previews
 
 
 def test_native_id_name_digest_are_outputs_of_the_same_immutable_upload():
