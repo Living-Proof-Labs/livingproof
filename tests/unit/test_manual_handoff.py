@@ -83,7 +83,6 @@ def test_builder_has_no_write_scopes_and_deploy_has_no_checkout_or_repo_executio
     actions = [s['uses'].split('@')[0] for s in steps if 'uses' in s]
     assert actions == ['actions/download-artifact'] * 4 + [
         'Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews',
-        'actions/upload-pages-artifact',
         'actions/configure-pages',
         'actions/deploy-pages',
     ]
