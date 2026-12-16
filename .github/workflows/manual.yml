@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+name: Repository manual
+on:
+  pull_request:
+    types: [closed]
+permissions:
+  contents: read
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - run: echo "PR closed; manual-previews will clean up its preview"

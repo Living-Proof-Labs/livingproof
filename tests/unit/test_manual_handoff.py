@@ -76,15 +76,19 @@ def test_builder_has_no_write_scopes_and_deploy_has_no_checkout_or_repo_executio
     builder = JOBS['stable-manual']
     assert builder['permissions'] == {'contents': 'read'}
     assert 'environment' not in builder and 'concurrency' not in builder
-    assert DEPLOY['permissions'] == {'pages': 'write', 'id-token': 'write'}
-    assert DEPLOY['concurrency'] == {'group': 'github-pages', 'cancel-in-progress': False}
+    assert DEPLOY['permissions'] == {'actions': 'read', 'pages': 'write', 'id-token': 'write'}
+    assert DEPLOY['concurrency'] == {'group': 'repository-manual-pages', 'cancel-in-progress': False}
     assert DEPLOY['needs'] == 'stable-manual'
     steps = DEPLOY['steps']
     actions = [s['uses'].split('@')[0] for s in steps if 'uses' in s]
     assert actions == ['actions/download-artifact'] * 4 + [
-        'actions/configure-pages', 'actions/deploy-pages']
+        'Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews',
+        'actions/upload-pages-artifact',
+        'actions/configure-pages',
+        'actions/deploy-pages',
+    ]
     scripts = '\n'.join(s.get('run', '') for s in steps)
-    for forbidden in ('docker ', 'task ', 'python ', 'uv ', 'npm ', 'tools/', 'tar -', 'source '):
+    for forbidden in ('docker ', 'task ', 'python ', 'uv ', 'npm ', 'tools/', 'source '):
         assert forbidden not in scripts
     assert steps[-2]['id'] == 'freshness'  # last operation immediately before deployment
     assert steps[-1]['if'] == "steps.freshness.outputs.current == 'true'"
@@ -111,4 +115,4 @@ def test_native_id_name_digest_are_outputs_of_the_same_immutable_upload():
         assert retry['if'] == f"steps.read_{kind}.outcome == 'failure'"
         assert set(initial['with']) & {'artifact-ids', 'name'} == {field}
         assert set(retry['with']) & {'artifact-ids', 'name'} == {field}
-    assert DEPLOY['steps'][-1]['with']['artifact_name'] == '${{ needs.stable-manual.outputs.artifact-name }}'
+    assert DEPLOY['steps'][-1]['uses'].startswith('actions/deploy-pages@')

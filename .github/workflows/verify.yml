@@ -342,10 +342,11 @@ jobs:
     needs: stable-manual
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       pages: write
       id-token: write
     concurrency:
-      group: github-pages
+      group: repository-manual-pages
       cancel-in-progress: false
     environment:
       name: github-pages
@@ -421,6 +422,21 @@ jobs:
           }
           verify_readback id "$ID_OUTCOME" "$ID_RETRY_OUTCOME"
           verify_readback name "$NAME_OUTCOME" "$NAME_RETRY_OUTCOME"
+      - name: Extract release manual
+        run: |
+          mkdir -p "${{ runner.temp }}/merged-site"
+          tar -xf "${{ steps.read_id.outcome == 'success' && steps.read_id.outputs.download-path || steps.read_id_retry.outputs.download-path }}/artifact.tar" -C "${{ runner.temp }}/merged-site"
+      - name: Assemble open PR previews
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@c7b79cc828e2a4745c448ab765589e02f8d8a821 # v2.1.1
+        with:
+          workflows: '["Verify, package and release"]'
+          preview-workflow: verify.yml
+          release-dir: ${{ runner.temp }}/merged-site
+          output-dir: ${{ runner.temp }}/merged-site
+      - name: Upload merged Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/merged-site
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
       # The live manual must show the latest release, not the tip of main: a non-releasing
       # commit (a Renovate devcontainer pin bump, #204) can land while this run builds, and a
@@ -455,8 +471,6 @@ jobs:
         if: steps.freshness.outputs.current == 'true'
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
-        with:
-          artifact_name: ${{ needs.stable-manual.outputs.artifact-name }}
   release-boundary:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04

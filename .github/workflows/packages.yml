@@ -151,6 +151,14 @@ jobs:
             artifacts/feature-tests.xml
           if-no-files-found: error
           retention-days: 14
+      - name: Upload PR manual preview artifact
+        if: ${{ github.event_name == 'pull_request' && matrix.architecture == 'amd64' && hashFiles('artifacts/docs/html/index.html') != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: repository-manual-preview-${{ github.event.pull_request.number }}
+          path: artifacts/docs/html
+          retention-days: 14
+          if-no-files-found: error
       - name: Link browsable documentation artifact
         if: ${{ !cancelled() && steps.documentation.outputs.artifact-url != '' }}
         env:
