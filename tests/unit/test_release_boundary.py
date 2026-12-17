@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A development-container pin bump does not cut a release, so main stops moving (#204)."""
+"""Shared image pin-only merges do not produce another image release."""
 import importlib.util
 import json
 from pathlib import Path
@@ -13,6 +13,7 @@ sys.modules[spec.name] = BOUNDARY
 spec.loader.exec_module(BOUNDARY)
 
 DIGEST = 'ab' * 32
+RUNTIME_SOURCE = '.github/actions/system-test/system_test.py'
 
 
 def _config(version, digest=DIGEST, **extra):
@@ -36,6 +37,8 @@ class Repository:
         self.git('config', 'user.name', 'dev')
         (path / '.devcontainer').mkdir()
         self.write('.devcontainer/devcontainer.json', _config('2.7.0'))
+        (path / RUNTIME_SOURCE).parent.mkdir(parents=True)
+        self.write(RUNTIME_SOURCE, _runtime('2.7.0'))
         self.write('src.py', 'print(1)\n')
         self.commit('feat: the release')
         self.git('tag', 'v2.7.1')
@@ -63,6 +66,66 @@ class Repository:
 
 def _pin(version):
     return {'.devcontainer__devcontainer.json': _config(version, digest='cd' * 32)}
+
+
+def _runtime(version, digest=DIGEST, image="ghcr.io/living-proof-labs/livingproof"):
+    return (
+        "# A pinned image used by the default runtime.\n"
+        "DEFAULT_IMAGE_REF = (\n"
+        f'    "{image}:{version}"\n'
+        f'    "@sha256:{digest}"\n'
+        ")\n"
+        'DEFAULT_IMAGE_PLATFORMS = ("linux/amd64", "linux/arm64")\n'
+    )
+
+
+def _runtime_pin(text):
+    return {RUNTIME_SOURCE.replace("/", "__"): text}
+
+
+def test_default_runtime_pin_bump_after_a_release_needs_no_release(tmp_path):
+    repo = Repository(tmp_path / "repo")
+    repo.merge("chore(deps): bump default runtime", **_runtime_pin(_runtime("2.7.1", "cd" * 32)))
+    result = BOUNDARY.classify(cwd=repo.path)
+    assert result["release_needed"] is False, result
+
+
+def test_consecutive_runtime_and_development_pin_merges_need_no_release(tmp_path):
+    repo = Repository(tmp_path / "repo")
+    repo.merge("chore(deps): bump development image", **_pin("2.7.1"))
+    repo.merge("chore(deps): bump default runtime", **_runtime_pin(_runtime("2.7.1", "cd" * 32)))
+    assert BOUNDARY.classify(cwd=repo.path)["release_needed"] is False
+
+
+def test_other_changes_in_the_runtime_file_still_release(tmp_path):
+    repo = Repository(tmp_path / "repo")
+    runtime = _runtime("2.7.1", "cd" * 32).replace('"linux/arm64"', '"linux/s390x"')
+    repo.merge("chore(deps): bump default runtime and change supported platforms", **_runtime_pin(runtime))
+    assert BOUNDARY.classify(cwd=repo.path)["release_needed"] is True
+
+
+def test_runtime_pin_from_an_unexpected_image_still_releases(tmp_path):
+    repo = Repository(tmp_path / "repo")
+    runtime = _runtime("2.7.1", "cd" * 32, image="ghcr.io/other/livingproof")
+    repo.merge("chore(deps): change runtime image", **_runtime_pin(runtime))
+    assert BOUNDARY.classify(cwd=repo.path)["release_needed"] is True
+
+
+def test_runtime_tag_only_or_digest_only_change_still_releases(tmp_path):
+    for name, runtime in (
+        ("tag", _runtime("2.7.1")),
+        ("digest", _runtime("2.7.0", "cd" * 32)),
+    ):
+        repo = Repository(tmp_path / name)
+        repo.merge("chore(deps): incomplete runtime pin", **_runtime_pin(runtime))
+        assert BOUNDARY.classify(cwd=repo.path)["release_needed"] is True
+
+
+def test_real_release_after_the_runtime_pin_bump_still_releases(tmp_path):
+    repo = Repository(tmp_path / "repo")
+    repo.merge("chore(deps): bump default runtime", **_runtime_pin(_runtime("2.7.1", "cd" * 32)))
+    repo.merge("fix: change runtime behavior", **{"src.py": "print(2)\n"})
+    assert BOUNDARY.classify(cwd=repo.path)["release_needed"] is True
 
 
 def test_a_pin_bump_after_a_release_needs_no_release(tmp_path):

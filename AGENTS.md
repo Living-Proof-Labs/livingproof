@@ -17,9 +17,10 @@ Documentation adoption uses the version linked above. Current rendered manuals,
 documentation home and source-directory links are reading-navigation exceptions
 only; executable dependencies and release workflows retain their existing pins.
 
-Release exception to the pinned shared maintenance-release default (#204): a merge that
-changes only the development-container image pin in `.devcontainer/devcontainer.json` runs
-normal verification but does not cut a release (`tools/release_boundary.py`). Each release
-publishes a new development image and Renovate then bumps that pin, so releasing for it looped
-and kept main moving, which made the Pages deploy skip as stale. Any other change, including
-other edits to that file, still releases.
+Release exception to the pinned shared maintenance-release default (#204): a
+merge that changes only the development image pin in
+`.devcontainer/devcontainer.json` or the default runtime tag and digest in
+`.github/actions/system-test/system_test.py` runs normal verification without
+cutting a release (`tools/release_boundary.py`). Releasing for an already
+published image pin creates another image bump and can keep main moving enough
+for Pages deployment to be skipped as stale. Any other change still releases.
