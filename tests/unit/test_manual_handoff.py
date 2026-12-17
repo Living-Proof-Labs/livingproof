@@ -88,7 +88,7 @@ def test_builder_has_no_write_scopes_and_deploy_has_no_checkout_or_repo_executio
     assert actions == ['actions/download-artifact'] * 4 + [
         'Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews',
         'actions/configure-pages',
-        'actions/deploy-pages',
+        'Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages',
     ]
     scripts = '\n'.join(s.get('run', '') for s in steps)
     for forbidden in ('docker ', 'task ', 'python ', 'uv ', 'npm ', 'tools/', 'source '):
@@ -153,4 +153,7 @@ def test_native_id_name_digest_are_outputs_of_the_same_immutable_upload():
         assert retry['if'] == f"steps.read_{kind}.outcome == 'failure'"
         assert set(initial['with']) & {'artifact-ids', 'name'} == {field}
         assert set(retry['with']) & {'artifact-ids', 'name'} == {field}
-    assert DEPLOY['steps'][-1]['uses'].startswith('actions/deploy-pages@')
+    assert DEPLOY['steps'][-1]['uses'].startswith(
+        'Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@'
+    )
+    assert not DEPLOY['steps'][-1]['uses'].startswith('actions/deploy-pages@')

@@ -30,11 +30,11 @@ jobs:
     steps:
       - name: Resolve latest released manual
         id: release
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@7d4190629b28fea1f8a0f06908ad7fd23e6a4d3b # v2.4.3
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/resolve-latest-release@d63892a3d2549c6e33910d9dae64e5a5d989ad8e # v2.4.6
 
       - name: Assemble open PR previews over latest release
         id: assemble
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@7d4190629b28fea1f8a0f06908ad7fd23e6a4d3b # v2.4.3
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@d63892a3d2549c6e33910d9dae64e5a5d989ad8e # v2.4.6
         with:
           preview-workflow: verify.yml
           release-workflow: verify.yml
@@ -42,8 +42,11 @@ jobs:
           release-commit: ${{ steps.release.outputs.commit }}
           allow-missing-release-bundle: 'true'
           output-dir: ${{ runner.temp }}/combined-site
+          artifact-name: github-pages-${{ github.run_attempt }}
 
       - name: Deploy Pages
         if: steps.assemble.outputs.published == 'true'
         id: deployment
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@d63892a3d2549c6e33910d9dae64e5a5d989ad8e # v2.4.6
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
