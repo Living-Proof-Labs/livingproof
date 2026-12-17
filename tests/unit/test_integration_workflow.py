@@ -632,7 +632,10 @@ def test_pypi_handoff_does_not_depend_on_published_image():
 
 def test_verification_gate_stays_fail_closed_without_published_image():
     gate = yaml.safe_load(WORKFLOW.read_text())["jobs"]["verification-gate"]
-    assert _needs(gate) == ["verify", "development", "integration", "default-image", "sync-raised-floor"]
+    assert _needs(gate) == [
+        "verify", "development", "integration", "default-image", "sync-raised-floor",
+        "system-test-overlay",
+    ]
     assert gate["env"]["ALLOWED_SKIPS"] == "{}"
     assert "published-image" not in _gate_program()
     skips = gate["env"]["ALLOWED_SKIPS"]
@@ -1306,3 +1309,32 @@ def test_default_image_job_resolves_the_shared_default_and_gates_verification():
     assert runs == ["python3 .github/actions/system-test/system_test.py check-default-image"]
     for match in USES.finditer(_job_text("default-image")):
         assert re.fullmatch(r"[0-9a-f]{40}", match["ref"]), match.group(0)
+
+
+def test_system_test_overlay_covers_all_cases_and_gates_verification():
+    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+    job = jobs["system-test-overlay"]
+    assert "system-test-overlay" in _needs(jobs["verification-gate"])
+    assert job["permissions"] == {"contents": "read"}
+    assert _needs(job) == ["verify"]
+    prep_steps = [
+        step
+        for step in job["steps"]
+        if step.get("uses") == "./.github/actions/system-test"
+        and step.get("with", {}).get("step") == "prepare-image"
+    ]
+    assert [step["id"] for step in prep_steps] == [
+        "overlay-t1",
+        "overlay-g1",
+        "overlay-go1",
+        "overlay-run-integrity",
+    ]
+    for step in prep_steps:
+        assert step["with"]["base-image"] == "${{ steps.base-image.outputs.image }}"
+        assert step["with"]["wheel-dir"].startswith("${{ runner.temp }}/overlay-cases/")
+    runs = "\n".join(step.get("run", "") for step in job["steps"])
+    for case in ("t1", "g1", "go1", "run-integrity"):
+        assert f"verify {case} " in runs
+    for match in USES.finditer(_job_text("system-test-overlay")):
+        assert re.fullmatch(r"[0-9a-f]{40}", match["ref"]), match.group(0)
+

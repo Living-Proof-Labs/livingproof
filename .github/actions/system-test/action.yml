@@ -5,7 +5,11 @@ description: >-
   own commit without checking out Living-Proof-Labs/livingproof in the caller workspace.
 inputs:
   step:
-    description: Helper step to run (plan, stage-inputs, load-image, prepare-image, setup-shim, check-image, stage-config, verify-verdict, verify-run, verify-report, record).
+    description: >-
+      Helper step to run (plan, stage-inputs, load-image, prepare-image, setup-shim,
+      check-image, stage-config, verify-verdict, verify-run, verify-report, record).
+      In prepare-image, pass wheel-dir (with SHA256SUMS) to overlay wheels onto base-image
+      via docker commit instead of syncing candidate-artifact against uv.lock.
     required: true
   image-artifact:
     required: false
@@ -17,6 +21,26 @@ inputs:
     required: false
     default: ''
   base-image:
+    required: false
+    default: ''
+  wheel-dir:
+    description: Directory holding candidate wheel(s) and SHA256SUMS to overlay onto base-image.
+    required: false
+    default: ''
+  post-install:
+    description: Optional shell command run inside the container after installing wheels from wheel-dir.
+    required: false
+    default: ''
+  writable-dirs:
+    description: Optional whitespace-separated literal absolute paths created with mode 1777 after post-install.
+    required: false
+    default: ''
+  env:
+    description: Optional newline-separated KEY=VALUE variables set for post-install and persisted in the committed image.
+    required: false
+    default: ''
+  target-image:
+    description: Optional Docker image tag for the committed overlay image.
     required: false
     default: ''
   image:
@@ -114,6 +138,11 @@ runs:
         IMAGE_REF: ${{ inputs.image-ref }}
         CANDIDATE_ARTIFACT: ${{ inputs.candidate-artifact }}
         BASE_IMAGE: ${{ inputs.base-image }}
+        WHEEL_DIR: ${{ inputs.wheel-dir }}
+        POST_INSTALL: ${{ inputs.post-install }}
+        WRITABLE_DIRS: ${{ inputs.writable-dirs }}
+        OVERLAY_ENV: ${{ inputs.env }}
+        TARGET_IMAGE: ${{ inputs.target-image }}
         IMAGE: ${{ inputs.image }}
         MOCK: ${{ inputs.mock }}
         SIM: ${{ inputs.sim }}

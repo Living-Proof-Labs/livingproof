@@ -222,6 +222,17 @@ installed `livingproof-verifier` is not the `expected-verifier-version` the call
 decisions are `livingproof system-test plan`, `require-simulator` and `require-verifier`, which the
 workflow runs in the image. Callers that pass none of these inputs run the mock cases as before.
 
+Repositories that only need to layer a candidate robot or evaluator wheel onto a released
+runtime image without a per-repository `Dockerfile` can invoke `.github/actions/system-test`
+directly with `step: prepare-image`, `base-image`, and `wheel-dir` (plus optional `env`,
+`post-install`, and `writable-dirs`). The `livingproof.image_overlay` module verifies `SHA256SUMS`,
+installs the wheel(s) offline with `pip install --no-deps --no-index --force-reinstall`, runs
+`pip check`, executes `post-install`, creates `1777` writable directories, commits the image via
+`docker commit` with the base image's `ENTRYPOINT` and `CMD` preserved, and outputs the image
+name for `step: setup-shim`. The CLI exposes the same entry point as
+`livingproof system-test overlay-image`, and action details live in
+`.github/actions/system-test/README.md`.
+
 The `livingproof` command that runs the image also tells the verifier which image it is in,
 so a verifier that reads these variables can record `provenance.image` in `run.json`. The image
 sets `LIVINGPROOF_IMAGE_VERSION` to its own version (the runtime and development targets both

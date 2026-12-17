@@ -146,6 +146,64 @@ def test_prepare_image_without_candidate_queries_base_image(tmp_path, monkeypatc
     }
 
 
+def test_prepare_image_wheel_dir_forwards_to_overlay_script_without_uv(tmp_path, monkeypatch):
+    out = tmp_path / "gh_output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.setattr(system_test.shutil, "which", lambda name: None)
+
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        if "require-verifier" in cmd:
+            return SimpleNamespace(returncode=0, stdout="20.6.0\n")
+        payload = {
+            "image": "livingproof-system-test:overlay-7-1-abcdef123456",
+            "base_image": "base:tag",
+            "wheels": ["lpl_t1-1.0.0-py3-none-any.whl"],
+            "wheel_sha256": {"lpl_t1-1.0.0-py3-none-any.whl": "ab" * 32},
+            "manifest_sha256": "cd" * 32,
+            "verifier": "20.6.0",
+        }
+        return SimpleNamespace(returncode=0, stdout=json.dumps(payload) + "\n")
+
+    result = system_test.prepare_image(
+        base_image="base:tag",
+        wheel_dir=str(tmp_path / "t1-wheel"),
+        post_install="python -m lpl_t1.runtime /opt/t1",
+        writable_dirs="/opt/t1/.cache",
+        overlay_env="LIVINGPROOF_BOOSTER_T1_ROOT=/opt/t1",
+        expected_verifier="20.6.0",
+        run_id="7",
+        run_attempt="1",
+        runner=fake_run,
+    )
+    assert result == {
+        "image": "livingproof-system-test:overlay-7-1-abcdef123456",
+        "verifier-version": "20.6.0",
+        "wheel-name": "lpl_t1-1.0.0-py3-none-any.whl",
+        "wheel-sha256": "ab" * 32,
+    }
+    overlay_cmd, verify_cmd = calls
+    assert overlay_cmd[:3] == [sys.executable, "-I", str(system_test.OVERLAY_SCRIPT)]
+    assert "--base-image=base:tag" in overlay_cmd
+    assert f"--wheel-dir={tmp_path / 't1-wheel'}" in overlay_cmd
+    assert "--post-install=python -m lpl_t1.runtime /opt/t1" in overlay_cmd
+    assert "--writable-dirs=/opt/t1/.cache" in overlay_cmd
+    assert "--env=LIVINGPROOF_BOOSTER_T1_ROOT=/opt/t1" in overlay_cmd
+    assert "require-verifier" in verify_cmd
+    assert f"image={result['image']}" in out.read_text()
+
+
+def test_prepare_image_rejects_candidate_artifact_combined_with_wheel_dir(tmp_path):
+    with pytest.raises(system_test.SystemTestError, match="Cannot pass both"):
+        system_test.prepare_image(
+            base_image="base:tag",
+            candidate_artifact="cand",
+            wheel_dir=str(tmp_path),
+        )
+
+
 def test_check_image_resolves_descriptor(tmp_path, monkeypatch):
     out = tmp_path / "gh_output"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))
