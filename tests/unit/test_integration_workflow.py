@@ -762,6 +762,7 @@ def test_shim_runs_image_with_same_path_mounts(tmp_path):
         "GITHUB_PATH": str(github_path),
         "DOCKER_RECORD": str(record),
     }
+    env.pop("GITHUB_OUTPUT", None)
     subprocess.run(["bash", str(ACTION_DIR / "image_cli_shim.sh")], check=True, env=env)
     bindir = runner / "image-bin"
     assert github_path.read_text().splitlines() == [str(bindir)]
@@ -793,6 +794,7 @@ def test_shim_runs_image_with_same_path_mounts(tmp_path):
         "-e", "LIVINGPROOF_VERIFIER_RESULT_FILE",
         "-e", "LIVINGPROOF_VERIFIER_COMMIT",
         "-e", "LIVINGPROOF_VERIFIER_CI_RUN_URL",
+        "-e", "GITHUB_OUTPUT",
         "-v", f"{workspace}:{workspace}:ro",
         "-v", f"{runner}:{runner}",
         "-w", os.getcwd(),
@@ -924,6 +926,7 @@ def _container_env_from_shim(tmp_path, caller_env):
         "GITHUB_PATH": str(tmp_path / "github-path"),
         "DOCKER_RECORD": str(record),
     }
+    env.pop("GITHUB_OUTPUT", None)
     subprocess.run(["bash", str(ACTION_DIR / "image_cli_shim.sh")], check=True, env=env)
     later = {**env, **caller_env, "PATH": f"{runner / 'image-bin'}{os.pathsep}{env['PATH']}"}
     subprocess.run(["livingproof", "verifier", "run"], check=True, env=later)
@@ -958,6 +961,70 @@ def test_the_shim_passes_the_media_and_robot_timeout_settings_into_the_container
 def test_the_shim_passes_no_media_or_robot_timeout_the_caller_did_not_set(tmp_path):
     container = _container_env_from_shim(tmp_path, {})
     assert not {"LIVINGPROOF_VERIFIER_MEDIA", "LIVINGPROOF_VERIFIER_ROBOT_TIMEOUT"} & set(container)
+
+
+def test_the_shim_forwards_github_output_and_result_file_into_the_container(tmp_path):
+    runner_output = tmp_path / "runner" / "_runner_file_commands" / "set_output"
+    caller_env = {
+        "GITHUB_OUTPUT": str(runner_output),
+        "LIVINGPROOF_VERIFIER_RESULT_FILE": str(tmp_path / "runner" / "result.json"),
+    }
+    container = _container_env_from_shim(tmp_path, caller_env)
+    assert container["GITHUB_OUTPUT"] == str(runner_output)
+    assert container["LIVINGPROOF_VERIFIER_RESULT_FILE"] == caller_env["LIVINGPROOF_VERIFIER_RESULT_FILE"]
+
+
+def test_the_shim_passes_no_github_output_the_caller_did_not_set(tmp_path):
+    container = _container_env_from_shim(tmp_path, {})
+    assert "GITHUB_OUTPUT" not in container
+
+
+@pytest.mark.parametrize("location", ["runner_temp", "outside_temp", "workspace"])
+def test_shim_mounts_github_output_rw_when_outside_runner_temp_or_in_workspace(tmp_path, location):
+    workspace = tmp_path / "workspace"
+    runner = tmp_path / "runner"
+    bin_dir = tmp_path / "bin"
+    for folder in (workspace, runner, bin_dir):
+        folder.mkdir()
+    record = tmp_path / "docker-args"
+    docker = bin_dir / "docker"
+    docker.write_text('#!/bin/sh\nprintf \'%s\\0\' "$@" > "$DOCKER_RECORD"\n')
+    docker.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "IMAGE": "ghcr.io/living-proof-labs/livingproof:0.0.0-amd64",
+        "GITHUB_WORKSPACE": str(workspace),
+        "RUNNER_TEMP": str(runner),
+        "GITHUB_PATH": str(tmp_path / "github-path"),
+        "DOCKER_RECORD": str(record),
+    }
+    env.pop("GITHUB_OUTPUT", None)
+    subprocess.run(["bash", str(ACTION_DIR / "image_cli_shim.sh")], check=True, env=env)
+    if location == "runner_temp":
+        output_path = runner / "_runner_file_commands" / "set_output"
+    elif location == "outside_temp":
+        output_path = tmp_path / "external" / "github-output"
+    else:
+        output_path = workspace / "github-output"
+    subprocess.run(
+        ["livingproof", "verifier", "run"],
+        check=True,
+        env={
+            **env,
+            "PATH": f"{runner / 'image-bin'}{os.pathsep}{env['PATH']}",
+            "GITHUB_OUTPUT": str(output_path),
+        },
+    )
+    recorded = [part.decode() for part in record.read_bytes().split(b"\0") if part]
+    mounts = [recorded[i + 1] for i, arg in enumerate(recorded) if arg == "-v"]
+    assert f"{workspace}:{workspace}:ro" in mounts
+    assert f"{runner}:{runner}" in mounts
+    if location == "runner_temp":
+        assert mounts == [f"{workspace}:{workspace}:ro", f"{runner}:{runner}"]
+    else:
+        assert output_path.is_file()
+        assert mounts[-1] == f"{output_path.resolve()}:{output_path.resolve()}"
 
 
 # The simulator cells (#294). Both workflows pass `sim: mock` next to `robot: mock` and
