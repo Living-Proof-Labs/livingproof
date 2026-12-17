@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Keep a development-container pin bump from cutting a release (#204).
+"""Keep pin-only updates of this repository's own images from cutting another release.
 
-Each release publishes a new development image, and Renovate then bumps the image pin in
-`.devcontainer/devcontainer.json`. That bump changes nothing a consumer installs, but the
-shared semantic-release policy cut a patch release for it, which published another image, and
-so on. The moving main also made the current-main guard skip the Pages deploy every time.
+A release publishes both runtime and development images. Updating references to those
+already-published images should not trigger an endless series of image releases.
 """
 
 import json
@@ -14,13 +12,23 @@ import subprocess
 from pathlib import Path
 
 DEVCONTAINER = ".devcontainer/devcontainer.json"
+SYSTEM_TEST = ".github/actions/system-test/system_test.py"
 IMAGE = re.compile(
     r"ghcr\.io/living-proof-labs/livingproof:[0-9]+\.[0-9]+\.[0-9]+-development@sha256:[0-9a-f]{64}"
 )
 
+RUNTIME_IMAGE = re.compile(
+    r'^DEFAULT_IMAGE_REF = \(\n'
+    r'    "ghcr\.io/living-proof-labs/livingproof:(?P<tag>[0-9]+\.[0-9]+\.[0-9]+)"\n'
+    r'    "@sha256:(?P<digest>[0-9a-f]{64})"\n'
+    r'\)$',
+    re.MULTILINE,
+)
 
-def git(*args, cwd=None):
-    return subprocess.check_output(["git", *args], cwd=cwd, text=True).strip()
+
+def git(*args, cwd=None, strip=True):
+    output = subprocess.check_output(["git", *args], cwd=cwd).decode("utf-8")
+    return output.strip() if strip else output
 
 
 def pin_only(before, after):
@@ -31,6 +39,21 @@ def pin_only(before, after):
     except (KeyError, TypeError, ValueError, AttributeError):
         return False
     return all(IMAGE.fullmatch(image) for image in images) and old == new
+
+
+def runtime_pin_only(before, after):
+    """Allow only the paired tag and digest update in the canonical default reference."""
+    old_pins = list(RUNTIME_IMAGE.finditer(before))
+    new_pins = list(RUNTIME_IMAGE.finditer(after))
+    if len(old_pins) != 1 or len(new_pins) != 1:
+        return False
+    old, new = old_pins[0], new_pins[0]
+    return (
+        old["tag"] != new["tag"]
+        and old["digest"] != new["digest"]
+        and before[:old.start()] == after[:new.start()]
+        and before[old.end():] == after[new.end():]
+    )
 
 
 def classify(head="HEAD", cwd=None):
@@ -49,16 +72,20 @@ def classify(head="HEAD", cwd=None):
         for commit in commits:
             parent = git("rev-parse", f"{commit}^1", cwd=cwd)
             paths = git("diff", "--name-only", parent, commit, cwd=cwd).splitlines()
-            if paths != [DEVCONTAINER]:
-                result["reason"] = "Unreleased changes extend beyond the devcontainer image pin."
-                return result
-            before = git("show", f"{parent}:{DEVCONTAINER}", cwd=cwd)
-            after = git("show", f"{commit}:{DEVCONTAINER}", cwd=cwd)
-            if not pin_only(before, after):
-                result["reason"] = "The devcontainer change is more than the image pin."
-                return result
-        result.update(release_needed=False, reason="Only the devcontainer image pin changed.")
-    except subprocess.CalledProcessError:
+            if paths == [DEVCONTAINER]:
+                before = git("show", f"{parent}:{DEVCONTAINER}", cwd=cwd)
+                after = git("show", f"{commit}:{DEVCONTAINER}", cwd=cwd)
+                if pin_only(before, after):
+                    continue
+            elif paths == [SYSTEM_TEST] and not git("diff", "--summary", parent, commit, cwd=cwd):
+                before = git("show", f"{parent}:{SYSTEM_TEST}", cwd=cwd, strip=False)
+                after = git("show", f"{commit}:{SYSTEM_TEST}", cwd=cwd, strip=False)
+                if runtime_pin_only(before, after):
+                    continue
+            result["reason"] = "Unreleased changes extend beyond a supported image pin."
+            return result
+        result.update(release_needed=False, reason="Only supported image pins changed.")
+    except (subprocess.CalledProcessError, UnicodeError):
         result["reason"] = "History unavailable; retain normal release handling."
     return result
 
