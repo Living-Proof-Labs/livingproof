@@ -204,6 +204,43 @@ def test_prepare_image_rejects_candidate_artifact_combined_with_wheel_dir(tmp_pa
         )
 
 
+def test_prepare_image_wheel_dir_propagates_error_detail_and_multi_wheel(tmp_path, monkeypatch):
+    out = tmp_path / "gh_output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+
+    def multi_run(cmd, **kwargs):
+        payload = {
+            "image": "livingproof-system-test:overlay-8-1-abcdef123456",
+            "wheels": ["a-1.0-py3-none-any.whl", "b-2.0-py3-none-any.whl"],
+            "wheel_name": "a-1.0-py3-none-any.whl,b-2.0-py3-none-any.whl",
+            "wheel_sha256": {"a-1.0-py3-none-any.whl": "11" * 32, "b-2.0-py3-none-any.whl": "22" * 32},
+            "wheel_digest": "33" * 32,
+            "manifest_sha256": "33" * 32,
+            "verifier": "20.6.0",
+        }
+        return SimpleNamespace(returncode=0, stdout=json.dumps(payload) + "\n")
+
+    result = system_test.prepare_image(
+        base_image="base:tag",
+        wheel_dir=str(tmp_path),
+        runner=multi_run,
+    )
+    assert result["wheel-name"] == "a-1.0-py3-none-any.whl,b-2.0-py3-none-any.whl"
+    assert result["wheel-sha256"] == "33" * 32
+
+    def failing_run(cmd, **kwargs):
+        raise subprocess.CalledProcessError(
+            1, cmd, output="", stderr="ERROR: Checksum mismatch for pkg.whl"
+        )
+
+    with pytest.raises(system_test.SystemTestError, match="Checksum mismatch for pkg.whl"):
+        system_test.prepare_image(
+            base_image="base:tag",
+            wheel_dir=str(tmp_path),
+            runner=failing_run,
+        )
+
+
 def test_check_image_resolves_descriptor(tmp_path, monkeypatch):
     out = tmp_path / "gh_output"
     monkeypatch.setenv("GITHUB_OUTPUT", str(out))

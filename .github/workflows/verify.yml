@@ -173,7 +173,7 @@ jobs:
           wheel-dir: ${{ runner.temp }}/overlay-cases/t1
           env: |
             LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-booster-t1
-          post-install: python -m lpl_t1.runtime /opt/livingproof-booster-t1 --fetch --group playground --group menagerie
+          post-install: env -u LIVINGPROOF_BOOSTER_T1_ROOT python -m lpl_t1.runtime /opt/livingproof-booster-t1 --fetch --group playground --group menagerie
           writable-dirs: /opt/livingproof-booster-t1/.cache/t1-model
       - name: Put T1 overlaid image on PATH
         uses: ./.github/actions/system-test

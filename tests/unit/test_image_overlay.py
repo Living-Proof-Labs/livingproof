@@ -97,14 +97,44 @@ def test_verify_wheel_dir_rejects_missing_tampered_unlisted_or_unsafe_entries(tm
         image_overlay.verify_wheel_dir(d)
 
 
+def test_verify_wheel_dir_rejects_symlinks(tmp_path):
+    outside = tmp_path / "outside.whl"
+    outside.write_bytes(b"outside")
+
+    d1 = tmp_path / "sym-wheel"
+    d1.mkdir()
+    (d1 / "pkg-1.0-py3-none-any.whl").symlink_to(outside)
+    _write_sums(d1, ["pkg-1.0-py3-none-any.whl"])
+    with pytest.raises(image_overlay.ImageOverlayError, match="Refusing symlinked wheel"):
+        image_overlay.verify_wheel_dir(d1)
+
+    d2 = tmp_path / "sym-sums"
+    d2.mkdir()
+    real_sums = tmp_path / "REAL_SUMS"
+    real_sums.write_text(f"{'a' * 64}  pkg-1.0-py3-none-any.whl\n", encoding="utf-8")
+    (d2 / "pkg-1.0-py3-none-any.whl").write_bytes(b"wheel")
+    (d2 / "SHA256SUMS").symlink_to(real_sums)
+    with pytest.raises(image_overlay.ImageOverlayError, match="Refusing symlinked SHA256SUMS"):
+        image_overlay.verify_wheel_dir(d2)
+
+    d3 = tmp_path / "sym-sdist"
+    d3.mkdir()
+    (d3 / "pkg-1.0-py3-none-any.whl").write_bytes(b"wheel")
+    (d3 / "pkg-1.0.tar.gz").symlink_to(outside)
+    _write_sums(d3, ["pkg-1.0-py3-none-any.whl", "pkg-1.0.tar.gz"])
+    with pytest.raises(image_overlay.ImageOverlayError, match="Refusing symlinked artifact"):
+        image_overlay.verify_wheel_dir(d3)
+
+
 def test_parse_env_vars_and_writable_dirs_validate_inputs():
-    assert image_overlay.parse_env_vars("\nA=1\n\nB=hello=world\n") == {
+    assert image_overlay.parse_env_vars("\nA=1\r\n\nB=hello=world\n") == {
         "A": "1",
         "B": "hello=world",
     }
+    assert image_overlay.parse_env_vars("U=a\u2028b") == {"U": "a\u2028b"}
     assert image_overlay.docker_env_quote('a\\b"c$100') == '"a\\\\b\\"c\\$100"'
 
-    for bad in ("NO_EQUALS", "1BAD=x", "BAD-KEY=x"):
+    for bad in ("NO_EQUALS", "1BAD=x", "BAD-KEY=x", "CR=a\rb", "NUL=a\0b"):
         with pytest.raises(image_overlay.ImageOverlayError):
             image_overlay.parse_env_vars(bad)
 
@@ -123,7 +153,7 @@ def test_parse_env_vars_and_writable_dirs_validate_inputs():
         (
             "t1",
             {"LIVINGPROOF_BOOSTER_T1_ROOT": "/opt/livingproof-booster-t1"},
-            "python -m lpl_t1.runtime /opt/livingproof-booster-t1 --fetch --group playground",
+            "env -u LIVINGPROOF_BOOSTER_T1_ROOT python -m lpl_t1.runtime /opt/livingproof-booster-t1 --fetch --group playground",
             ["/opt/livingproof-booster-t1/.cache/t1-model"],
         ),
         (
@@ -163,11 +193,11 @@ def test_overlay_image_covers_t1_g1_go1_and_run_integrity_cases(
                 return SimpleNamespace(returncode=1, stdout="")
             return SimpleNamespace(
                 returncode=0,
-                stdout=json.dumps({"Entrypoint": ["livingproof"], "Cmd": ["--help"]}),
+                stdout=json.dumps({"Entrypoint": ["livingproof"], "Cmd": ["--help"], "User": ""}),
             )
         if cmd[:2] == ["docker", "run"] and "-c" in cmd:
             return SimpleNamespace(returncode=0, stdout="20.6.0\n")
-        return SimpleNamespace(returncode=0, stdout="")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     result = image_overlay.overlay_image(
         base_image="ghcr.io/living-proof-labs/livingproof:17.0.20@sha256:" + "a" * 64,
@@ -183,12 +213,14 @@ def test_overlay_image_covers_t1_g1_go1_and_run_integrity_cases(
     assert result["image"].startswith("livingproof-system-test:overlay-99-2-")
     assert result["verifier"] == "20.6.0"
     assert len(result["wheels"]) == 1
+    assert result["wheel_name"] == result["wheels"][0]
+    assert result["wheel_digest"] == result["wheel_sha256"][result["wheels"][0]]
 
     verbs = [cmd[1] for cmd in calls if cmd[0] == "docker"]
     assert verbs == ["image", "pull", "image", "rm", "create", "start", "commit", "rm", "run"]
 
     create_cmd = next(c for c in calls if c[:2] == ["docker", "create"])
-    assert "--user" in create_cmd and create_cmd[create_cmd.index("--user") + 1] == "0:0"
+    assert "--user" not in create_cmd
     assert f"{wheel_dir.resolve()}:/mnt/wheels:ro" in create_cmd
     for key, val in env_vars.items():
         assert f"{key}={val}" in create_cmd
@@ -205,15 +237,98 @@ def test_overlay_image_covers_t1_g1_go1_and_run_integrity_cases(
     commit_cmd = next(c for c in calls if c[:2] == ["docker", "commit"])
     assert 'ENTRYPOINT ["livingproof"]' in commit_cmd
     assert 'CMD ["--help"]' in commit_cmd
+    assert not any(arg.startswith("USER ") for arg in commit_cmd)
     for key, val in env_vars.items():
         assert f'ENV {key}="{val}"' in commit_cmd
 
 
-def test_overlay_image_skips_pull_when_base_present_and_cleans_up_on_failure(tmp_path):
+def test_overlay_image_preserves_non_root_user_and_multi_wheel_outputs(tmp_path):
+    wheel_dir = tmp_path / "wheels"
+    wheel_dir.mkdir()
+    (wheel_dir / "a-1.0-py3-none-any.whl").write_bytes(b"wheel-a")
+    (wheel_dir / "b-2.0-py3-none-any.whl").write_bytes(b"wheel-b")
+    _write_sums(wheel_dir, ["a-1.0-py3-none-any.whl", "b-2.0-py3-none-any.whl"])
+
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        if cmd[:3] == ["docker", "image", "inspect"]:
+            return SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps({"Entrypoint": ["livingproof"], "Cmd": ["--help"], "User": "1000:1000"}),
+            )
+        if cmd[:2] == ["docker", "run"]:
+            return SimpleNamespace(returncode=0, stdout="20.6.0\n")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    result = image_overlay.overlay_image(
+        base_image="local:nonroot",
+        wheel_dir=wheel_dir,
+        runner=fake_run,
+    )
+    create_cmd = next(c for c in calls if c[:2] == ["docker", "create"])
+    commit_cmd = next(c for c in calls if c[:2] == ["docker", "commit"])
+    assert "--user" in create_cmd and create_cmd[create_cmd.index("--user") + 1] == "0:0"
+    assert "USER 1000:1000" in commit_cmd
+    assert result["wheel_name"] == "a-1.0-py3-none-any.whl,b-2.0-py3-none-any.whl"
+    assert result["wheel_digest"] == result["manifest_sha256"]
+
+
+def test_overlay_image_rejects_control_chars_and_handles_missing_docker(tmp_path):
     wheel_dir = tmp_path / "wheels"
     wheel_dir.mkdir()
     (wheel_dir / "pkg-1.0-py3-none-any.whl").write_bytes(b"wheel")
     _write_sums(wheel_dir, ["pkg-1.0-py3-none-any.whl"])
+
+    for bad_val in ("a\nb", "a\rb", "a\0b"):
+        with pytest.raises(image_overlay.ImageOverlayError, match="Invalid env variable"):
+            image_overlay.overlay_image(
+                base_image="local:base",
+                wheel_dir=wheel_dir,
+                env_vars={"FOO": bad_val},
+                runner=lambda *a, **k: pytest.fail("docker should not be invoked"),
+            )
+
+    def missing_docker(cmd, **kwargs):
+        raise FileNotFoundError(cmd[0])
+
+    with pytest.raises(image_overlay.ImageOverlayError, match="not found on PATH"):
+        image_overlay.overlay_image(
+            base_image="local:base",
+            wheel_dir=wheel_dir,
+            runner=missing_docker,
+        )
+
+
+def test_overlay_image_streams_logs_to_stderr_keeping_stdout_clean_json_and_errors_include_detail(
+    tmp_path, monkeypatch, capsys
+):
+    wheel_dir = tmp_path / "wheels"
+    wheel_dir.mkdir()
+    (wheel_dir / "pkg-1.0-py3-none-any.whl").write_bytes(b"wheel")
+    _write_sums(wheel_dir, ["pkg-1.0-py3-none-any.whl"])
+
+    def logging_run(cmd, **kwargs):
+        if cmd[:3] == ["docker", "image", "inspect"]:
+            return SimpleNamespace(returncode=0, stdout="{}")
+        if cmd[:2] == ["docker", "create"]:
+            return SimpleNamespace(returncode=0, stdout="container-id-123\n", stderr="")
+        if cmd[:2] == ["docker", "start"]:
+            return SimpleNamespace(returncode=0, stdout="Successfully installed pkg-1.0\n", stderr="")
+        if cmd[:2] == ["docker", "commit"]:
+            return SimpleNamespace(returncode=0, stdout="sha256:commit123\n", stderr="")
+        if cmd[:2] == ["docker", "run"]:
+            return SimpleNamespace(returncode=0, stdout="20.6.0\n", stderr="")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(image_overlay.subprocess, "run", logging_run)
+    rc = image_overlay.main(["--base-image", "local:base", "--wheel-dir", str(wheel_dir)])
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["image"].startswith("livingproof-system-test:overlay-")
+    assert "container-id-123" not in captured.out
+    assert "Successfully installed pkg-1.0" in captured.err
 
     calls = []
 
@@ -222,10 +337,14 @@ def test_overlay_image_skips_pull_when_base_present_and_cleans_up_on_failure(tmp
         if cmd[:3] == ["docker", "image", "inspect"]:
             return SimpleNamespace(returncode=0, stdout="{}")
         if cmd[:2] == ["docker", "start"]:
-            raise subprocess.CalledProcessError(1, cmd)
-        return SimpleNamespace(returncode=0, stdout="")
+            return SimpleNamespace(
+                returncode=1,
+                stdout="pkg 1.0 requires nonexistent-dep, which is not installed.\n",
+                stderr="",
+            )
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
 
-    with pytest.raises(image_overlay.ImageOverlayError, match="docker start"):
+    with pytest.raises(image_overlay.ImageOverlayError, match="requires nonexistent-dep"):
         image_overlay.overlay_image(
             base_image="local:base",
             wheel_dir=wheel_dir,
@@ -252,7 +371,9 @@ def test_overlay_cli_and_standalone_script_invocation(tmp_path, monkeypatch):
             "image": "out:1",
             "base_image": kwargs["base_image"],
             "wheels": ["pkg-1.0-py3-none-any.whl"],
+            "wheel_name": "pkg-1.0-py3-none-any.whl",
             "wheel_sha256": {"pkg-1.0-py3-none-any.whl": "deadbeef"},
+            "wheel_digest": "deadbeef",
             "manifest_sha256": "cafebabe",
             "verifier": "20.6.0",
         }
@@ -285,3 +406,4 @@ def test_overlay_cli_and_standalone_script_invocation(tmp_path, monkeypatch):
     )
     assert standalone.returncode == 0
     assert "--wheel-dir" in standalone.stdout
+

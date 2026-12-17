@@ -19,8 +19,8 @@ unprivileged `setup-shim` runs.
 | --- | --- | --- |
 | `base-image` | Yes | Released runtime image (`ghcr.io/living-proof-labs/livingproof:<version>@sha256:...`). Pulled automatically if absent locally. |
 | `wheel-dir` | Yes | Directory containing one or more `*.whl` files and `SHA256SUMS`. Cannot be combined with `candidate-artifact`. |
-| `env` | No | Newline-separated `KEY=VALUE` pairs available during `post-install` and persisted on the committed image. |
-| `post-install` | No | Shell command run inside the container as root after `pip install --no-deps --no-index --force-reinstall /mnt/wheels/*.whl` and `pip check`. |
+| `env` | No | Newline-separated `KEY=VALUE` pairs set in the container during `post-install` and persisted on the committed image. |
+| `post-install` | No | Shell command run inside the container as root after `pip install --no-deps --no-index --force-reinstall /mnt/wheels/*.whl` and `pip check`. Unset any `env` variable whose package import checks the target directory before creation (such as `env -u LIVINGPROOF_BOOSTER_T1_ROOT`). |
 | `writable-dirs` | No | Whitespace-separated literal absolute paths created with `mkdir -p` and `chmod 1777` after `post-install`. |
 | `target-image` | No | Optional Docker image tag for the committed image (defaults to a unique `livingproof-system-test:overlay-...` tag). |
 | `expected-verifier` | No | Optional exact `livingproof-verifier` version required in the committed image. |
@@ -44,7 +44,7 @@ unprivileged `setup-shim` runs.
     wheel-dir: ${{ runner.temp }}/t1-wheel
     env: |
       LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-booster-t1
-    post-install: python -m lpl_t1.runtime /opt/livingproof-booster-t1 --fetch --group playground --group menagerie
+    post-install: env -u LIVINGPROOF_BOOSTER_T1_ROOT python -m lpl_t1.runtime /opt/livingproof-booster-t1 --fetch --group playground --group menagerie
     writable-dirs: /opt/livingproof-booster-t1/.cache/t1-model
 
 - name: Put the overlaid image command first on PATH

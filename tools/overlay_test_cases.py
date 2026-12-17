@@ -96,6 +96,30 @@ def _write_wheel(
     return wheel_path
 
 
+def _runtime_root_init(env_name: str) -> bytes:
+    return (
+        "import os\n"
+        "from pathlib import Path\n"
+        "_BUNDLED = Path(__file__).resolve().parent / '_runtime_data'\n"
+        f"_ENV = {env_name!r}\n"
+        "def _runtime_root():\n"
+        "    configured = os.environ.get(_ENV)\n"
+        "    if configured is None:\n"
+        "        return _BUNDLED\n"
+        "    root = Path(configured)\n"
+        "    if not root.is_absolute() or not root.is_dir():\n"
+        "        raise RuntimeError(f'{_ENV} must name an absolute, prepared runtime directory')\n"
+        "    for asset in _BUNDLED.rglob('*'):\n"
+        "        if asset.is_file():\n"
+        "            cand = root / asset.relative_to(_BUNDLED)\n"
+        "            if not cand.is_file() or cand.read_bytes() != asset.read_bytes():\n"
+        "                raise RuntimeError(f'{root}: missing or mismatched asset {cand.name}')\n"
+        "    return root.resolve()\n"
+        "VERSION = '99.0.0'\n"
+        "ROOT = _runtime_root()\n"
+    ).encode()
+
+
 def prepare_cases(work_dir: Path) -> dict[str, Path]:
     """Write T1, G1, Go1, and Run Integrity offline wheel directories under ``work_dir``."""
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -108,7 +132,8 @@ def prepare_cases(work_dir: Path) -> dict[str, Path]:
         version="99.0.0",
         requires=robot_reqs,
         extra_files={
-            "lpl_t1/__init__.py": b"VERSION = '99.0.0'\n",
+            "lpl_t1/__init__.py": _runtime_root_init("LIVINGPROOF_BOOSTER_T1_ROOT"),
+            "lpl_t1/_runtime_data/manifest.json": b'{"groups":["playground","menagerie"]}',
             "lpl_t1/runtime.py": (
                 "import argparse, json\n"
                 "from pathlib import Path\n"
@@ -118,7 +143,8 @@ def prepare_cases(work_dir: Path) -> dict[str, Path]:
                 "p.add_argument('--group', action='append', default=[])\n"
                 "a = p.parse_args()\n"
                 "a.dest.mkdir(parents=True, exist_ok=False)\n"
-                "(a.dest / 'manifest.json').write_text(json.dumps({'groups': a.group}))\n"
+                "(a.dest / 'manifest.json').write_text("
+                "json.dumps({'groups': a.group}, separators=(',', ':')))\n"
             ).encode(),
         },
     )
@@ -130,7 +156,7 @@ def prepare_cases(work_dir: Path) -> dict[str, Path]:
         version="99.0.0",
         requires=robot_reqs,
         extra_files={
-            "lpl_g1/__init__.py": b"VERSION = '99.0.0'\n",
+            "lpl_g1/__init__.py": _runtime_root_init("LIVINGPROOF_UNITREE_G1_ROOT"),
             "lpl_g1/_runtime_data/overlay-marker.json": b'{"source": "g1-overlay"}\n',
         },
     )
@@ -202,6 +228,13 @@ def verify_case(case: str, *, image: str, base_image: str) -> None:
     if case not in CASE_PACKAGE:
         raise ValueError(f"Unknown overlay case: {case!r}")
 
+    base_inspect = subprocess.run(
+        ["docker", "image", "inspect", "--format", "{{json .Config}}", base_image],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    base_cfg = json.loads(base_inspect.stdout)
     inspect = subprocess.run(
         ["docker", "image", "inspect", "--format", "{{json .Config}}", image],
         check=True,
@@ -211,6 +244,7 @@ def verify_case(case: str, *, image: str, base_image: str) -> None:
     cfg = json.loads(inspect.stdout)
     assert cfg["Entrypoint"] == ["livingproof"], cfg["Entrypoint"]
     assert cfg["Cmd"] == ["--help"], cfg["Cmd"]
+    assert cfg.get("User", "") == base_cfg.get("User", ""), (cfg.get("User"), base_cfg.get("User"))
 
     subprocess.run(["livingproof", "--help"], check=True, stdout=subprocess.DEVNULL)
 
@@ -226,25 +260,35 @@ def verify_case(case: str, *, image: str, base_image: str) -> None:
     assert overlaid_versions[target_pkg] == "99.0.0", overlaid_versions
 
     probe = (
-        "import json, os, tempfile\n"
+        "import importlib.metadata as meta, json, os, tempfile\n"
         "from pathlib import Path\n"
         f"case = {case!r}\n"
+        f"target_pkg = {target_pkg!r}\n"
+        "assert meta.version(target_pkg) == '99.0.0'\n"
         "if case == 't1':\n"
+        "    import lpl_t1\n"
         "    assert os.environ['LIVINGPROOF_BOOSTER_T1_ROOT'] == '/opt/livingproof-booster-t1'\n"
+        "    assert lpl_t1.ROOT == Path('/opt/livingproof-booster-t1'), lpl_t1.ROOT\n"
         "    data = json.loads(Path('/opt/livingproof-booster-t1/manifest.json').read_text())\n"
         "    assert data == {'groups': ['playground', 'menagerie']}, data\n"
         "    cache = Path('/opt/livingproof-booster-t1/.cache/t1-model')\n"
         "elif case == 'g1':\n"
+        "    import lpl_g1\n"
         "    assert os.environ['LIVINGPROOF_UNITREE_G1_ROOT'] == '/opt/livingproof-g1'\n"
+        "    assert lpl_g1.ROOT == Path('/opt/livingproof-g1'), lpl_g1.ROOT\n"
         "    data = json.loads(Path('/opt/livingproof-g1/overlay-marker.json').read_text())\n"
         "    assert data == {'source': 'g1-overlay'}, data\n"
         "    cache = Path('/opt/livingproof-g1/.cache/g1-model')\n"
         "elif case == 'go1':\n"
+        "    import lpl_go1\n"
+        "    assert lpl_go1.VERSION == '99.0.0'\n"
         "    assert os.environ['LIVINGPROOF_GO1_DATA_ROOT'] == '/opt/livingproof-go1'\n"
         "    data = json.loads(Path('/opt/livingproof-go1/pins.json').read_text())\n"
         "    assert data == {'root': '/opt/livingproof-go1'}, data\n"
         "    cache = Path('/opt/livingproof-go1/.cache/go1-model')\n"
         "else:\n"
+        "    import livingproof_evaluator_run\n"
+        "    assert livingproof_evaluator_run.VERSION == '99.0.0'\n"
         "    assert Path('/tmp/run-integrity-post-install-ok').is_file()\n"
         "    cache = None\n"
         "if cache is not None:\n"

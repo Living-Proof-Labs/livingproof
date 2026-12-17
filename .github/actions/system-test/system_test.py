@@ -276,11 +276,19 @@ def prepare_image(
                 text=True,
             )
             info = json.loads(result.stdout.strip().splitlines()[-1])
-        except (subprocess.CalledProcessError, IndexError, ValueError) as exc:
-            raise SystemTestError("The wheel overlay failed") from exc
+        except subprocess.CalledProcessError as exc:
+            detail_parts = [
+                part.strip()
+                for part in (getattr(exc, "stderr", None), getattr(exc, "stdout", None))
+                if isinstance(part, str) and part.strip()
+            ]
+            detail = f": {' | '.join(detail_parts)}" if detail_parts else ""
+            raise SystemTestError(f"The wheel overlay failed{detail}") from exc
+        except (IndexError, ValueError) as exc:
+            raise SystemTestError("The wheel overlay failed to return valid JSON metadata") from exc
         wheels = info["wheels"]
-        wheel_name = wheels[0] if len(wheels) == 1 else ",".join(wheels)
-        wheel_sha256 = (
+        wheel_name = info.get("wheel_name") or (wheels[0] if len(wheels) == 1 else ",".join(wheels))
+        wheel_sha256 = info.get("wheel_digest") or (
             info["wheel_sha256"][wheels[0]] if len(wheels) == 1 else info["manifest_sha256"]
         )
         outputs = {
