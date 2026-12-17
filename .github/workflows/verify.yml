@@ -522,7 +522,7 @@ jobs:
           test -f "${{ runner.temp }}/release-manual/index.html"
       - name: Assemble open PR previews
         id: assemble
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@e242d29088af7929955361d6ac57ba33aa2de589 # v2.4.1
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: verify.yml
@@ -583,7 +583,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-boundary.outputs.release-needed == 'true'
     permissions:
       contents: write
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@v1.5.15
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@v1.5.17
     with:
       draft-release: true
   assets:
@@ -657,7 +657,7 @@ jobs:
       - name: Prepare digest-pinned container instructions
         run: cat release-assets/registry-*.md > registry-notes.md
       - name: Attach assets, publish draft release, and verify public downloads
-        uses: Living-Proof-Labs/release-action/.github/actions/publish-draft-release@v1.5.15
+        uses: Living-Proof-Labs/release-action/.github/actions/publish-draft-release@v1.5.17
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           notes-append-file: registry-notes.md
@@ -901,7 +901,7 @@ jobs:
           test -f "${RUNNER_TEMP}/release-manual/build.json"
       - name: Assemble open PR previews over branch manual without deploying
         id: assemble
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@e242d29088af7929955361d6ac57ba33aa2de589 # v2.4.1
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: verify.yml
