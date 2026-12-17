@@ -36,28 +36,31 @@ if [[ "${IMAGE:-}" =~ ^[^@[:space:]]+@sha256:[0-9a-f]{64}$ ]]; then
   ref=(-e "LIVINGPROOF_IMAGE_REF=$IMAGE")
 fi
 output_mounts=()
-if [[ -n "${GITHUB_OUTPUT:-}" && ! -d "$GITHUB_OUTPUT" ]]; then
-  runner_temp_abs="$(cd -- "$RUNNER_TEMP" && pwd -P 2>/dev/null || printf '%s' "${RUNNER_TEMP%/}")"
+github_output_arg="${GITHUB_OUTPUT:-}"
+github_output_arg="${github_output_arg#"${github_output_arg%%[![:space:]]*}"}"
+github_output_arg="${github_output_arg%"${github_output_arg##*[![:space:]]}"}"
+if [[ -n "$github_output_arg" && ! -d "$github_output_arg" ]]; then
+  runner_temp_abs="$({ cd -- "$RUNNER_TEMP" && pwd -P; } 2>/dev/null || printf '%s' "${RUNNER_TEMP%/}")"
   workspace_abs=""
   if [[ -n "${GITHUB_WORKSPACE:-}" && -d "$GITHUB_WORKSPACE" ]]; then
-    workspace_abs="$(cd -- "$GITHUB_WORKSPACE" && pwd -P)"
+    workspace_abs="$({ cd -- "$GITHUB_WORKSPACE" && pwd -P; } 2>/dev/null || printf '%s' "${GITHUB_WORKSPACE%/}")"
   fi
-  output_dir="$(dirname -- "$GITHUB_OUTPUT")"
-  if [[ -e "$GITHUB_OUTPUT" ]]; then
-    github_output_abs="$(readlink -f -- "$GITHUB_OUTPUT")"
+  output_dir="$(dirname -- "$github_output_arg")"
+  if [[ -e "$github_output_arg" ]]; then
+    github_output_abs="$(readlink -f -- "$github_output_arg")"
   elif [[ -d "$output_dir" ]]; then
-    github_output_abs="$(cd -- "$output_dir" && pwd -P)/$(basename -- "$GITHUB_OUTPUT")"
+    github_output_abs="$(cd -- "$output_dir" && pwd -P)/$(basename -- "$github_output_arg")"
   else
-    github_output_abs="$GITHUB_OUTPUT"
+    github_output_abs="$github_output_arg"
   fi
-  if [[ "$github_output_abs" != "$runner_temp_abs"/* ]] || [[ -n "$workspace_abs" && ( "$github_output_abs" == "$workspace_abs" || "$github_output_abs" == "$workspace_abs"/* ) ]]; then
+  if [[ "$github_output_arg" != "${RUNNER_TEMP%/}"/* || "$github_output_abs" != "$runner_temp_abs"/* ]] || [[ -n "$workspace_abs" && ( "$github_output_abs" == "$workspace_abs" || "$github_output_abs" == "$workspace_abs"/* ) ]]; then
     mkdir -p -- "$output_dir"
-    if [[ ! -e "$GITHUB_OUTPUT" ]]; then
-      : > "$GITHUB_OUTPUT"
-      github_output_abs="$(readlink -f -- "$GITHUB_OUTPUT")"
+    if [[ ! -e "$github_output_arg" ]]; then
+      : > "$github_output_arg"
+      github_output_abs="$(readlink -f -- "$github_output_arg")"
     fi
-    if [[ "$github_output_abs" == "$GITHUB_OUTPUT" ]]; then
-      output_mounts=(-v "$GITHUB_OUTPUT:$GITHUB_OUTPUT")
+    if [[ "$github_output_abs" == "$github_output_arg" ]]; then
+      output_mounts=(-v "$github_output_arg:$github_output_arg")
     else
       output_mounts=(-e "GITHUB_OUTPUT=$github_output_abs" -v "$github_output_abs:$github_output_abs")
     fi
