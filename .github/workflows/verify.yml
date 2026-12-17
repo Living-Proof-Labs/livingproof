@@ -522,7 +522,7 @@ jobs:
           test -f "${{ runner.temp }}/release-manual/index.html"
       - name: Assemble open PR previews
         id: assemble
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@7d4190629b28fea1f8a0f06908ad7fd23e6a4d3b # v2.4.3
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: verify.yml
@@ -901,7 +901,7 @@ jobs:
           test -f "${RUNNER_TEMP}/release-manual/build.json"
       - name: Assemble open PR previews over branch manual without deploying
         id: assemble
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@28e3b26caf4690e05a90e909455437ac64a7778e # v2.4.2
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@7d4190629b28fea1f8a0f06908ad7fd23e6a4d3b # v2.4.3
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: verify.yml

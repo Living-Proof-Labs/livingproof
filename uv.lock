@@ -371,7 +371,7 @@ wheels = [
 
 [[package]]
 name = "livingproof-evaluator-scenario"
-version = "2.2.7"
+version = "2.2.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-scenario-parameters" },
@@ -379,9 +379,9 @@ dependencies = [
     { name = "mcap" },
     { name = "zstandard" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2f/d3/2af06072fa13b9cba980eddb070202810f0ccf3159a30c83bc289eb8ba13/livingproof_evaluator_scenario-2.2.7.tar.gz", hash = "sha256:8f20b722cae47207e9fe37437d5ce03ba573510312160df4995cffc0bec5becf", size = 1096048, upload-time = "2026-12-16T23:37:51.491Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/78/56/37c19ded8dde6c0aa0b20d8eab18740e272e6736b1d76d904324197114c1/livingproof_evaluator_scenario-2.2.8.tar.gz", hash = "sha256:8768bc593f740ddbc598f5bbedd7589efd7a7ea320487e2048768eb0e0d5a415", size = 1097393, upload-time = "2026-12-17T06:06:43.394Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/90/1b/f5a4584c3bab4c789b5b707dad91b7ae9fc0a71e3fc23adeabe60bc85895/livingproof_evaluator_scenario-2.2.7-py3-none-any.whl", hash = "sha256:163c53ce1d07a62c3a64a2f08fdf5cf2746da3ad9bb340e760973ea87636b843", size = 74705, upload-time = "2026-12-16T23:37:50.265Z" },
+    { url = "https://files.pythonhosted.org/packages/75/cd/8c57c3e46ba0b168f0f18901f83bcca8f33f1547de2c00cd9216ed372a2f/livingproof_evaluator_scenario-2.2.8-py3-none-any.whl", hash = "sha256:1cadbd04c0bff7c85e1404a04e79652016912f9aee55dbae4a1ecfd291122da4", size = 74705, upload-time = "2026-12-17T06:06:41.818Z" },
 ]
 
 [[package]]
@@ -515,11 +515,11 @@ wheels = [
 
 [[package]]
 name = "livingproof-worlds"
-version = "2.2.4"
+version = "2.2.5"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/28/8c/7bc63fc19bd86364b1ca59f064ee727073424ddc8bb8c5ab56aac40bca59/livingproof_worlds-2.2.4.tar.gz", hash = "sha256:69b77c25349c0649a41deefa09d714fdab7dea3b57ad2de051b00202f709281c", size = 27088, upload-time = "2026-12-17T03:06:31.666Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/94/b5/86532ad20f745c1e8cc13ee8692306bd4cf973193f1d8c3f6451da546b9c/livingproof_worlds-2.2.5.tar.gz", hash = "sha256:b13076350d5df666cfe820d7c1bf3a20431a6d2cee92b6e74214b4fd3bd4a719", size = 27107, upload-time = "2026-12-17T06:41:59.743Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d3/bc/f3327c7d9b95c5acec4b49908b62c4b2c02d7261c05041e7f62ecae46c4f/livingproof_worlds-2.2.4-py3-none-any.whl", hash = "sha256:251cb79aab12a80773fbb06bc55aa0f9b82bc0e5442b6903d7c22de62e182e39", size = 79358, upload-time = "2026-12-17T03:06:30.495Z" },
+    { url = "https://files.pythonhosted.org/packages/55/94/cb341c84aca70f4979b108580816899304e783beb27ce65ab3aa88b481c6/livingproof_worlds-2.2.5-py3-none-any.whl", hash = "sha256:eb61469c592c28a50150a2e01ed2eee7f1a03898a6a24a293000b43f83865346", size = 79381, upload-time = "2026-12-17T06:41:58.651Z" },
 ]
 
 [[package]]
