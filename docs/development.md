@@ -2,7 +2,7 @@
 # Development and installed-consumer verification
 
 The Docker development target is one image for every repository: Ubuntu 24.04
-with ROS 2 Jazzy and Python 3.12, then uv 0.12.23, Task 3.54.0, EGL, the mcap CLI,
+with ROS 2 Jazzy and Python 3.12, then uv 0.12.23, Task 3.54.0, the GitHub CLI, EGL, the mcap CLI,
 Chromium runtime libraries, Node 24 with its npm, and jq. The Living Proof libraries
 come last, in `/opt/livingproof`, so a library bump rebuilds only that layer
 (`task test:development-image` checks this). Run `. /opt/ros/jazzy/setup.bash` to
@@ -127,7 +127,7 @@ builds. When a proxy is set, `localhost`, `127.0.0.1` and `::1` are added to
 certificate variables stay unset.
 When `DEV_CA_BUNDLE` is set, the packaging and development build tasks pass
 the certificate contents as the optional BuildKit secret `ca`. apt and the
-checksummed Task and mcap downloads use the extra certificate for those steps.
+checksummed Task, GitHub CLI and mcap downloads use the extra certificate for those steps.
 `DEVCONTAINER_CONFIG` selects a local devcontainer override; it must not change
 project commands or silently skip lifecycle hooks. No paid Codespaces are started
 by CI.

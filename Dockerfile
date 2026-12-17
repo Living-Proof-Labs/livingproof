@@ -2,6 +2,7 @@
 # Installed package only; no source checkout, Task or runtime network requirement.
 ARG PYTHON_IMAGE=python:3.12.12-slim-bookworm
 ARG TASK_VERSION=3.54.0
+ARG GH_VERSION=2.108.0
 FROM ${PYTHON_IMAGE} AS python-base
 
 FROM ghcr.io/astral-sh/uv:0.13.15 AS uv-tools
@@ -81,6 +82,10 @@ ENV MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa
 # Task CLI, installed from its checksummed GitHub release.
 ARG TASK_VERSION
 RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-task.sh,target=/tmp/install-task.sh sh /tmp/install-task.sh
+# GitHub CLI, installed from its checksummed GitHub release. release-action's recovery and draft
+# release steps call gh inside this image.
+ARG GH_VERSION
+RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-gh.sh,target=/tmp/install-gh.sh sh /tmp/install-gh.sh
 # The mcap CLI, pinned by version and by the sha256 the release publishes per architecture.
 ARG MCAP_CLI_VERSION=0.4.0
 ARG MCAP_CLI_SHA256_AMD64=3ace13bc8f0273c69742f25695f7f2df84aed57ddd7c36d5f9a59561dc719fb1
