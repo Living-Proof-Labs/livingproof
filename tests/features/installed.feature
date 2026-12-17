@@ -92,6 +92,8 @@ Feature: Use the installed Living Proof Labs command home
       | livingproof-evaluator-scenario |
       | livingproof-sim-mujoco         |
       | livingproof-unitree-g1         |
+      | livingproof-unitree-go1        |
+      | livingproof-booster-t1         |
       | livingproof-worlds             |
     Then the exit status is 0
     And the output reports each of them at its locked version
@@ -101,6 +103,12 @@ Feature: Use the installed Living Proof Labs command home
     When I resolve the g1 robot and the mujoco simulator by entry-point name
     Then the exit status is 0
     And the output contains "resolved g1"
+    And the output contains "resolved go1"
+    And the output contains "resolved t1"
+    And the output contains "running as uid"
+    And the output contains "loaded policy runner g1"
+    And the output contains "loaded policy runner go1"
+    And the output contains "loaded policy runner t1"
     And the output contains "resolved mujoco"
     And the output contains "resolved mock robot"
     And the output contains "resolved mock simulator"

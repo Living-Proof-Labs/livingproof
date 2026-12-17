@@ -268,6 +268,13 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
 # declaration is >=5.1.0 with no upper cap. The floor checked here is 5.1.0, not an exact pin. 5.x replaced the 3.x simulator
 # that this image used to ship (robot, media and torch code removed in sim-mujoco 4).
 # livingproof-unitree-g1 3.0.0 is the `g1` robot provider. The floor is 3.0.0.
+# livingproof-unitree-go1 4.0.0 and livingproof-booster-t1 4.0.0 are the `go1` and `t1` robot
+# providers. 3.x already registered both in livingproof.robots, but against livingproof-robot
+# 1.x; 4.0.0 moved to the livingproof-robot>=2.0.0 interface: schema validation of the model,
+# command, apply inputs and observations, and observe() reporting `actuator_targets`. The image
+# carries livingproof-robot 4.x, so 4.0.0 is the oldest release written for it and the true
+# minimum, not a convenience. They ship in the image so release qualification runs Go1 and T1
+# from a released image with no per-run package overrides (release-qualification#19).
 # livingproof-worlds 2.2.0 is the first release on PyPI: the world catalog as a package, read
 # offline by id and version. Verifier 20.7 and evaluator-scenario 2.2 resolve a world reference
 # through it, so it ships in the image and a repository does not install it itself (worlds#89).
@@ -277,6 +284,8 @@ IMAGE_FLOORS = {
     "livingproof-sim": "1.5.0",
     "livingproof-sim-mujoco": "5.1.0",
     "livingproof-unitree-g1": "3.0.0",
+    "livingproof-unitree-go1": "4.0.0",
+    "livingproof-booster-t1": "4.0.0",
     "livingproof-worlds": "2.2.0",
     "livingproof-results-github-actions": "2.0.8",
     "livingproof-evaluator": "4.2.0",
@@ -307,6 +316,8 @@ def test_image_lock_and_pins_meet_floors():
         "livingproof-evaluator-scenario",
         "livingproof-robot",
         "livingproof-unitree-g1",
+        "livingproof-unitree-go1",
+        "livingproof-booster-t1",
         "livingproof-sim-mujoco",
         "livingproof-worlds",
     ):

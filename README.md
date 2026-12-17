@@ -108,13 +108,17 @@ Debian package, so plugins need a root installed in a virtual environment.
 The versioned runtime image `ghcr.io/living-proof-labs/livingproof:VERSION` includes
 the root CLI and one set of Living Proof Labs libraries locked together from PyPI:
 Common, Reporter, Verifier, Evaluator, Evaluator Run, Evaluator Scenario, Worlds (the
-world catalog, read offline by id and version), Robot, Sim and the MuJoCo simulator, which is set up to render offscreen (OSMesa, `MUJOCO_GL=osmesa`).
-Robot implementations such as the Unitree and Booster packages are not included, and
-the Health packages and the Gazebo simulator are not yet included (#176). CI stages and verifies
+world catalog, read offline by id and version), Robot, the Unitree G1 and Go1 and Booster T1
+robots, Sim and the MuJoCo simulator, which is set up to render offscreen (OSMesa, `MUJOCO_GL=osmesa`).
+Other robot implementations, the Health packages and the Gazebo simulator are not yet included (#176). CI stages and verifies
 the wheels before installing them offline into the image. The runtime needs no
 source checkout, Task, network access or automatic plugin installation. There is no
 new `-reporting` variant. Standalone root wheel, source and Debian packages do not
 include Reporter, and Reporter publishes no Debian package.
+The image prepares the G1, Go1 and T1 assets and sets `LIVINGPROOF_UNITREE_G1_ROOT`,
+`LIVINGPROOF_GO1_DATA_ROOT` and `LIVINGPROOF_BOOSTER_T1_ROOT` to them. If you install a different
+T1 release on top of the image, unset `LIVINGPROOF_BOOSTER_T1_ROOT` (as for G1) and prepare a fresh
+path with `python -m lpl_t1.runtime`, because T1 refuses a root prepared by another release.
 
 Routine releases distribute native amd64/arm64 containers through the public
 registry after anonymous digest-pinned checks pass on both architectures. Release

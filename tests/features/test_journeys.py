@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Black-box scenarios: only release fixture data is mounted into fresh consumers."""
+import os
 import platform
 from pathlib import Path
 import shlex
@@ -69,16 +70,20 @@ def render_offscreen(consumer):
           f"{result.stdout}{result.stderr}")
 
 
-# Names, not versions: g1 and mujoco must resolve, and the mock robot and simulator stay.
+# Names, not versions: g1, go1, t1 and mujoco must resolve, and the mock robot and simulator stay.
 RESOLVE_PROVIDERS = """
 from importlib.metadata import entry_points, version
+import os
 from pathlib import Path
 from xml.etree import ElementTree
 
 from packaging.version import Version
 from livingproof_robot import load_robot
 from livingproof_sim import load_sim
+from lpl_g1 import controller as g1_controller
 from lpl_g1.controller import MODEL, POLICY, pinned
+from lpl_go1 import controller as go1_controller
+from lpl_t1 import controller as t1_controller
 from lpl_g1.pins import sha256
 
 robots = sorted(ep.name for ep in entry_points(group="livingproof.robots"))
@@ -86,12 +91,16 @@ sims = sorted(ep.name for ep in entry_points(group="livingproof.sims"))
 print("robots", *robots)
 print("sims", *sims)
 assert "g1" in robots, robots
+assert "go1" in robots, robots
+assert "t1" in robots, robots
 assert "mock" in robots, robots
 assert "mujoco" in sims, sims
 assert "mock" in sims, sims
 
 floors = {
     "livingproof-unitree-g1": "3.0.0",
+    "livingproof-unitree-go1": "4.0.0",
+    "livingproof-booster-t1": "4.0.0",
     "livingproof-sim-mujoco": "5.1.0",
     "livingproof-verifier": "11.5.0",
     "livingproof-sim": "1.5.0",
@@ -105,6 +114,22 @@ mock_robot = load_robot("mock")
 simulator = load_sim("mujoco")
 mock_simulator = load_sim("mock")
 print("resolved g1", type(robot).__name__)
+# Go1 and T1 ship prepared (release-qualification#19): each resolves by name and serves a model
+# file that exists. verify-action runs the container as the host user, not root, and the
+# downloaded policy files are created 0600 before the build shares them, so this probe runs as
+# a non-root user (see resolve_providers) and reads each pinned policy file and loads its runner.
+assert os.getuid() != 0, "the provider probe must not run as root"
+print("running as uid", os.getuid())
+for name in ("go1", "t1"):
+    shipped = load_robot(name)
+    shipped_model = Path(shipped.model().path)
+    assert shipped_model.is_file(), shipped_model
+    print("resolved", name, type(shipped).__name__, shipped_model.name)
+for name, controller in (("g1", g1_controller), ("go1", go1_controller), ("t1", t1_controller)):
+    policy_file, policy_sha = controller.pinned(controller.POLICY)
+    assert sha256(policy_file) == policy_sha, (name, policy_file)
+    policy_runner = controller.runner()
+    print("loaded policy runner", name, type(policy_runner).__name__, policy_file.name)
 print("resolved mujoco", type(simulator).__name__)
 print("resolved mock robot", type(mock_robot).__name__)
 print("resolved mock simulator", type(mock_simulator).__name__)
@@ -135,7 +160,9 @@ if model_path.resolve() != pinned_model.resolve():
 
 @when("I resolve the g1 robot and the mujoco simulator by entry-point name")
 def resolve_providers(consumer):
-    invocation = ["docker", "run", "--rm", "--network=none", "--read-only", "--tmpfs", "/tmp",
+    # As verify-action does: the host user's uid:gid, not root, read-only and offline.
+    invocation = ["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}",
+                  "--network=none", "--read-only", "--tmpfs", "/tmp",
                   "--entrypoint", "python", consumer["image"], "-c", RESOLVE_PROVIDERS]
     result = subprocess.run(invocation, capture_output=True, text=True, timeout=180)
     consumer["result"] = result
