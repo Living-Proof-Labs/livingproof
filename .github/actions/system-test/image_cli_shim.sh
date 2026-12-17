@@ -12,6 +12,9 @@
 # LIVINGPROOF_VERIFIER_MEDIA (verify-action's media input) and LIVINGPROOF_VERIFIER_ROBOT_TIMEOUT are
 # passed through like the other LIVINGPROOF_VERIFIER_* options, so the verifier in the image reads
 # them as --media/--no-media and --robot-timeout.
+# GITHUB_OUTPUT is passed through so verify-action v2.0.0+ (which no longer uses
+# LIVINGPROOF_VERIFIER_RESULT_FILE) receives verifier step outputs; LIVINGPROOF_VERIFIER_RESULT_FILE
+# remains passed through for verify-action v1.x callers.
 set -euo pipefail
 
 if [[ -z "${IMAGE:-}" ]]; then
@@ -32,6 +35,37 @@ ref=()
 if [[ "${IMAGE:-}" =~ ^[^@[:space:]]+@sha256:[0-9a-f]{64}$ ]]; then
   ref=(-e "LIVINGPROOF_IMAGE_REF=$IMAGE")
 fi
+output_mounts=()
+github_output_arg="${GITHUB_OUTPUT:-}"
+github_output_arg="${github_output_arg#"${github_output_arg%%[![:space:]]*}"}"
+github_output_arg="${github_output_arg%"${github_output_arg##*[![:space:]]}"}"
+if [[ -n "$github_output_arg" && ! -d "$github_output_arg" ]]; then
+  runner_temp_abs="$({ cd -- "$RUNNER_TEMP" && pwd -P; } 2>/dev/null || printf '%s' "${RUNNER_TEMP%/}")"
+  workspace_abs=""
+  if [[ -n "${GITHUB_WORKSPACE:-}" && -d "$GITHUB_WORKSPACE" ]]; then
+    workspace_abs="$({ cd -- "$GITHUB_WORKSPACE" && pwd -P; } 2>/dev/null || printf '%s' "${GITHUB_WORKSPACE%/}")"
+  fi
+  output_dir="$(dirname -- "$github_output_arg")"
+  if [[ -e "$github_output_arg" ]]; then
+    github_output_abs="$(readlink -f -- "$github_output_arg")"
+  elif [[ -d "$output_dir" ]]; then
+    github_output_abs="$(cd -- "$output_dir" && pwd -P)/$(basename -- "$github_output_arg")"
+  else
+    github_output_abs="$github_output_arg"
+  fi
+  if [[ "$github_output_arg" != "${RUNNER_TEMP%/}"/* || "$github_output_abs" != "$runner_temp_abs"/* ]] || [[ -n "$workspace_abs" && ( "$github_output_abs" == "$workspace_abs" || "$github_output_abs" == "$workspace_abs"/* ) ]]; then
+    mkdir -p -- "$output_dir"
+    if [[ ! -e "$github_output_arg" ]]; then
+      : > "$github_output_arg"
+      github_output_abs="$(readlink -f -- "$github_output_arg")"
+    fi
+    if [[ "$github_output_abs" == "$github_output_arg" ]]; then
+      output_mounts=(-v "$github_output_arg:$github_output_arg")
+    else
+      output_mounts=(-e "GITHUB_OUTPUT=$github_output_abs" -v "$github_output_abs:$github_output_abs")
+    fi
+  fi
+fi
 exec docker run --rm -i \
   --user "$(id -u):$(id -g)" \
   -e HOME=/tmp \
@@ -47,9 +81,11 @@ exec docker run --rm -i \
   -e LIVINGPROOF_VERIFIER_RESULT_FILE \
   -e LIVINGPROOF_VERIFIER_COMMIT \
   -e LIVINGPROOF_VERIFIER_CI_RUN_URL \
+  -e GITHUB_OUTPUT \
   ${ref[@]+"${ref[@]}"} \
   -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" \
   -v "$RUNNER_TEMP:$RUNNER_TEMP" \
+  ${output_mounts[@]+"${output_mounts[@]}"} \
   -w "$PWD" \
   "$IMAGE" \
   "$@"
