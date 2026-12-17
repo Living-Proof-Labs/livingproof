@@ -119,7 +119,8 @@ def test_stable_manual_publishes_the_integration_report():
     assert copy_at < package_at
     assert "artifacts/docs/html/verification-report" in steps[copy_at]["run"]
     assert "-C artifacts/docs/html" in steps[package_at]["run"]
-    assert text.count("uses: actions/deploy-pages@") == 1
+    assert text.count("uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@") == 1
+    assert "uses: actions/deploy-pages@" not in text
     assert _needs(jobs["documentation"]) == ["stable-manual"]
     st = yaml.safe_load(SYSTEM_TEST.read_text())
     assert st[True]["workflow_call"]["outputs"]["report-name"]["value"] == (
