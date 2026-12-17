@@ -92,6 +92,7 @@ Feature: Use the installed Living Proof Labs command home
       | livingproof-evaluator-scenario |
       | livingproof-sim-mujoco         |
       | livingproof-unitree-g1         |
+      | livingproof-worlds             |
     Then the exit status is 0
     And the output reports each of them at its locked version
 

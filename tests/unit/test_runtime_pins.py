@@ -268,12 +268,16 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
 # declaration is >=5.1.0 with no upper cap. The floor checked here is 5.1.0, not an exact pin. 5.x replaced the 3.x simulator
 # that this image used to ship (robot, media and torch code removed in sim-mujoco 4).
 # livingproof-unitree-g1 3.0.0 is the `g1` robot provider. The floor is 3.0.0.
+# livingproof-worlds 2.2.0 is the first release on PyPI: the world catalog as a package, read
+# offline by id and version. Verifier 20.7 and evaluator-scenario 2.2 resolve a world reference
+# through it, so it ships in the image and a repository does not install it itself (worlds#89).
 IMAGE_FLOORS = {
     "livingproof-verifier": "18.0.0",
     "livingproof-results": "2.6.0",
     "livingproof-sim": "1.5.0",
     "livingproof-sim-mujoco": "5.1.0",
     "livingproof-unitree-g1": "3.0.0",
+    "livingproof-worlds": "2.2.0",
     "livingproof-results-github-actions": "2.0.8",
     "livingproof-evaluator": "4.2.0",
     "livingproof-evaluator-run": "1.16.5",
@@ -304,6 +308,7 @@ def test_image_lock_and_pins_meet_floors():
         "livingproof-robot",
         "livingproof-unitree-g1",
         "livingproof-sim-mujoco",
+        "livingproof-worlds",
     ):
         assert name in IMAGE_FLOORS
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())

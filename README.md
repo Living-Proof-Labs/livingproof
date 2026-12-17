@@ -107,8 +107,8 @@ Debian package, so plugins need a root installed in a virtual environment.
 
 The versioned runtime image `ghcr.io/living-proof-labs/livingproof:VERSION` includes
 the root CLI and one set of Living Proof Labs libraries locked together from PyPI:
-Common, Reporter, Verifier, Evaluator, Evaluator Run, Evaluator Scenario, Robot, Sim
-and the MuJoCo simulator, which is set up to render offscreen (OSMesa, `MUJOCO_GL=osmesa`).
+Common, Reporter, Verifier, Evaluator, Evaluator Run, Evaluator Scenario, Worlds (the
+world catalog, read offline by id and version), Robot, Sim and the MuJoCo simulator, which is set up to render offscreen (OSMesa, `MUJOCO_GL=osmesa`).
 Robot implementations such as the Unitree and Booster packages are not included, and
 the Health packages and the Gazebo simulator are not yet included (#176). CI stages and verifies
 the wheels before installing them offline into the image. The runtime needs no

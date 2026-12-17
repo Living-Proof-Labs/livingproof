@@ -5,6 +5,7 @@ Runs against LIVINGPROOF_DEVELOPMENT_IMAGE after `task dev:layer`, offline and a
 image's default user, the way repositories use it.
 """
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -320,6 +321,24 @@ def test_the_g1_run_names_its_scenario_and_world_and_lists_their_copies():
         'world': {'id': 'hallway-open', 'version': '0.2.0',
                   'sha256': found['catalog']['x-world']},
     }, found
+
+
+def test_the_image_reads_released_worlds_offline_from_livingproof_worlds():
+    """The image ships livingproof-worlds (worlds#89): a world resolves by id and version with
+    no network and no catalog checkout, and its bytes are the catalog's.
+
+    hallway-open 0.2.0 is released in the package. Its sha256 equals the fixture's, which is
+    the catalog file byte for byte. A repository that names a world by id@version, such as the
+    customer template, then needs no world document of its own.
+    """
+    found = json.loads(run(
+        "/opt/livingproof/bin/python -c '"
+        "import json, livingproof_worlds as w; "
+        "print(json.dumps({\"sha256\": w.world_sha256(\"hallway-open\", \"0.2.0\"), "
+        "\"available\": w.available_worlds()}))'"))
+    fixture = hashlib.sha256((ROOT / 'tests/image/fixtures/hallway-open.json').read_bytes())
+    assert found['sha256'] == fixture.hexdigest(), found
+    assert ['hallway-open', '0.2.0'] in found['available'], found
 
 
 def test_a_trial_that_leaves_the_bounded_hallway_ends_there_and_is_graded_failed():
