@@ -115,6 +115,10 @@ the wheels before installing them offline into the image. The runtime needs no
 source checkout, Task, network access or automatic plugin installation. There is no
 new `-reporting` variant. Standalone root wheel, source and Debian packages do not
 include Reporter, and Reporter publishes no Debian package.
+The image prepares the G1, Go1 and T1 assets and sets `LIVINGPROOF_UNITREE_G1_ROOT`,
+`LIVINGPROOF_GO1_DATA_ROOT` and `LIVINGPROOF_BOOSTER_T1_ROOT` to them. If you install a different
+T1 release on top of the image, unset `LIVINGPROOF_BOOSTER_T1_ROOT` (as for G1) and prepare a fresh
+path with `python -m lpl_t1.runtime`, because T1 refuses a root prepared by another release.
 
 Routine releases distribute native amd64/arm64 containers through the public
 registry after anonymous digest-pinned checks pass on both architectures. Release
