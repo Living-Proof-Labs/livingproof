@@ -364,7 +364,7 @@ fit together can be installed together. `==`, version ranges (`>=`, `<=`, `~=`,
 use `NAME=VERSION`; this keeps the exact versions behind a report unambiguous.
 After installing, the command prints the exact version installed for each package
 (a bare name reports the version it resolved to); add `--json` for
-`{"installed": [{"name": ..., "version": ...}]}`. Libraries need no
+`{"installed": [{"name": ..., "version": ..., "wheel": ..., "sha256": ...}]}`. Libraries need no
 registration; installed plugin entry points are
 still discovered automatically. The command resolves wheels from canonical PyPI, preserves unrelated
 installed versions, and checks the active base requirements of all retained
