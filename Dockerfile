@@ -44,11 +44,22 @@ RUN --mount=from=uv-tools,source=/uv,target=/usr/local/bin/uv \
        -r /tmp/wheels/image-requirements.txt \
     && /opt/livingproof/bin/python -m lpl_g1.runtime /opt/livingproof-g1 --fetch \
     && LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1 /opt/livingproof/bin/python -c 'from lpl_g1.robot import make_robot; make_robot().model()' \
-    && chmod -R a+rX /opt/livingproof-g1
+    && chmod -R a+rX /opt/livingproof-g1 \
+    && LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 /opt/livingproof/bin/python -m lpl_go1.prepare \
+    && LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 /opt/livingproof/bin/python -c 'from lpl_go1.robot import make_robot; make_robot().model()' \
+    && /opt/livingproof/bin/python -m lpl_t1.runtime /opt/livingproof-robots/booster-t1 --fetch --group playground --group menagerie \
+    && LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-robots/booster-t1 /opt/livingproof/bin/python -c 'from lpl_t1.robot import make_robot; make_robot().model()' \
+    && chmod -R a+rX /opt/livingproof-robots
 # The fetch above is in the install layer: the G1 wheel ships profiles and pins,
 # and this step adds the checksum-verified model and policy outside site-packages.
 # Materialize the provider's derived MJCF before either image is used read-only.
 ENV LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
+# Go1 and T1 ship prepared the same way (release-qualification#19): checksum-pinned assets and
+# the derived MJCF outside site-packages, readable by any user and usable read-only. They live
+# apart from /opt/livingproof-go1 and /opt/livingproof-booster-t1, which the robot repositories'
+# system-test overlays create fresh for their own wheels.
+ENV LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 \
+    LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-robots/booster-t1
 ENV PATH="/opt/livingproof/bin:${PATH}"
 WORKDIR /data
 ENTRYPOINT ["livingproof"]
@@ -138,8 +149,19 @@ RUN --mount=type=bind,source=dist/wheels,target=/tmp/wheels \
        -r /tmp/wheels/image-requirements.txt \
     && /opt/livingproof/bin/python -m lpl_g1.runtime /opt/livingproof-g1 --fetch \
     && LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1 /opt/livingproof/bin/python -c 'from lpl_g1.robot import make_robot; make_robot().model()' \
-    && chmod -R a+rX /opt/livingproof-g1
+    && chmod -R a+rX /opt/livingproof-g1 \
+    && LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 /opt/livingproof/bin/python -m lpl_go1.prepare \
+    && LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 /opt/livingproof/bin/python -c 'from lpl_go1.robot import make_robot; make_robot().model()' \
+    && /opt/livingproof/bin/python -m lpl_t1.runtime /opt/livingproof-robots/booster-t1 --fetch --group playground --group menagerie \
+    && LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-robots/booster-t1 /opt/livingproof/bin/python -c 'from lpl_t1.robot import make_robot; make_robot().model()' \
+    && chmod -R a+rX /opt/livingproof-robots
 ENV LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
+# Go1 and T1 ship prepared the same way (release-qualification#19): checksum-pinned assets and
+# the derived MJCF outside site-packages, readable by any user and usable read-only. They live
+# apart from /opt/livingproof-go1 and /opt/livingproof-booster-t1, which the robot repositories'
+# system-test overlays create fresh for their own wheels.
+ENV LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 \
+    LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-robots/booster-t1
 ENV PATH="/opt/livingproof-dev/venv/bin:/opt/livingproof/bin:${PATH}"
 USER vscode
 ENTRYPOINT ["/usr/local/bin/dev-entrypoint.sh"]

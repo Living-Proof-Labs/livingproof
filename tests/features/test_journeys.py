@@ -69,7 +69,7 @@ def render_offscreen(consumer):
           f"{result.stdout}{result.stderr}")
 
 
-# Names, not versions: g1 and mujoco must resolve, and the mock robot and simulator stay.
+# Names, not versions: g1, go1, t1 and mujoco must resolve, and the mock robot and simulator stay.
 RESOLVE_PROVIDERS = """
 from importlib.metadata import entry_points, version
 from pathlib import Path
@@ -86,12 +86,16 @@ sims = sorted(ep.name for ep in entry_points(group="livingproof.sims"))
 print("robots", *robots)
 print("sims", *sims)
 assert "g1" in robots, robots
+assert "go1" in robots, robots
+assert "t1" in robots, robots
 assert "mock" in robots, robots
 assert "mujoco" in sims, sims
 assert "mock" in sims, sims
 
 floors = {
     "livingproof-unitree-g1": "3.0.0",
+    "livingproof-unitree-go1": "4.0.0",
+    "livingproof-booster-t1": "4.0.0",
     "livingproof-sim-mujoco": "5.1.0",
     "livingproof-verifier": "11.5.0",
     "livingproof-sim": "1.5.0",
@@ -105,6 +109,13 @@ mock_robot = load_robot("mock")
 simulator = load_sim("mujoco")
 mock_simulator = load_sim("mock")
 print("resolved g1", type(robot).__name__)
+# Go1 and T1 ship prepared (release-qualification#19): each resolves by name and serves a model
+# file that exists in this read-only, offline container.
+for name in ("go1", "t1"):
+    shipped = load_robot(name)
+    shipped_model = Path(shipped.model().path)
+    assert shipped_model.is_file(), shipped_model
+    print("resolved", name, type(shipped).__name__, shipped_model.name)
 print("resolved mujoco", type(simulator).__name__)
 print("resolved mock robot", type(mock_robot).__name__)
 print("resolved mock simulator", type(mock_simulator).__name__)

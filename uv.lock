@@ -287,6 +287,7 @@ docs-test = [
     { name = "playwright" },
 ]
 image = [
+    { name = "livingproof-booster-t1", marker = "python_full_version == '3.12.*'" },
     { name = "livingproof-common" },
     { name = "livingproof-evaluator", marker = "python_full_version == '3.12.*'" },
     { name = "livingproof-evaluator-run", marker = "python_full_version == '3.12.*'" },
@@ -298,6 +299,7 @@ image = [
     { name = "livingproof-sim", marker = "python_full_version == '3.12.*'" },
     { name = "livingproof-sim-mujoco", extra = ["media"], marker = "python_full_version == '3.12.*'" },
     { name = "livingproof-unitree-g1", marker = "python_full_version == '3.12.*'" },
+    { name = "livingproof-unitree-go1", marker = "python_full_version == '3.12.*'" },
     { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'" },
     { name = "livingproof-worlds", marker = "python_full_version == '3.12.*'" },
     { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "python_full_version == '3.12.*' and sys_platform == 'darwin'" },
@@ -323,6 +325,7 @@ dev = [
 ]
 docs-test = [{ name = "playwright", specifier = ">=1.64.1" }]
 image = [
+    { name = "livingproof-booster-t1", marker = "python_full_version == '3.12.*'", specifier = ">=4.0.0" },
     { name = "livingproof-common", specifier = ">=1.0.68" },
     { name = "livingproof-evaluator", marker = "python_full_version == '3.12.*'", specifier = ">=4.2.0" },
     { name = "livingproof-evaluator-run", marker = "python_full_version == '3.12.*'", specifier = ">=1.16.5" },
@@ -334,9 +337,24 @@ image = [
     { name = "livingproof-sim", marker = "python_full_version == '3.12.*'", specifier = ">=1.5.0" },
     { name = "livingproof-sim-mujoco", extras = ["media"], marker = "python_full_version == '3.12.*'", specifier = ">=5.1.0" },
     { name = "livingproof-unitree-g1", marker = "python_full_version == '3.12.*'", specifier = ">=3.0.0" },
+    { name = "livingproof-unitree-go1", marker = "python_full_version == '3.12.*'", specifier = ">=4.0.0" },
     { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'", specifier = ">=18.0.0" },
     { name = "livingproof-worlds", marker = "python_full_version == '3.12.*'", specifier = ">=2.2.0" },
     { name = "torch", marker = "python_full_version == '3.12.*'", specifier = ">=2.15.0", index = "https://download.pytorch.org/whl/cpu" },
+]
+
+[[package]]
+name = "livingproof-booster-t1"
+version = "4.0.16"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "livingproof-robot" },
+    { name = "numpy" },
+    { name = "onnxruntime" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ec/4a/9fe72c6cf4ebb8a66a7f04f2a44e35432f87e0a4d222068a68692b8bd00e/livingproof_booster_t1-4.0.16.tar.gz", hash = "sha256:02e6f998c179ef0f47508e26aecd732b9b0be8806bbb3576f98f55bfc205ffd6", size = 232314, upload-time = "2026-12-17T16:43:35.6Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/99/e9/6babafb2f3bda6f3d3bd147b24d1668e0b6c5674e757b0c62d4d4b4c2b0f/livingproof_booster_t1-4.0.16-py3-none-any.whl", hash = "sha256:82511f905d0d25a78dea9d54a40b14f9273139f8526d778702db2eba8b44eff3", size = 41098, upload-time = "2026-12-17T16:43:34.109Z" },
 ]
 
 [[package]]
@@ -492,6 +510,20 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/bb/13/a9eb87f4d3b4d16fd691233186f6e04338ad2bf6fee591fb4a10939b63b5/livingproof_unitree_g1-5.0.14.tar.gz", hash = "sha256:e746ff362051954fc1e48b76d201bfd8605a5527edf841c73371d2f8815c5609", size = 31126, upload-time = "2026-12-17T05:28:27.654Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d2/f9/522e5d1b6e61a99f34049763e71b2891452fc6bf1b9ea85219d91eef288f/livingproof_unitree_g1-5.0.14-py3-none-any.whl", hash = "sha256:51996932a83a8b7e6a34c9ab4b0a1f6b49b3885f0c4daad4d588b2c4691f0f7a", size = 39155, upload-time = "2026-12-17T05:28:26.356Z" },
+]
+
+[[package]]
+name = "livingproof-unitree-go1"
+version = "4.0.18"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "livingproof-robot" },
+    { name = "numpy" },
+    { name = "onnxruntime" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/74/8c/617d78f51b5499e3ffedcf9a537279683c68091f7485554e34d28476bd7d/livingproof_unitree_go1-4.0.18.tar.gz", hash = "sha256:d4ef098714296316e568ebded8627f71e6e538700c2c448d701b643e09c777df", size = 196640, upload-time = "2026-12-17T15:28:36.242Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e9/74/e3d5489e2406e4b43b4830b16cef68370a6d9d41d315981dfd910d02ee34/livingproof_unitree_go1-4.0.18-py3-none-any.whl", hash = "sha256:9bb98acdb410d427e51c69b9d0772f406ddd421412367956d361465b94d18f56", size = 32430, upload-time = "2026-12-17T15:28:35.236Z" },
 ]
 
 [[package]]
