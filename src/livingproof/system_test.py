@@ -19,12 +19,6 @@ from packaging.requirements import Requirement
 from packaging.utils import parse_wheel_filename
 from packaging.version import Version
 
-if __package__:
-    from . import image_overlay
-else:
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import image_overlay  # type: ignore[no-redef]
-
 SIM_GROUP = "livingproof.sims"
 VERIFIER = "livingproof-verifier"
 # The mock fixture runs three cases; each expects the verdict its evaluator is built to give.
@@ -568,6 +562,19 @@ def sync_candidate_command(uv_bin, lock_dir, candidate_wheel, target_env, base_e
     click.echo(json.dumps(result))
 
 
+def _load_image_overlay():
+    if __package__:
+        from . import image_overlay
+
+        return image_overlay
+    parent = str(Path(__file__).resolve().parent)
+    if parent not in sys.path:
+        sys.path.insert(0, parent)
+    import image_overlay
+
+    return image_overlay
+
+
 @system_test.command("overlay-image")
 @click.option("--base-image", required=True, help="Released runtime image reference to extend.")
 @click.option(
@@ -604,6 +611,7 @@ def overlay_image_command(
     pip_check,
 ):
     """Install verified wheels onto base-image with docker commit and print overlay JSON."""
+    image_overlay = _load_image_overlay()
     try:
         env_vars = image_overlay.parse_env_vars(overlay_env)
         dirs = image_overlay.parse_writable_dirs(writable_dirs)

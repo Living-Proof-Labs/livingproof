@@ -407,3 +407,20 @@ def test_overlay_cli_and_standalone_script_invocation(tmp_path, monkeypatch):
     assert standalone.returncode == 0
     assert "--wheel-dir" in standalone.stdout
 
+    # Candidate-sync mounts only system_test.py as a single standalone file (/mnt/sync/livingproof_sync.py).
+    import shutil
+
+    isolated = tmp_path / "isolated"
+    isolated.mkdir()
+    mounted_sync = isolated / "livingproof_sync.py"
+    shutil.copy2(ROOT / "src/livingproof/system_test.py", mounted_sync)
+    sync_help = subprocess.run(
+        [sys.executable, "-I", str(mounted_sync), "--help"],
+        capture_output=True,
+        text=True,
+        cwd="/",
+        check=False,
+    )
+    assert sync_help.returncode == 0, sync_help.stderr
+    assert "sync-candidate" in sync_help.stdout
+
