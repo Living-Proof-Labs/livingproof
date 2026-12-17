@@ -3,6 +3,7 @@
 import hashlib
 import os
 from pathlib import Path
+import re
 import subprocess
 
 import pytest
@@ -113,12 +114,22 @@ def test_pr_preview_and_release_bundle_contracts():
     assert 'pr-preview.tar' in packages_yaml
     assert 'name: pr-preview-site' in packages_yaml
 
-    previews = (Path(__file__).resolve().parents[2] / '.github/workflows/manual-previews.yml').read_text()
-    assert 'v2.4.1' in previews
-    assert 'preview-workflow: verify.yml' in previews
-    assert 'release-workflow: verify.yml' in previews
-    assert "allow-missing-release-bundle: 'true'" in previews
-    assert "steps.assemble.outputs.published == 'true'" in previews
+    previews = yaml.safe_load((ROOT / '.github/workflows/manual-previews.yml').read_text())
+    steps = {step['id']: step for step in previews['jobs']['publish-previews']['steps']}
+    upstream = 'Living-Proof-Labs/living-proof-labs.github.io/.github/actions/'
+    resolver_prefix = f'{upstream}resolve-latest-release@'
+    resolver = steps['release']['uses']
+    assert resolver.startswith(resolver_prefix)
+    pin = resolver.removeprefix(resolver_prefix)
+    assert re.fullmatch(r'[0-9a-f]{40}', pin)
+    assembler = f'{upstream}publish-pr-previews@{pin}'
+    assert steps['assemble']['uses'] == assembler
+    assert next(s['uses'] for s in proof['steps'] if s.get('id') == 'assemble') == assembler
+    assert next(s['uses'] for s in DEPLOY['steps'] if s.get('id') == 'assemble') == assembler
+    assert steps['assemble']['with']['preview-workflow'] == 'verify.yml'
+    assert steps['assemble']['with']['release-workflow'] == 'verify.yml'
+    assert steps['assemble']['with']['allow-missing-release-bundle'] == 'true'
+    assert steps['deployment']['if'] == "steps.assemble.outputs.published == 'true'"
 
 
 def test_native_id_name_digest_are_outputs_of_the_same_immutable_upload():
