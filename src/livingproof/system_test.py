@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import tomllib
 import zipfile
@@ -559,6 +560,75 @@ def sync_candidate_command(uv_bin, lock_dir, candidate_wheel, target_env, base_e
     for requirement in require_upgrade:
         check_upgrade(result, requirement)
     click.echo(json.dumps(result))
+
+
+def _load_image_overlay():
+    if __package__:
+        from . import image_overlay
+
+        return image_overlay
+    parent = str(Path(__file__).resolve().parent)
+    if parent not in sys.path:
+        sys.path.insert(0, parent)
+    import image_overlay
+
+    return image_overlay
+
+
+@system_test.command("overlay-image")
+@click.option("--base-image", required=True, help="Released runtime image reference to extend.")
+@click.option(
+    "--wheel-dir",
+    required=True,
+    type=click.Path(path_type=Path),
+    help="Directory holding candidate wheel(s) and SHA256SUMS.",
+)
+@click.option("--post-install", default="", help="Optional shell command run after wheel install.")
+@click.option(
+    "--writable-dirs",
+    default="",
+    help="Whitespace-separated literal absolute paths created with mode 1777.",
+)
+@click.option(
+    "--env",
+    "overlay_env",
+    default="",
+    help="Newline-separated KEY=VALUE variables set for post-install and committed image.",
+)
+@click.option("--target-image", default="", help="Optional Docker tag for the committed image.")
+@click.option("--run-id", default=lambda: os.environ.get("GITHUB_RUN_ID", "local"))
+@click.option("--run-attempt", default=lambda: os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
+@click.option("--pip-check/--no-pip-check", default=True, show_default=True)
+def overlay_image_command(
+    base_image,
+    wheel_dir,
+    post_install,
+    writable_dirs,
+    overlay_env,
+    target_image,
+    run_id,
+    run_attempt,
+    pip_check,
+):
+    """Install verified wheels onto base-image with docker commit and print overlay JSON."""
+    image_overlay = _load_image_overlay()
+    try:
+        env_vars = image_overlay.parse_env_vars(overlay_env)
+        dirs = image_overlay.parse_writable_dirs(writable_dirs)
+        info = image_overlay.overlay_image(
+            base_image=base_image,
+            wheel_dir=wheel_dir,
+            post_install=post_install,
+            writable_dirs=dirs,
+            env_vars=env_vars,
+            target_image=target_image,
+            run_id=run_id,
+            run_attempt=run_attempt,
+            check_deps=pip_check,
+        )
+    except image_overlay.ImageOverlayError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(info))
 
 
 if __name__ == "__main__":

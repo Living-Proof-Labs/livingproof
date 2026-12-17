@@ -56,6 +56,7 @@ LIVINGPROOF = "/opt/livingproof/bin/livingproof"
 # The candidate sync is package code, run from this commit's source (not the image's
 # livingproof, which may predate it) by the host's uv with the package's own dependencies.
 SYNC_SCRIPT = REPO_ROOT / "src" / "livingproof" / "system_test.py"
+OVERLAY_SCRIPT = REPO_ROOT / "src" / "livingproof" / "image_overlay.py"
 PACKAGE_REQUIREMENTS = ("click>=8.5.1", "packaging>=25.0")
 
 
@@ -206,6 +207,33 @@ def _package_command(uv_bin: str, *args: str) -> list[str]:
     return [uv_bin, "run", "--no-project", *with_args, "python", "-I", str(SYNC_SCRIPT), *args]
 
 
+def _overlay_command(
+    *,
+    base_image: str,
+    wheel_dir: str,
+    post_install: str,
+    writable_dirs: str,
+    overlay_env: str,
+    target_image: str,
+    run_id: str,
+    run_attempt: str,
+) -> list[str]:
+    """Command that runs the package's stdlib overlay helper from OVERLAY_SCRIPT."""
+    return [
+        sys.executable,
+        "-I",
+        str(OVERLAY_SCRIPT),
+        f"--base-image={base_image}",
+        f"--wheel-dir={wheel_dir}",
+        f"--post-install={post_install}",
+        f"--writable-dirs={writable_dirs}",
+        f"--env={overlay_env}",
+        f"--target-image={target_image}",
+        f"--run-id={run_id}",
+        f"--run-attempt={run_attempt}",
+    ]
+
+
 def prepare_image(
     *,
     base_image: str,
@@ -216,14 +244,60 @@ def prepare_image(
     run_id: str = "local",
     run_attempt: str = "1",
     expected_verifier: str = "",
+    wheel_dir: str = "",
+    post_install: str = "",
+    writable_dirs: str = "",
+    overlay_env: str = "",
+    target_image: str = "",
     runner=subprocess.run,
 ) -> dict[str, str]:
-    """Sync a candidate wheel with uv.lock into a committed image or inspect base_image.
+    """Sync a candidate wheel, overlay a wheel directory, or inspect base_image.
 
     A non-empty expected_verifier is the Verifier version the caller asked for; the image
     must report exactly that version.
     """
-    if candidate_artifact:
+    if candidate_artifact and wheel_dir:
+        raise SystemTestError("Cannot pass both candidate-artifact and wheel-dir to prepare-image")
+    if wheel_dir:
+        try:
+            result = runner(
+                _overlay_command(
+                    base_image=base_image,
+                    wheel_dir=wheel_dir,
+                    post_install=post_install,
+                    writable_dirs=writable_dirs,
+                    overlay_env=overlay_env,
+                    target_image=target_image,
+                    run_id=run_id,
+                    run_attempt=run_attempt,
+                ),
+                check=True,
+                stdout=subprocess.PIPE,
+                text=True,
+            )
+            info = json.loads(result.stdout.strip().splitlines()[-1])
+        except subprocess.CalledProcessError as exc:
+            detail_parts = [
+                part.strip()
+                for part in (getattr(exc, "stderr", None), getattr(exc, "stdout", None))
+                if isinstance(part, str) and part.strip()
+            ]
+            detail = f": {' | '.join(detail_parts)}" if detail_parts else ""
+            raise SystemTestError(f"The wheel overlay failed{detail}") from exc
+        except (IndexError, ValueError) as exc:
+            raise SystemTestError("The wheel overlay failed to return valid JSON metadata") from exc
+        wheels = info["wheels"]
+        wheel_name = info.get("wheel_name") or (wheels[0] if len(wheels) == 1 else ",".join(wheels))
+        wheel_sha256 = info.get("wheel_digest") or (
+            info["wheel_sha256"][wheels[0]] if len(wheels) == 1 else info["manifest_sha256"]
+        )
+        outputs = {
+            "image": info["image"],
+            "verifier-version": info.get("verifier", ""),
+            "wheel-name": wheel_name,
+            "wheel-sha256": wheel_sha256,
+        }
+    elif candidate_artifact:
         try:
             wheel_path, wheel_sha256, _ = check_system_run.check_candidate_checksums(
                 candidate_dir
@@ -232,7 +306,7 @@ def prepare_image(
             raise SystemTestError(str(exc)) from exc
         uv_bin = _host_uv()
         wheel_name = wheel_path.name
-        target_image = f"livingproof-system-test:{mock}-{run_id}-{run_attempt}"
+        committed = f"livingproof-system-test:{mock}-{run_id}-{run_attempt}"
         try:
             result = runner(
                 _package_command(
@@ -243,7 +317,7 @@ def prepare_image(
                     "--uv-bin", uv_bin,
                     "--lock-dir", str(lock_dir),
                     "--container", f"candidate-install-{mock}-{run_id}-{run_attempt}",
-                    "--target-image", target_image,
+                    "--target-image", committed,
                 ),
                 check=True,
                 stdout=subprocess.PIPE,
@@ -257,7 +331,7 @@ def prepare_image(
         if not expected_ver:
             raise SystemTestError("Expected one installed Verifier version from the candidate image")
         outputs = {
-            "image": target_image,
+            "image": committed,
             "verifier-version": expected_ver,
             "wheel-name": wheel_name,
             "wheel-sha256": wheel_sha256,
@@ -475,6 +549,11 @@ def main(argv: list[str] | None = None) -> int:
     p_prep.add_argument(
         "--expected-verifier", default=os.environ.get("EXPECTED_VERIFIER", "")
     )
+    p_prep.add_argument("--wheel-dir", default=os.environ.get("WHEEL_DIR", ""))
+    p_prep.add_argument("--post-install", default=os.environ.get("POST_INSTALL", ""))
+    p_prep.add_argument("--writable-dirs", default=os.environ.get("WRITABLE_DIRS", ""))
+    p_prep.add_argument("--env", dest="overlay_env", default=os.environ.get("OVERLAY_ENV", ""))
+    p_prep.add_argument("--target-image", default=os.environ.get("TARGET_IMAGE", ""))
 
     p_chk = sub.add_parser("check-image")
     p_chk.add_argument("--image", default=os.environ.get("IMAGE", ""))
@@ -538,6 +617,11 @@ def main(argv: list[str] | None = None) -> int:
                 run_id=args.run_id,
                 run_attempt=args.run_attempt,
                 expected_verifier=args.expected_verifier,
+                wheel_dir=args.wheel_dir,
+                post_install=args.post_install,
+                writable_dirs=args.writable_dirs,
+                overlay_env=args.overlay_env,
+                target_image=args.target_image,
             )
         elif args.command == "check-image":
             if not args.image:

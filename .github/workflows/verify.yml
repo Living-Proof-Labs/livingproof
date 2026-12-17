@@ -141,13 +141,104 @@ jobs:
           persist-credentials: false
       - name: Resolve the default runtime image digest on ghcr
         run: python3 .github/actions/system-test/system_test.py check-default-image
+  system-test-overlay:
+    name: System-test wheel overlay cases
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: packages-0.0.0-amd64
+          path: dist
+      - name: Load the tested runtime image
+        id: base-image
+        uses: ./.github/actions/system-test
+        with:
+          step: load-image
+          image-artifact: packages-0.0.0-amd64
+      - name: Prepare T1, G1, Go1, and Run Integrity wheel directories
+        run: python3 tools/overlay_test_cases.py prepare "${{ runner.temp }}/overlay-cases"
+      - name: Overlay T1 wheel with env, asset fetch, and writable cache
+        id: overlay-t1
+        uses: ./.github/actions/system-test
+        with:
+          step: prepare-image
+          base-image: ${{ steps.base-image.outputs.image }}
+          wheel-dir: ${{ runner.temp }}/overlay-cases/t1
+          env: |
+            LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-booster-t1
+          post-install: env -u LIVINGPROOF_BOOSTER_T1_ROOT python -m lpl_t1.runtime /opt/livingproof-booster-t1 --fetch --group playground --group menagerie
+          writable-dirs: /opt/livingproof-booster-t1/.cache/t1-model
+      - name: Put T1 overlaid image on PATH
+        uses: ./.github/actions/system-test
+        with:
+          step: setup-shim
+          image: ${{ steps.overlay-t1.outputs.image }}
+      - name: Verify T1 overlay case offline
+        run: python3 tools/overlay_test_cases.py verify t1 --image "${{ steps.overlay-t1.outputs.image }}" --base-image "${{ steps.base-image.outputs.image }}"
+      - name: Overlay G1 wheel with bundled runtime data and writable cache
+        id: overlay-g1
+        uses: ./.github/actions/system-test
+        with:
+          step: prepare-image
+          base-image: ${{ steps.base-image.outputs.image }}
+          wheel-dir: ${{ runner.temp }}/overlay-cases/g1
+          post-install: |
+            env -u LIVINGPROOF_UNITREE_G1_ROOT python -c 'import shutil, sys; from pathlib import Path; import lpl_g1; root = Path(sys.argv[1]); bundle = Path(lpl_g1.__file__).resolve().parent / "_runtime_data"; files = [p for p in bundle.rglob("*") if p.is_file()]; assert files; [d.parent.mkdir(parents=True, exist_ok=True) or shutil.copyfile(a, d) for a in files for d in [root / a.relative_to(bundle)]]' "$LIVINGPROOF_UNITREE_G1_ROOT"
+          writable-dirs: /opt/livingproof-g1/.cache/g1-model
+      - name: Put G1 overlaid image on PATH
+        uses: ./.github/actions/system-test
+        with:
+          step: setup-shim
+          image: ${{ steps.overlay-g1.outputs.image }}
+      - name: Verify G1 overlay case offline
+        run: python3 tools/overlay_test_cases.py verify g1 --image "${{ steps.overlay-g1.outputs.image }}" --base-image "${{ steps.base-image.outputs.image }}"
+      - name: Overlay Go1 wheel with data root env, prepare, and writable cache
+        id: overlay-go1
+        uses: ./.github/actions/system-test
+        with:
+          step: prepare-image
+          base-image: ${{ steps.base-image.outputs.image }}
+          wheel-dir: ${{ runner.temp }}/overlay-cases/go1
+          env: |
+            LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-go1
+          post-install: python -m lpl_go1.prepare
+          writable-dirs: /opt/livingproof-go1/.cache/go1-model
+      - name: Put Go1 overlaid image on PATH
+        uses: ./.github/actions/system-test
+        with:
+          step: setup-shim
+          image: ${{ steps.overlay-go1.outputs.image }}
+      - name: Verify Go1 overlay case offline
+        run: python3 tools/overlay_test_cases.py verify go1 --image "${{ steps.overlay-go1.outputs.image }}" --base-image "${{ steps.base-image.outputs.image }}"
+      - name: Overlay Run Integrity wheel+sdist bundle with pip check
+        id: overlay-run-integrity
+        uses: ./.github/actions/system-test
+        with:
+          step: prepare-image
+          base-image: ${{ steps.base-image.outputs.image }}
+          wheel-dir: ${{ runner.temp }}/overlay-cases/run-integrity
+          post-install: python -m pip check && touch /tmp/run-integrity-post-install-ok
+      - name: Put Run Integrity overlaid image on PATH
+        uses: ./.github/actions/system-test
+        with:
+          step: setup-shim
+          image: ${{ steps.overlay-run-integrity.outputs.image }}
+      - name: Verify Run Integrity overlay case offline
+        run: python3 tools/overlay_test_cases.py verify run-integrity --image "${{ steps.overlay-run-integrity.outputs.image }}" --base-image "${{ steps.base-image.outputs.image }}"
   verification-gate:
     name: Repository verification gate
     # Always runs, so a failed or cancelled job still reports this required check.
     # Only the skips listed per event in ALLOWED_SKIPS pass; every other job must succeed.
     # Adding a verification job to this workflow requires adding it to `needs` here.
     if: always()
-    needs: [verify, development, integration, default-image, sync-raised-floor]
+    needs: [verify, development, integration, default-image, sync-raised-floor, system-test-overlay]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions: {}
