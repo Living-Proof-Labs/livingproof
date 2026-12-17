@@ -48,7 +48,7 @@ name = "build"
 version = "1.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "os_name == 'nt'" },
+    { name = "colorama", marker = "(python_full_version != '3.12.*' and os_name == 'nt') or (os_name == 'nt' and sys_platform != 'darwin')" },
     { name = "packaging" },
     { name = "pyproject-hooks" },
 ]
@@ -399,15 +399,15 @@ wheels = [
 
 [[package]]
 name = "livingproof-results"
-version = "4.5.4"
+version = "4.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
     { name = "jsonschema" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7c/2a/3f01c987462ef352cc8ce694248bc568dd3097c5c374743bb0b1f7fd79c3/livingproof_results-4.5.4.tar.gz", hash = "sha256:d4c6f8c2288ee3264dd279ee64995ce3ab5a7f627dc8c47d72a1dd6e02df5ca4", size = 118595, upload-time = "2026-12-17T15:30:23.014Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a9/31/07250485c1e499a132479263f8326f2bd3648eb18407be7d94384eceb54a/livingproof_results-4.6.0.tar.gz", hash = "sha256:3db7ff1c511d1a1cf8ef114dba9b39fc1d335874397cdd10c9bedfad7e73a5c9", size = 119701, upload-time = "2026-12-17T18:15:51.341Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c0/e8/d74bf57cb8af8a10097dffc2b4924cb0026e63a7e9c4add936f6881ee0ca/livingproof_results-4.5.4-py3-none-any.whl", hash = "sha256:01a38d95787a69f4b5d6e59e03d51d1397040deefd7b2da2b646c040778738b4", size = 42817, upload-time = "2026-12-17T15:30:21.946Z" },
+    { url = "https://files.pythonhosted.org/packages/69/e9/3334bf4a6b3e825b877dd158ab827e058215522f8afa1946838e4e724732/livingproof_results-4.6.0-py3-none-any.whl", hash = "sha256:b1bbd61df289212fc61a69b4d9b0919425ed9143353d742368eb128164a16a44", size = 43200, upload-time = "2026-12-17T18:15:49.903Z" },
 ]
 
 [[package]]
