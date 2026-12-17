@@ -60,7 +60,6 @@ trial_extra = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
 (work / "config.json").write_text(json.dumps({
     "format": "livingproof-verifier-config/2.0.0",
     "trial": {
-        "name": "g1-hallway",
         "duration_s": trial_extra.pop("duration_s", 1.0),
         **trial_extra,
         "world": {"document": "hallway-open.json"},
@@ -83,6 +82,7 @@ for run_json in (work / "out").glob("runs/*/run.json"):
     run_dir = run_json.parent
     result = json.loads(run_json.read_text())
     found["verdict"] = result["verdict"]
+    found["trial"] = result["trial"]["name"]
     # What run.json names (scenario and world) and the copies it lists, each with its sha256 as
     # listed, beside the sha256 of the catalog's own files.
     found["named"] = {key: result.get(key) for key in ("scenario", "world")}

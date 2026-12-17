@@ -279,6 +279,9 @@ def test_the_g1_robot_walks_the_hallway_scenario_and_the_scenario_evaluator_grad
     """
     found = _probe('g1_scenario_probe.py', _hallway())
     assert (found['code'], found.get('outcome'), found.get('end')) == (0, 'PASS', 'time_limit'), found
+    # The config sets no trial.name, so the verifier names the trial after its scenario, robot
+    # and sim (livingproof-verifier 20.11.0), with an x hash for the trial's duration and profile files.
+    assert re.fullmatch(r'walk-hallway-g1-mujoco-x[0-9a-f]{8}', found['trial']), found
     assert found['forward_m'] > 0.2 and found['base_height_m'] > 0.5, found
     assert found['steps'] == {
         'hallway-exit-reached': 'INCONCLUSIVE',
