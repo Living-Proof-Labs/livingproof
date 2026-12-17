@@ -295,14 +295,26 @@ def test_bare_name_resolves_and_records_the_latest(environment):
     environment({'example': {'1.0': (), '2.0': (), '10.0': ()}}, {})
     result = CliRunner().invoke(main, ['install', 'example', '--json'])
     assert result.exit_code == 0, result.output
-    assert json.loads(result.output) == {'installed': [{'name': 'example', 'version': '10.0'}]}
+    assert json.loads(result.output) == {
+        'installed': [{
+            'name': 'example',
+            'version': '10.0',
+            'wheel': 'example-10.0-py3-none-any.whl',
+            'sha256': hashlib.sha256(b'wheel').hexdigest(),
+        }]
+    }
 
 
 def test_downgrade_installs_the_older_exact_version(environment):
     environment({'example': {'1.0': (), '2.0': ()}}, {'example': ('2.0', ())})
     result = CliRunner().invoke(main, ['install', 'example=1.0', '--json'])
     assert result.exit_code == 0, result.output
-    assert json.loads(result.output)['installed'] == [{'name': 'example', 'version': '1.0'}]
+    assert json.loads(result.output)['installed'] == [{
+        'name': 'example',
+        'version': '1.0',
+        'wheel': 'example-1.0-py3-none-any.whl',
+        'sha256': hashlib.sha256(b'wheel').hexdigest(),
+    }]
 
 
 def test_specs_that_only_fit_together_install_as_one_plan(environment):
@@ -313,10 +325,81 @@ def test_specs_that_only_fit_together_install_as_one_plan(environment):
     assert alone.exit_code == 1
     result = CliRunner().invoke(main, ['install', 'a=2.0', 'b=2.0', '--json'])
     assert result.exit_code == 0, result.output
-    assert json.loads(result.output)['installed'] == [{'name': 'a', 'version': '2.0'},
-                                                       {'name': 'b', 'version': '2.0'}]
+    expected_digest = hashlib.sha256(b'wheel').hexdigest()
+    assert json.loads(result.output)['installed'] == [
+        {'name': 'a', 'version': '2.0', 'wheel': 'a-2.0-py3-none-any.whl',
+         'sha256': expected_digest},
+        {'name': 'b', 'version': '2.0', 'wheel': 'b-2.0-py3-none-any.whl',
+         'sha256': expected_digest},
+    ]
     # Neither named package is held at its installed version while planning.
     assert fake.constraints == []
+
+
+def test_json_records_distinct_verified_wheel_digests_and_transitive_deps(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer.sys, 'prefix', str(tmp_path))
+    monkeypatch.setattr(installer.site, 'ENABLE_USER_SITE', False)
+    (tmp_path / 'pyvenv.cfg').write_text('include-system-site-packages = false\n')
+
+    wheels = {
+        'a-2.0-py3-none-any.whl': b'wheel-a-bytes',
+        'dep-1.5-py3-none-any.whl': b'wheel-dep-bytes',
+    }
+    digests = {name: hashlib.sha256(data).hexdigest() for name, data in wheels.items()}
+
+    class Response(io.BytesIO):
+        def __init__(self, url, data):
+            super().__init__(data)
+            self._url = url
+
+        def geturl(self):
+            return self._url
+
+    monkeypatch.setattr(
+        installer, 'urlopen', lambda url, timeout=60: Response(url, wheels[url.rsplit('/', 1)[-1]])
+    )
+
+    def make_item(name, version, requires=()):
+        filename = f'{name}-{version}-py3-none-any.whl'
+        return {
+            'metadata': {'name': name, 'version': version, 'requires_dist': list(requires)},
+            'download_info': {
+                'url': f'https://files.pythonhosted.org/packages/{filename}',
+                'archive_info': {'hashes': {'sha256': digests[filename]}},
+            },
+        }
+
+    def fake_pip(args):
+        if '--dry-run' not in args:
+            return
+        if '--no-deps' in args:
+            selected = [make_item('a', '2.0', ('dep>=1.0',))]
+        else:
+            selected = [make_item('a', '2.0', ('dep>=1.0',)), make_item('dep', '1.5')]
+        Path(args[args.index('--report') + 1]).write_text(
+            json.dumps({'version': '1', 'install': selected})
+        )
+
+    monkeypatch.setattr(installer, 'snapshot', lambda: {})
+    monkeypatch.setattr(installer, 'pip', fake_pip)
+    result = CliRunner().invoke(main, ['install', 'a=2.0', '--json'])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output) == {
+        'installed': [
+            {
+                'name': 'a',
+                'version': '2.0',
+                'wheel': 'a-2.0-py3-none-any.whl',
+                'sha256': digests['a-2.0-py3-none-any.whl'],
+            },
+            {
+                'name': 'dep',
+                'version': '1.5',
+                'wheel': 'dep-1.5-py3-none-any.whl',
+                'sha256': digests['dep-1.5-py3-none-any.whl'],
+            },
+        ]
+    }
 
 
 def test_plan_that_changes_an_unnamed_package_is_refused(environment):
@@ -446,7 +529,12 @@ def test_artifact_install_checks_dependencies_and_installs_offline(tmp_path, mon
         main, ['install', '--artifact', str(whl), '--checksums', str(sums), '--json']
     )
     assert result.exit_code == 0, result.output
-    assert json.loads(result.output)['installed'] == [{'name': 'example', 'version': '1.0'}]
+    assert json.loads(result.output)['installed'] == [{
+        'name': 'example',
+        'version': '1.0',
+        'wheel': whl.name,
+        'sha256': digest,
+    }]
     assert len(calls) == 1
     assert '--no-index' in calls[0] and '--no-deps' in calls[0] and '--require-hashes' in calls[0]
 
@@ -489,8 +577,26 @@ def test_artifact_install_dependency_conflicts_and_mutual_satisfaction(tmp_path,
     whl_b, db = _make_wheel(d_pair, 'b', '2.0', requires=('a>=2.0',))
     sums_pair = _write_sums(d_pair, [(whl_a, da), (whl_b, db)])
     monkeypatch.setattr(installer, 'snapshot', lambda: {'a': ('1.0', ()), 'b': ('1.0', ())})
-    installed = installer.install_artifacts([whl_a, whl_b], sums_pair)
-    assert installed == [('a', '2.0'), ('b', '2.0')]
+    result = CliRunner().invoke(
+        main,
+        [
+            'install',
+            '--artifact',
+            str(whl_a),
+            '--artifact',
+            str(whl_b),
+            '--checksums',
+            str(sums_pair),
+            '--json',
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output) == {
+        'installed': [
+            {'name': 'a', 'version': '2.0', 'wheel': whl_a.name, 'sha256': da},
+            {'name': 'b', 'version': '2.0', 'wheel': whl_b.name, 'sha256': db},
+        ]
+    }
     assert len(calls) == 1
 
 
@@ -598,7 +704,18 @@ def test_artifact_install_with_real_pip_offline_replaces_same_version(tmp_path, 
         installer.install_artifacts([candidate], wrong)
     assert run('import example; print(example.ORIGIN)') == 'bundled'
 
-    assert installer.install_artifacts([candidate], sums) == [('example', '1.0')]
+    result = CliRunner().invoke(
+        main, ['install', '--artifact', str(candidate), '--checksums', str(sums), '--json']
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output) == {
+        'installed': [{
+            'name': 'example',
+            'version': '1.0',
+            'wheel': candidate.name,
+            'sha256': candidate_digest,
+        }]
+    }
     assert run('import example; print(example.ORIGIN)') == 'candidate'
     assert installed_state() == before
 
@@ -620,3 +737,32 @@ def test_artifact_install_refuses_a_changing_or_unsuitable_environment(tmp_path,
     monkeypatch.setattr(installer, 'snapshot', lambda: next(states))
     with pytest.raises(ValueError, match='environment changed during preflight'):
         installer.install_artifacts([whl], sums)
+
+
+def test_json_emits_no_stdout_on_checksum_failure_or_unverified_stage(tmp_path, monkeypatch):
+    monkeypatch.setattr(installer.sys, 'prefix', str(tmp_path))
+    monkeypatch.setattr(installer.site, 'ENABLE_USER_SITE', False)
+    (tmp_path / 'pyvenv.cfg').write_text('include-system-site-packages = false\n')
+    monkeypatch.setattr(installer, 'snapshot', lambda: {})
+
+    whl, _digest = _make_wheel(tmp_path, 'example', '1.0')
+    wrong_sums = _write_sums(tmp_path, [(whl, '0' * 64)])
+    monkeypatch.setattr(installer, 'pip', lambda _: pytest.fail('pip must not run'))
+    artifact_fail = CliRunner().invoke(
+        main, ['install', '--artifact', str(whl), '--checksums', str(wrong_sums), '--json']
+    )
+    assert artifact_fail.exit_code == 1
+    assert '"installed"' not in artifact_fail.stdout
+    assert 'checksum mismatch' in artifact_fail.output
+
+    def planning_only(args):
+        if '--dry-run' not in args:
+            pytest.fail('pip install must not run when staged provenance mismatches')
+        Path(args[args.index('--report') + 1]).write_text(json.dumps(report()))
+
+    monkeypatch.setattr(installer, 'pip', planning_only)
+    monkeypatch.setattr(installer, 'stage_plan', lambda *a: ['fixture --hash=sha256:abc\n'])
+    pypi_fail = CliRunner().invoke(main, ['install', 'example=1.0', '--json'])
+    assert pypi_fail.exit_code == 1
+    assert '"installed"' not in pypi_fail.stdout
+    assert 'Staged wheel provenance does not match' in pypi_fail.output

@@ -253,8 +253,8 @@ def _stage_artifact(artifact, work, expected_digest):
     return staged
 
 
-def install_artifacts(artifacts, checksums):
-    """Install verified local wheel files offline; return [(name, installed version), ...]."""
+def _install_artifacts(artifacts, checksums):
+    """Install verified local wheel files offline; return installed package records."""
     if not artifacts:
         raise ValueError('Pass at least one --artifact wheel.')
     checksums_path = Path(checksums)
@@ -308,7 +308,12 @@ def install_artifacts(artifacts, checksums):
                     f'but this interpreter is {python_version}.'
                 )
             final[name] = (version, requires)
-            installed.append((name, version))
+            installed.append({
+                'name': name,
+                'version': version,
+                'wheel': artifact.name,
+                'sha256': expected_digest,
+            })
             lines.append(f'{staged.as_uri()} --hash=sha256:{expected_digest}\n')
 
         _check_whole_environment(final)
@@ -321,8 +326,40 @@ def install_artifacts(artifacts, checksums):
     return installed
 
 
-def install_python(specs):
-    """Install every spec as one plan; return [(name, installed version), ...]."""
+def install_artifacts(artifacts, checksums):
+    """Install verified local wheel files offline; return [(name, installed version), ...]."""
+    return [(item['name'], item['version']) for item in _install_artifacts(artifacts, checksums)]
+
+
+def _verified_plan_records(plan_items, lines, target_names):
+    verified = {}
+    for line in lines:
+        match = re.fullmatch(r'(.+)\s+--hash=sha256:([0-9a-f]{64})\s*', line)
+        if not match:
+            return None
+        filename = unquote(urlsplit(match.group(1)).path.rsplit('/', 1)[-1])
+        verified[filename] = match.group(2)
+    by_name = {}
+    extras = []
+    for item in plan_items:
+        info = item['metadata']
+        name, version = identity(info['name'], info['version'])
+        filename = wheel_url(item['download_info']['url'])
+        digest = verified.get(filename)
+        if digest is None or digest != item['download_info']['archive_info']['hashes']['sha256']:
+            return None
+        record = {'name': name, 'version': version, 'wheel': filename, 'sha256': digest}
+        if name in target_names:
+            by_name[name] = record
+        else:
+            extras.append(record)
+    if len(by_name) != len(target_names):
+        return None
+    return [by_name[name] for name in target_names] + extras
+
+
+def _install_python(specs, *, require_records=True):
+    """Install every spec as one plan; return installed package records."""
     targets = {}
     for spec in specs:
         name, version = parse_spec(spec)
@@ -381,6 +418,11 @@ def install_python(specs):
                            and canonicalize_name(item['metadata']['name']) not in before]
         plan['install'].extend(target_items.values())
         lines = stage_plan(plan, before, targets, work)
+        records = _verified_plan_records(plan['install'], lines, list(targets))
+        if records is None:
+            if require_records:
+                raise ValueError('Staged wheel provenance does not match the selected plan.')
+            records = [{'name': n, 'version': v} for n, v in targets.items()]
         if snapshot() != before:
             raise ValueError('Installed environment changed during preflight; retry when idle.')
         if lines:
@@ -389,7 +431,13 @@ def install_python(specs):
             # No second resolution, index access or source builds at mutation time.
             pip(['install', '--force-reinstall', '--no-index', '--no-deps', '--only-binary=:all:',
                  '--require-hashes', '-r', str(locked)])
-    return list(targets.items())
+    return records
+
+
+def install_python(specs):
+    """Install every spec as one plan; return [(name, installed version), ...]."""
+    return [(item['name'], item['version'])
+            for item in _install_python(specs, require_records=False)]
 
 
 def removed_version_option(ctx, _param, value):
@@ -408,7 +456,7 @@ def removed_version_option(ctx, _param, value):
 @click.option('--version', is_flag=True, hidden=True, expose_value=False,
               callback=removed_version_option)
 @click.option('--json', 'as_json', is_flag=True,
-              help='Print the exact installed versions as JSON.')
+              help='Print the exact installed packages, wheel filenames and SHA-256 digests as JSON.')
 @click.pass_context
 def install(ctx, specs, artifacts, checksums, as_json):
     """Install exact PyPI wheels or verified local wheel artifacts in this virtualenv.
@@ -421,8 +469,8 @@ def install(ctx, specs, artifacts, checksums, as_json):
     options with --checksums SHA256SUMS instead of positional SPEC arguments.
     All targets are planned together: retained packages are pinned and anything
     that would change an unnamed package fails before installation. Each
-    installed package is reported with its exact version. Use an idle dedicated
-    venv with pip.
+    installed package is reported with its exact version, wheel filename and
+    SHA-256 digest. Use an idle dedicated venv with pip.
     """
     if artifacts and specs:
         raise click.UsageError('Do not mix package specs with --artifact.', ctx)
@@ -435,11 +483,12 @@ def install(ctx, specs, artifacts, checksums, as_json):
             'Name at least one package or pass --artifact with --checksums.', ctx
         )
     try:
-        installed = install_artifacts(artifacts, checksums) if artifacts else install_python(specs)
+        installed = (_install_artifacts(artifacts, checksums)
+                     if artifacts else _install_python(specs, require_records=as_json))
     except (ValueError, OSError, KeyError, TypeError) as exc:
         raise click.ClickException(str(exc)) from exc
     if as_json:
-        click.echo(json.dumps({'installed': [{'name': n, 'version': v} for n, v in installed]}))
+        click.echo(json.dumps({'installed': installed}))
     else:
-        for name, version in installed:
-            click.echo(f'Installed {name}={version} in {sys.prefix}.')
+        for item in installed:
+            click.echo(f"Installed {item['name']}={item['version']} in {sys.prefix}.")
