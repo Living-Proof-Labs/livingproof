@@ -126,8 +126,8 @@ builds. When a proxy is set, `localhost`, `127.0.0.1` and `::1` are added to
 `NO_PROXY`. With `DEV_CA_BUNDLE` unset, the mount is `/dev/null` and those
 certificate variables stay unset.
 When `DEV_CA_BUNDLE` is set, the packaging and development build tasks pass
-the certificate contents as the optional BuildKit secret `ca`. apt uses the extra certificate for that step. The
-pinned tooling image supplies Task.
+the certificate contents as the optional BuildKit secret `ca`. apt and the
+checksummed Task and mcap downloads use the extra certificate for those steps.
 `DEVCONTAINER_CONFIG` selects a local devcontainer override; it must not change
 project commands or silently skip lifecycle hooks. No paid Codespaces are started
 by CI.

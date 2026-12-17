@@ -9,10 +9,10 @@ FROM ghcr.io/astral-sh/uv:0.13.15 AS uv-tools
 FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS node-tools
 
 FROM python-base AS packaging
-ARG TASK_VERSION
 COPY --from=uv-tools /uv /uvx /usr/local/bin/
 ARG APT_MIRROR=
 RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh git ca-certificates curl
+ARG TASK_VERSION
 RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-task.sh,target=/tmp/install-task.sh sh /tmp/install-task.sh
 COPY --chmod=755 docker/dev-ca-env.sh docker/dev-entrypoint.sh /usr/local/bin/
 ENV UV_PROJECT_ENVIRONMENT=/tmp/package-venv UV_CACHE_DIR=/tmp/package-cache

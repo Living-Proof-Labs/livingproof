@@ -34,3 +34,4 @@ grep -Eq "^[0-9a-f]{64}  task_linux_${arch}\\.tar\\.gz$" task_checksums.txt
 grep -E "^[0-9a-f]{64}  task_linux_${arch}\\.tar\\.gz$" task_checksums.txt | sha256sum -c -
 tar -xzf "task_linux_${arch}.tar.gz" task
 install -m 0755 task /usr/local/bin/task
+/usr/local/bin/task --version
