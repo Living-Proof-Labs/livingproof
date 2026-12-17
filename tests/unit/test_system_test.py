@@ -505,10 +505,12 @@ def test_renovate_updates_the_default_image_tag_and_digest_together():
     import re
 
     config = json.loads((ROOT / "renovate.json").read_text())
-    manager, = config["customManagers"]
+    manager, = [
+        m for m in config["customManagers"]
+        if m.get("depNameTemplate") == "ghcr.io/living-proof-labs/livingproof"
+    ]
     assert "custom.regex" in config["enabledManagers"]
     assert (manager["customType"], manager["datasourceTemplate"]) == ("regex", "docker")
-    assert manager["depNameTemplate"] == "ghcr.io/living-proof-labs/livingproof"
     script = ROOT / ".github/actions/system-test/system_test.py"
     # The manager must select the script that holds the default.
     patterns = [pattern.strip("/") for pattern in manager["managerFilePatterns"]]

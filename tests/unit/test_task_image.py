@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The development tool copy preserves platform selection and runtime isolation."""
+"""Task is installed from its checksummed GitHub release without the guidelines tooling image."""
+import json
 from pathlib import Path
+import re
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -12,15 +14,33 @@ def _stage(dockerfile, name):
     return rest if following < 0 else rest[:following]
 
 
-def test_task_uses_pinned_platform_selected_tooling_image():
+def test_task_installs_from_checksummed_release_without_tooling_image():
     dockerfile = (ROOT / 'Dockerfile').read_text()
-    source = next(line for line in dockerfile.splitlines() if line.endswith(' AS task-tools'))
-    assert source.startswith('FROM ghcr.io/living-proof-labs/collaboration-guidelines/tooling:v')
-    digest = source.split('@sha256:', 1)[1].split()[0]
-    assert len(digest) == 64 and all(c in '0123456789abcdef' for c in digest)
-    assert '--platform' not in source  # BuildKit selects the target's native architecture.
-    development = _stage(dockerfile, 'development')
-    assert 'COPY --from=task-tools /usr/local/bin/task /usr/local/bin/task' in development
-    assert 'TASK_VERSION' not in dockerfile
-    assert 'github.com/go-task/task/releases' not in dockerfile
-    assert 'task-tools' not in _stage(dockerfile, 'runtime')
+    assert ' AS task-tools' not in dockerfile
+    assert 'collaboration-guidelines/tooling' not in dockerfile
+    assert re.search(r'^ARG TASK_VERSION=\d+\.\d+\.\d+$', dockerfile, re.MULTILINE)
+    for stage_name in ('packaging', 'development'):
+        stage = _stage(dockerfile, stage_name)
+        assert 'ARG TASK_VERSION\n' in stage
+        assert 'source=docker/install-task.sh' in stage
+        assert 'sh /tmp/install-task.sh' in stage
+    runtime = _stage(dockerfile, 'runtime')
+    assert 'install-task.sh' not in runtime
+    assert 'TASK_VERSION' not in runtime
+    assert '/usr/local/bin/task' not in runtime
+
+    installer = (ROOT / 'docker/install-task.sh').read_text()
+    assert 'https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_linux_${arch}.tar.gz' in installer
+    assert 'https://github.com/go-task/task/releases/download/v${TASK_VERSION}/task_checksums.txt' in installer
+    assert 'sha256sum -c -' in installer
+    assert 'install -m 0755 task /usr/local/bin/task' in installer
+
+    renovate = json.loads((ROOT / 'renovate.json').read_text())
+    task_managers = [
+        m for m in renovate.get('customManagers', [])
+        if m.get('depNameTemplate') == 'go-task/task'
+    ]
+    assert len(task_managers) == 1
+    assert task_managers[0]['datasourceTemplate'] == 'github-releases'
+    pattern = task_managers[0]['matchStrings'][0].replace('(?<', '(?P<')
+    assert re.search(pattern, dockerfile, re.MULTILINE)

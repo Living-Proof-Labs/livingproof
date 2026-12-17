@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 # Installed package only; no source checkout, Task or runtime network requirement.
 ARG PYTHON_IMAGE=python:3.12.12-slim-bookworm
+ARG TASK_VERSION=3.54.0
 FROM ${PYTHON_IMAGE} AS python-base
 
 FROM ghcr.io/astral-sh/uv:0.13.15 AS uv-tools
-
-FROM ghcr.io/living-proof-labs/collaboration-guidelines/tooling:v10.0.28@sha256:979734292ed40a0049598ec894dd29273eaa28bb14b7f1cd3584b3d94ef96b62 AS task-tools
 
 FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS node-tools
 
 FROM python-base AS packaging
 COPY --from=uv-tools /uv /uvx /usr/local/bin/
-COPY --from=task-tools /usr/local/bin/task /usr/local/bin/task
 ARG APT_MIRROR=
-RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh git ca-certificates
+RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh git ca-certificates curl
+ARG TASK_VERSION
+RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-task.sh,target=/tmp/install-task.sh sh /tmp/install-task.sh
 COPY --chmod=755 docker/dev-ca-env.sh docker/dev-entrypoint.sh /usr/local/bin/
 ENV UV_PROJECT_ENVIRONMENT=/tmp/package-venv UV_CACHE_DIR=/tmp/package-cache
 WORKDIR /workspace/livingproof
@@ -60,7 +60,6 @@ CMD ["--help"]
 FROM ros:jazzy-ros-base-noble@sha256:c7f97b40c5f31c00622bad14535a1fda6cc4d650f3c4c1b21e898cb68e68f75c AS development
 LABEL org.opencontainers.image.source="https://github.com/Living-Proof-Labs/livingproof"
 COPY --from=uv-tools /uv /uvx /usr/local/bin/
-COPY --from=task-tools /usr/local/bin/task /usr/local/bin/task
 # The base image's packages.ros.org source is disabled first (#199): these steps and the
 # consumers' own `apt-get update` need only Ubuntu packages, so neither depends on
 # packages.ros.org. docker/install-build-tools.sh bounds and retries every apt call and
@@ -79,6 +78,9 @@ RUN --mount=type=bind,source=docker/disable-ros-apt.sh,target=/tmp/disable-ros-a
 # MUJOCO_GL=egl selects EGL (Mesa's software device when there is no GPU).
 RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-build-tools.sh,target=/tmp/install-build-tools.sh sh /tmp/install-build-tools.sh bash ca-certificates curl git dpkg-dev python3-venv libegl1 libegl-mesa0 libgl1 libgl1-mesa-dri libopengl0 libgbm1 libosmesa6
 ENV MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa
+# Task CLI, installed from its checksummed GitHub release.
+ARG TASK_VERSION
+RUN --mount=type=secret,id=ca,required=false --mount=type=bind,source=docker/install-task.sh,target=/tmp/install-task.sh sh /tmp/install-task.sh
 # The mcap CLI, pinned by version and by the sha256 the release publishes per architecture.
 ARG MCAP_CLI_VERSION=0.4.0
 ARG MCAP_CLI_SHA256_AMD64=3ace13bc8f0273c69742f25695f7f2df84aed57ddd7c36d5f9a59561dc719fb1
