@@ -3,7 +3,7 @@
 
 Read and apply
 <!-- renovate: guidelines -->
-[collaboration-guidelines v10.0.41](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v10.0.41/AGENTS.md)
+[collaboration-guidelines v10.0.42](https://github.com/Living-Proof-Labs/collaboration-guidelines/blob/v10.0.42/AGENTS.md)
 and relevant linked procedures at that version.
 
 Local additions: use isolated checkouts and focused draft PRs. Run `task setup`
