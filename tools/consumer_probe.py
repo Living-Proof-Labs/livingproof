@@ -40,6 +40,110 @@ def root_only():
         ["livingproof", "verifier"], expected=1)
 
 
+def late_review_probe():
+    """livingproof-verifier#101: the image grades approved late reviews into a new revision."""
+    import base64
+    import io
+    import shutil
+    import sys
+    import tempfile
+    import zipfile
+    from hashlib import sha256
+
+    from livingproof_evaluator_mcp.report_reviews import compose
+    from livingproof_evaluator_mcp.submit_review import FORMAT, WORKFLOW
+    from livingproof_results import copy_golden, golden_run, verify_run
+
+    work = Path(tempfile.mkdtemp(dir="/tmp"))
+    results = copy_golden(work / "results")
+    saved = golden_run(results)
+    workflow = "https://github.com/Example/robot-reports/actions/workflows/submit-review.yml"
+
+    def receipt(path, verdict):
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XNo0AAAAASUVORK5CYII=")
+        package = io.BytesIO()
+        with zipfile.ZipFile(package, "w") as archive:
+            archive.writestr("text/review.md", "# Review\n\n![Annotation](media/snapshot.png)\n")
+            archive.writestr("text/media/snapshot.png", png)
+        payload = {
+            "run_id": verify_run(saved).id,
+            "run_sha256": sha256((saved / "run.json").read_bytes()).hexdigest(),
+            "request_id": "probe-" + verdict.lower(), "verdict": verdict,
+            "rationale": "Drift observed.", "assisting_client": "claude",
+            "review_bundle": base64.b64encode(package.getvalue()).decode(),
+        }
+        raw = json.dumps(payload).encode()
+        path.mkdir()
+        (path / "submitted-payload.json").write_bytes(raw)
+        (path / "accepted-review.json").write_text(json.dumps({
+            "format": FORMAT, "repository": "Example/robot-reports", "workflow": WORKFLOW,
+            "workflow_run_id": "42", "actor": "aroller", "actor_id": "312949",
+            "accepted_at": "2026-12-13T10:00:00Z", "payload_sha256": sha256(raw).hexdigest()}))
+        return path
+
+    def entries(run):
+        return {entry["id"]: entry for entry in run.manifest["evaluators"]}
+
+    # evaluator-mcp 2.11.0: the AI Agent offer is instructional and stores no verdict.
+    compose(saved, work / "preview", submission_workflow=workflow)
+    preview = verify_run(work / "preview")
+    offer = entries(preview)["ai-agent"]
+    assert offer.get("participation") == "instructional" and "verdict" not in offer, offer
+
+    # evaluator-mcp 2.11.0 composes revision 2 through Verifier's grade-revision: an approved
+    # grading FAIL review lowers the grade; results 4.8.0 stores automated_verdict and
+    # predecessor_sha256.
+    graded = work / "graded"
+    compose(saved, graded, [receipt(work / "receipt", "FAIL")], revision=2,
+            submission_workflow=workflow)
+    revision = verify_run(graded)
+    manifest = revision.manifest
+    assert (manifest["revision"], manifest["verdict"]) == (2, "FAIL"), manifest
+    assert manifest["automated_verdict"] == "PASS", manifest
+    assert manifest["predecessor_sha256"] == sha256((saved / "run.json").read_bytes()).hexdigest()
+    reviews = [e for e in manifest["evaluators"] if e["id"].startswith("human-review-")]
+    assert [(e.get("participation"), e.get("verdict")) for e in reviews] == [("grading", "FAIL")]
+    assert entries(revision)["ai-agent"].get("participation") == "instructional"
+
+    # The image's livingproof-verifier CLI offers grade-revision and grades the same way.
+    (review,) = reviews
+    bundle = work / "bundle"
+    prefix = f"evaluators/{review['id']}/"
+    shutil.copytree(graded / prefix, bundle / prefix)
+    files = [{"path": prefix + "result.json", "role": "evaluator-result",
+              "title": "Review", "description": "Accepted review result."}]
+    files += [{"path": f.relative_to(bundle).as_posix(), "role": "evaluator-output",
+               "title": "Review file", "description": "Accepted review file."}
+              for f in sorted((bundle / prefix / "output").rglob("*")) if f.is_file()]
+    (bundle / "bundle.json").write_text(json.dumps([{"evaluator": review, "files": files}]))
+    cli_output = work / "cli-graded"
+    run([str(Path(sys.executable).parent / "livingproof-verifier"), "grade-revision",
+         "--run", str(saved), "--bundle", str(bundle / "bundle.json"),
+         "--output", str(cli_output)])
+    cli_manifest = verify_run(cli_output).manifest
+    assert (cli_manifest["revision"], cli_manifest["verdict"]) == (2, "FAIL"), cli_manifest
+    assert cli_manifest["automated_verdict"] == "PASS", cli_manifest
+    assert cli_manifest["predecessor_sha256"] == manifest["predecessor_sha256"]
+
+    # reporter 5.11.0 assembles the graded revision without error.
+    shutil.rmtree(saved)
+    shutil.copytree(graded, saved)
+    run([str(Path(sys.executable).parent / "livingproof-results"), "index", "rebuild",
+         "--store", str(results)])
+    site = work / "site"
+    run([str(Path(sys.executable).parent / "livingproof-reporter"), "assemble",
+         "--results-dir", str(results), "--output", str(site)])
+    stored = json.loads((site / "runs" / revision.id / "run.json").read_text())
+    # reporter 5.11.0's viewer reads stored participation and shows the original automated
+    # verdict beside a graded revision's grade; earlier viewers know neither field.
+    viewer = (site / "app.js").read_text()
+    assert "participation" in viewer and "Automated verdict: " in viewer, (
+        "assembled viewer does not read stored participation / automated_verdict")
+    assert stored["automated_verdict"] == "PASS" and stored["verdict"] == "FAIL", stored
+    shutil.rmtree(work)
+
+
 def probe(args):
     assert platform.machine() == os.environ["COMPATIBILITY_HOST_MACHINE"]
     root_identity = root_version()
@@ -69,6 +173,7 @@ def probe(args):
         missing_event_error = "Review submission rejected: 'GITHUB_EVENT_PATH'"
         assert intake.returncode == 1 and intake.stderr.strip() == missing_event_error, (
             intake.returncode, intake.stdout, intake.stderr)
+        late_review_probe()
     if args.mode == "debian":
         root_only()
     if args.mode == "debian":
