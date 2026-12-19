@@ -54,6 +54,20 @@ def probe(args):
         run(["livingproof", "evaluator-mcp", "status"])
         views = {ep.name for ep in metadata.entry_points(group="livingproof.evaluator_views")}
         assert "ai-agent" in views, views
+        # release-qualification#23: the image carries evaluator-mcp 2.9.1 or later, which renders
+        # submitted review Markdown safely on the run page and ships the review intake module.
+        from livingproof_evaluator_mcp._safe_markdown import render_safe_markdown
+        rendered, _ = render_safe_markdown(
+            "# Review\n\n<script>alert(1)</script> [x](javascript:alert(1))\n",
+            base_path="review.md", folder_prefix=".", own_outputs={})
+        assert "<script>" not in rendered and "javascript:" not in rendered, rendered
+        assert "&lt;script&gt;" in rendered, rendered
+        import sys
+        intake = subprocess.run([sys.executable, "-m", "livingproof_evaluator_mcp.submit_review"],
+                                cwd="/tmp", capture_output=True, text=True,
+                                env={k: v for k, v in os.environ.items() if k != "GITHUB_EVENT_PATH"})
+        assert intake.returncode != 0 and "Review submission rejected" in intake.stderr, (
+            intake.returncode, intake.stdout, intake.stderr)
     if args.mode == "debian":
         root_only()
     if args.mode == "debian":
