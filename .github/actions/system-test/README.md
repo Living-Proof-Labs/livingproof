@@ -75,3 +75,13 @@ remains readable by unprivileged users, and restores the base image's
 
 The same operation is exposed on the CLI as
 `livingproof system-test overlay-image`.
+
+## Using development-based images (for example, `livingproof-gazebo`)
+
+Images built from `livingproof:<version>-development` keep
+`ENTRYPOINT ["/usr/local/bin/dev-entrypoint.sh"]`, which executes its
+arguments directly. Pull the image first (via `step: load-image` or
+`step: prepare-image`) before running `step: setup-shim` so the generated
+`livingproof` wrapper detects that entrypoint and runs
+`/opt/livingproof/bin/livingproof` through it while keeping optional
+certificate setup intact.
