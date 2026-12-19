@@ -11,6 +11,8 @@ on:
     paths:
       - 'docker/gazebo/**'
       - 'tools/gazebo_image.py'
+      - 'tools/published_image.py'
+      - 'tools/pypi_handoff.py'
       - 'tests/unit/test_gazebo_image.py'
       - '.github/workflows/gazebo-image.yml'
   workflow_run:
@@ -50,11 +52,11 @@ jobs:
       actions: read
       contents: read
     outputs:
-      image: ${{ steps.resolve.outputs.image }}
-      base_name: ${{ steps.resolve.outputs.base_name }}
-      base_digest: ${{ steps.resolve.outputs.base_digest }}
-      version: ${{ steps.resolve.outputs.version }}
-      release_tag: ${{ steps.resolve.outputs.release_tag }}
+      image: ${{ steps.resolve_pr.outputs.image || steps.resolve_run.outputs.image || steps.resolve_tag.outputs.image }}
+      base_name: ${{ steps.resolve_pr.outputs.base_name || steps.resolve_run.outputs.base_name || steps.resolve_tag.outputs.base_name }}
+      base_digest: ${{ steps.resolve_pr.outputs.base_digest || steps.resolve_run.outputs.base_digest || steps.resolve_tag.outputs.base_digest }}
+      version: ${{ steps.resolve_pr.outputs.version || steps.resolve_run.outputs.version || steps.resolve_tag.outputs.version }}
+      release_tag: ${{ steps.resolve_pr.outputs.release_tag || steps.resolve_run.outputs.release_tag || steps.resolve_tag.outputs.release_tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -62,7 +64,7 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
       - name: Resolve base image for pull request
-        id: resolve
+        id: resolve_pr
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,32 +85,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event.inputs.release-tag }}
         run: python3 -m tools.gazebo_image resolve-tag --tag "$RELEASE_TAG"
-      - name: Forward resolved outputs
-        if: github.event_name != 'pull_request'
-        env:
-          RUN_IMAGE: ${{ steps.resolve_run.outputs.image }}
-          RUN_BASE_NAME: ${{ steps.resolve_run.outputs.base_name }}
-          RUN_BASE_DIGEST: ${{ steps.resolve_run.outputs.base_digest }}
-          RUN_VERSION: ${{ steps.resolve_run.outputs.version }}
-          RUN_TAG: ${{ steps.resolve_run.outputs.release_tag }}
-          TAG_IMAGE: ${{ steps.resolve_tag.outputs.image }}
-          TAG_BASE_NAME: ${{ steps.resolve_tag.outputs.base_name }}
-          TAG_BASE_DIGEST: ${{ steps.resolve_tag.outputs.base_digest }}
-          TAG_VERSION: ${{ steps.resolve_tag.outputs.version }}
-          TAG_TAG: ${{ steps.resolve_tag.outputs.release_tag }}
-        run: |
-          set -euo pipefail
-          {
-            echo "image=${RUN_IMAGE:-$TAG_IMAGE}"
-            echo "base_name=${RUN_BASE_NAME:-$TAG_BASE_NAME}"
-            echo "base_digest=${RUN_BASE_DIGEST:-$TAG_BASE_DIGEST}"
-            echo "version=${RUN_VERSION:-$TAG_VERSION}"
-            echo "release_tag=${RUN_TAG:-$TAG_TAG}"
-          } >> "$GITHUB_OUTPUT"
   build-pr:
     name: Build and verify Gazebo image (linux/amd64)
     needs: resolve
-    if: github.event_name == 'pull_request' && needs.resolve.outputs.image != ''
+    if: >-
+      needs.resolve.result == 'success' &&
+      github.event_name == 'pull_request' &&
+      needs.resolve.outputs.image != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
@@ -144,6 +127,7 @@ jobs:
           python3 -m tools.gazebo_image verify \
             --image "$LOCAL_IMAGE" \
             --version "$VERSION" \
+            --base-name "$BASE_NAME" \
             --base-digest "$BASE_DIGEST"
       - name: Record image size
         run: |
@@ -165,6 +149,9 @@ jobs:
       (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch') &&
       github.repository == 'Living-Proof-Labs/livingproof' &&
       github.ref == 'refs/heads/main' && github.ref_protected
+    concurrency:
+      group: livingproof-gazebo-publish-${{ needs.resolve.outputs.version }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
@@ -179,9 +166,10 @@ jobs:
       IMAGE_REPO: ghcr.io/living-proof-labs/livingproof-gazebo
       GH_TOKEN: ${{ github.token }}
     steps:
+      # Check out protected main (not the target release tag) so workflow_dispatch
+      # works for pre-#442 tags and picks up fixes merged to main.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ needs.resolve.outputs.release_tag }}
           persist-credentials: false
       - name: Log in to GHCR
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
@@ -210,7 +198,13 @@ jobs:
           python3 -m tools.gazebo_image verify \
             --image "$IMAGE_REPO:$VERSION-amd64" \
             --version "$VERSION" \
+            --base-name "$BASE_NAME" \
             --base-digest "$BASE_DIGEST"
+      - name: Recheck tag absence immediately before pushing
+        run: |
+          set -euo pipefail
+          python3 -m tools.gazebo_image check-absent --image "$IMAGE_REPO:$VERSION-amd64"
+          python3 -m tools.gazebo_image check-absent --image "$IMAGE_REPO:$VERSION"
       - name: Push immutable versioned tags (no latest)
         id: push
         run: |
@@ -224,13 +218,16 @@ jobs:
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "image_ref=$IMAGE_REPO@$digest" >> "$GITHUB_OUTPUT"
       - name: Pull back and verify pushed digest
+        env:
+          IMAGE_REF: ${{ steps.push.outputs.image_ref }}
         run: |
           set -euo pipefail
           docker rmi "$IMAGE_REPO:$VERSION-amd64" || true
-          docker pull --platform linux/amd64 "${{ steps.push.outputs.image_ref }}"
+          docker pull --platform linux/amd64 "$IMAGE_REF"
           python3 -m tools.gazebo_image verify \
-            --image "${{ steps.push.outputs.image_ref }}" \
+            --image "$IMAGE_REF" \
             --version "$VERSION" \
+            --base-name "$BASE_NAME" \
             --base-digest "$BASE_DIGEST"
       - name: Log out of GHCR
         if: always()
@@ -238,10 +235,12 @@ jobs:
       - name: Check anonymous pull availability
         id: anon
         continue-on-error: true
+        env:
+          IMAGE_REF: ${{ steps.push.outputs.image_ref }}
         run: |
           set -euo pipefail
-          docker rmi "${{ steps.push.outputs.image_ref }}" || true
-          docker pull --platform linux/amd64 "${{ steps.push.outputs.image_ref }}"
+          docker rmi "$IMAGE_REF" || true
+          docker pull --platform linux/amd64 "$IMAGE_REF"
       - name: Record published Gazebo image
         env:
           IMAGE_REF: ${{ steps.push.outputs.image_ref }}
@@ -252,6 +251,7 @@ jobs:
             echo "### Published livingproof-gazebo image (linux/amd64)"
             echo
             echo "- Release tag: \`$RELEASE_TAG\`"
+            echo "- Build source commit: \`$GITHUB_SHA\`"
             echo "- Version tag: \`$IMAGE_REPO:$VERSION\`"
             echo "- Native tag: \`$IMAGE_REPO:$VERSION-amd64\`"
             echo "- Immutable digest: \`$IMAGE_REF\`"

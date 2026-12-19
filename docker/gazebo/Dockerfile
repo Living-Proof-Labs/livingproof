@@ -14,8 +14,8 @@ LABEL org.opencontainers.image.version="${VERSION}"
 LABEL org.opencontainers.image.base.name="${BASE_NAME}"
 LABEL org.opencontainers.image.base.digest="${BASE_DIGEST}"
 
-# Run as root only to install the locked Ubuntu snapshot and OSRF Gazebo packages,
-# then restore the development image's default unprivileged user.
+# Run as root only to install the locked Ubuntu snapshot and Open Source Robotics Foundation
+# Gazebo packages, then restore the development image's default unprivileged user.
 USER root
 ARG LPL_APT_DEADLINE=900
 RUN --mount=type=bind,source=.,target=/tmp/gazebo-apt/tools \

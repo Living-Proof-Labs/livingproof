@@ -41,8 +41,18 @@ ROOT = Path(__file__).resolve().parents[1]
 GAZEBO_DIR = ROOT / "docker/gazebo"
 GAZEBO_IMAGE_NAME = "ghcr.io/living-proof-labs/livingproof-gazebo"
 RELEASE_TAG = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+GAZEBO_TAG_REF = re.compile(
+    rf"{re.escape(GAZEBO_IMAGE_NAME)}:(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(-amd64)?"
+)
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
-ABSENT_MARKERS = ("manifest unknown", "not found", "no such manifest", "name unknown")
+ABSENT_MARKERS = (
+    "manifest unknown",
+    "name unknown",
+    "no such manifest",
+    "manifest not found",
+    "repository does not exist",
+    "404 not found",
+)
 
 
 def development_image(body):
@@ -52,6 +62,9 @@ def development_image(body):
     found = {}
     for raw in body.splitlines():
         line = raw.strip()
+        if line.startswith("## "):
+            section = None
+            continue
         if line.startswith("### "):
             section = line[4:].strip()
             continue
@@ -74,10 +87,9 @@ def development_image(body):
     return f"{IMAGE_NAME}@{digest}", digest
 
 
-def _record_outputs(tag, version, request=api):
+def _build_outputs(record, tag):
     require(RELEASE_TAG.fullmatch(tag) is not None, f"Invalid release tag: {tag}")
-    require(VERSION.fullmatch(version) is not None, f"Invalid release version: {version}")
-    record = request(f"releases/tags/{tag}")
+    version = tag[1:]
     require(record.get("tag_name") == tag, "Release tag does not match requested release")
     require(record.get("draft") is False, "Refusing a draft release")
     require(record.get("prerelease") is False, "Refusing a prerelease")
@@ -89,6 +101,12 @@ def _record_outputs(tag, version, request=api):
         "version": version,
         "release_tag": tag,
     }
+
+
+def _record_outputs(tag, request=api):
+    require(RELEASE_TAG.fullmatch(tag) is not None, f"Invalid release tag: {tag}")
+    record = request(f"releases/tags/{tag}")
+    return _build_outputs(record, tag)
 
 
 def resolve_run(run_id, attempt, sha, repo_id, request=api, command=git):
@@ -131,31 +149,19 @@ def resolve_run(run_id, attempt, sha, repo_id, request=api, command=git):
     for name in sorted(CONSUMPTION):
         succeeded(jobs, name, run_id, attempt, sha)
     tag = resolve_tag(sha, command)
-    return _record_outputs(tag, tag[1:], request=request)
+    return _record_outputs(tag, request=request)
 
 
 def resolve_release_tag(tag, request=api):
     """Resolve the development image for one published stable release tag."""
-    require(RELEASE_TAG.fullmatch(tag) is not None, f"Invalid release tag: {tag}")
-    return _record_outputs(tag, tag[1:], request=request)
+    return _record_outputs(tag, request=request)
 
 
 def resolve_latest(request=api):
     """Resolve the development image for the latest published stable release."""
     record = request("releases/latest")
     tag = record.get("tag_name") or ""
-    require(RELEASE_TAG.fullmatch(tag) is not None, f"Invalid latest release tag: {tag}")
-    require(record.get("draft") is False, "Refusing a draft release")
-    require(record.get("prerelease") is False, "Refusing a prerelease")
-    image, digest = development_image(record.get("body") or "")
-    version = tag[1:]
-    return {
-        "image": image,
-        "base_name": f"{IMAGE_NAME}:{version}-development",
-        "base_digest": digest,
-        "version": version,
-        "release_tag": tag,
-    }
+    return _build_outputs(record, tag)
 
 
 def read_snapshot(pin_path=GAZEBO_DIR / "ubuntu-snapshot.pin"):
@@ -171,15 +177,24 @@ def read_snapshot(pin_path=GAZEBO_DIR / "ubuntu-snapshot.pin"):
     raise ValueError(f"Missing UBUNTU_SNAPSHOT in {pin_path}")
 
 
-def is_absent_error(output):
+def is_absent_error(output, image_ref, returncode):
+    if returncode == 127:
+        return False
     lowered = output.lower()
-    return any(marker in lowered for marker in ABSENT_MARKERS)
+    if any(marker in lowered for marker in ABSENT_MARKERS):
+        return True
+    ref_lower = image_ref.lower()
+    return any(
+        line.strip().endswith(f"{ref_lower}: not found")
+        or line.strip().endswith(f"{ref_lower}: not found.")
+        for line in lowered.splitlines()
+    )
 
 
 def check_absent(image_ref, runner=subprocess.run):
     """Fail unless ``docker buildx imagetools inspect`` confirms the tag does not exist."""
     require(
-        image_ref.startswith(f"{GAZEBO_IMAGE_NAME}:") and not image_ref.endswith(":latest"),
+        GAZEBO_TAG_REF.fullmatch(image_ref) is not None,
         f"Refusing unexpected or moving image tag: {image_ref}",
     )
     result = runner(
@@ -191,13 +206,15 @@ def check_absent(image_ref, runner=subprocess.run):
     if result.returncode == 0:
         raise ValueError(f"Immutable image tag already exists: {image_ref}")
     combined = f"{result.stdout}\n{result.stderr}".strip()
-    if is_absent_error(combined):
+    if is_absent_error(combined, image_ref, result.returncode):
         print(f"confirmed absent: {image_ref}")
         return
     raise ValueError(f"Could not confirm tag absence for {image_ref}: {combined}")
 
 
-def verify_image(image_ref, expected_version, expected_base_digest, runner=subprocess.run):
+def verify_image(
+    image_ref, expected_version, expected_base_digest, expected_base_name=None, runner=subprocess.run
+):
     """Check metadata and offline runtime invariants on a built or pulled Gazebo image."""
     require(VERSION.fullmatch(expected_version) is not None, "Invalid expected version")
     require(DIGEST.fullmatch(expected_base_digest) is not None, "Invalid expected base digest")
@@ -219,6 +236,8 @@ def verify_image(image_ref, expected_version, expected_base_digest, runner=subpr
         "org.opencontainers.image.version": expected_version,
         "org.opencontainers.image.base.digest": expected_base_digest,
     }
+    if expected_base_name is not None:
+        expected_labels["org.opencontainers.image.base.name"] = expected_base_name
     for key, value in expected_labels.items():
         require(labels.get(key) == value, f"Label {key}: expected {value!r}, got {labels.get(key)!r}")
 
@@ -291,6 +310,7 @@ def main():
     verify_parser.add_argument("--image", required=True)
     verify_parser.add_argument("--version", required=True)
     verify_parser.add_argument("--base-digest", required=True)
+    verify_parser.add_argument("--base-name", default=None)
     args = parser.parse_args()
 
     try:
@@ -322,7 +342,9 @@ def main():
         elif args.command == "check-absent":
             check_absent(args.image)
         elif args.command == "verify":
-            verify_image(args.image, args.version, args.base_digest)
+            verify_image(
+                args.image, args.version, args.base_digest, expected_base_name=args.base_name
+            )
     except (ValueError, subprocess.SubprocessError) as exc:
         raise SystemExit(str(exc)) from exc
 

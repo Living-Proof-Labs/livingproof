@@ -19,7 +19,9 @@ locked Gazebo Harmonic packages installed once at image build time
   repository. Adding `linux/arm64` is tracked in
   [#441](https://github.com/Living-Proof-Labs/livingproof/issues/441).
 - **Immutable tags:** Published versions use `<version>-amd64` and `<version>`
-  and are never overwritten. No `latest` or moving tag is pushed.
+  and are never overwritten. No `latest` or moving tag is pushed. If pushing
+  `<version>-amd64` succeeds and creating `<version>` fails transiently, a
+  retry refuses to overwrite `<version>-amd64` and needs a new version tag.
 
 ## Provenance of pinned apt inputs
 
@@ -35,13 +37,17 @@ Copied verbatim from
 | `apt-install.sh` | `ab6ba3298c761be6e7ad1b5619f7c7fe74eea7390833100c2f786acee016f65a` |
 | `install-gazebo-apt.sh` | `e4801f177c0cdc1cdbb20b2bf6868255cb0735c42e3b8092e37bc63b16dd9525` |
 
-## Python environments inside the image
+## Python environments and apt sources inside the image
 
 - `/opt/livingproof/bin/python` holds the Living Proof virtualenv inherited
   unchanged from the development image.
 - `/usr/bin/python3` holds the system Gazebo Python bindings (`gz.math7`,
   `gz.sim8`), matching `livingproof-sim-gazebo`'s `--system-site-packages`
   installation instructions.
+- Matching `livingproof-sim-gazebo`, `/etc/apt/sources.list.d/ubuntu.sources`
+  remains pointed at the dated `snapshot.ubuntu.com` snapshot recorded in
+  `ubuntu-snapshot.pin`, and `gazebo-stable.list` remains configured for
+  `arch=amd64` against the live Open Source Robotics Foundation repository.
 
 ## Refreshing the Gazebo apt lock
 
