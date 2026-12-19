@@ -95,6 +95,7 @@ Feature: Use the installed Living Proof Labs command home
       | livingproof-unitree-go1        |
       | livingproof-booster-t1         |
       | livingproof-worlds             |
+      | livingproof-scenario-parameters |
     Then the exit status is 0
     And the output reports each of them at its locked version
 

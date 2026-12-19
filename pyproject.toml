@@ -39,6 +39,7 @@ image = [
     "livingproof-evaluator-scenario>=1.15.6; python_version == '3.12'",
     "livingproof-evaluator-mcp>=2.11.0; python_version == '3.12'",
     "livingproof-worlds>=2.2.0; python_version == '3.12'",
+    "livingproof-scenario-parameters>=5.4.0; python_version == '3.12'",
     "livingproof-robot>=1.4.1; python_version == '3.12'",
     "livingproof-unitree-g1>=3.0.0; python_version == '3.12'",
     "livingproof-unitree-go1>=4.0.0; python_version == '3.12'",
