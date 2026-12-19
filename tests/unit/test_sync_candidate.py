@@ -417,3 +417,18 @@ def test_the_workflow_commands_run_as_a_file_outside_the_package(command):
         capture_output=True, text=True, cwd="/",
     )
     assert result.returncode == 0
+
+
+def test_an_image_package_the_older_lock_breaks_is_dropped_from_the_synced_env(image):
+    """#444: the image carries evaluator-mcp, which an older lock's results cannot satisfy."""
+    wheels = image["tmp"] / "wheels"
+    make_wheel(wheels, "livingproof-extra", "1.0", [f"{SIM}>=1.1"])
+    uv("pip", "install", "--python", str(image["base"] / "bin" / "python"),
+       "livingproof-extra==1.0")
+    wheel = make_wheel(image["tmp"] / "candidate", "livingproof-verifier", "2.0", [f"{SIM}>=1.0"])
+
+    pkgs = by_name(sync(image, wheel))
+
+    assert "livingproof-extra" not in pkgs
+    assert pkgs[SIM]["version"] == "1.0"
+    assert pkgs["livingproof"]["version"] == "0.1"
