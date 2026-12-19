@@ -355,7 +355,7 @@ def test_the_image_ships_the_round_trip_scenarios_in_livingproof_scenario_parame
         "/opt/livingproof/bin/python -c '"
         "import json, pathlib, livingproof_scenario_parameters as s; "
         "root = pathlib.Path(s.__file__).parent / \"scenarios\"; "
-        'print(json.dumps({"scenarios": sorted(p.name for p in root.iterdir() if p.is_dir())}))'))
+        "print(json.dumps({\"scenarios\": sorted(p.name for p in root.iterdir() if p.is_dir())}))'"))
     assert {
         'walk-hallway-turn-return',
         'walk-hallway-backward-return',
