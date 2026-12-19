@@ -329,7 +329,7 @@ image = [
     { name = "livingproof-booster-t1", marker = "python_full_version == '3.12.*'", specifier = ">=4.0.0" },
     { name = "livingproof-common", specifier = ">=1.0.68" },
     { name = "livingproof-evaluator", marker = "python_full_version == '3.12.*'", specifier = ">=4.2.0" },
-    { name = "livingproof-evaluator-mcp", marker = "python_full_version == '3.12.*'", specifier = ">=2.6.2" },
+    { name = "livingproof-evaluator-mcp", marker = "python_full_version == '3.12.*'", specifier = ">=2.9.1" },
     { name = "livingproof-evaluator-run", marker = "python_full_version == '3.12.*'", specifier = ">=1.16.5" },
     { name = "livingproof-evaluator-scenario", marker = "python_full_version == '3.12.*'", specifier = ">=1.15.6" },
     { name = "livingproof-reporter", marker = "python_full_version == '3.12.*'", specifier = ">=3.3.1" },
@@ -379,15 +379,15 @@ wheels = [
 
 [[package]]
 name = "livingproof-evaluator-mcp"
-version = "2.8.1"
+version = "2.9.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
     { name = "livingproof-results" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/64/dc/0d12475777809febbb9ad66b18bd978b280f4cb36b56eaf3580a659fd8dc/livingproof_evaluator_mcp-2.8.1.tar.gz", hash = "sha256:59552eb40ff4cf3362eba10ad4cc6266b6471df4c34a26f6b48ce4e8e11bb419", size = 135980, upload-time = "2026-12-19T03:44:10.72Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ba/bf/4eee98679658c8405cf106f561f2e120df82fef4b7d90342677ca8c785c0/livingproof_evaluator_mcp-2.9.1.tar.gz", hash = "sha256:343618fb3c3628279a0525b9661a557ca6a92d6c7b3f79ee59403f4138240c83", size = 146831, upload-time = "2026-12-19T04:31:03.83Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7a/d9/49b012fdbca792a0db5d61492e13e3c92682ee9e3bee051030d6c154bb57/livingproof_evaluator_mcp-2.8.1-py3-none-any.whl", hash = "sha256:81469448e24695a27323769cb8efb26c7bc22d2c66f01f808e91206e5c767998", size = 45342, upload-time = "2026-12-19T03:44:09.464Z" },
+    { url = "https://files.pythonhosted.org/packages/34/eb/f35ff23c1936ec73779956cd3615e3c5a5996fc2fbe3d234658989fc95db/livingproof_evaluator_mcp-2.9.1-py3-none-any.whl", hash = "sha256:78505a094110c40bdd184ba407dcb89d3fe2c9c17669ca74505905bf679bd0e7", size = 53139, upload-time = "2026-12-19T04:31:02.523Z" },
 ]
 
 [[package]]
