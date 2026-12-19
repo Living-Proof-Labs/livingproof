@@ -388,3 +388,14 @@ def test_python_version_matches_image_group_markers():
             f".python-version {python_version!r} disagrees with image group marker {req.marker}"
         )
 
+
+def test_image_stages_evaluator_mcp_at_its_locked_version():
+    """#444: the shared image installs livingproof-evaluator-mcp at its locked version."""
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    distributions = _distributions()
+    staged = {p["name"]: p for p in distributions.registry_runtime_packages(lock)}
+    assert "livingproof-evaluator-mcp" in staged
+    package = staged["livingproof-evaluator-mcp"]
+    assert package["source"] == {"registry": "https://pypi.org/simple"}
+    requirements = distributions.image_requirements(lock).split()
+    assert f"livingproof-evaluator-mcp=={package['version']}" in requirements
