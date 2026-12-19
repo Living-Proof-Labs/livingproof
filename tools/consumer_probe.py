@@ -66,7 +66,8 @@ def probe(args):
         intake = subprocess.run([sys.executable, "-m", "livingproof_evaluator_mcp.submit_review"],
                                 cwd="/tmp", capture_output=True, text=True,
                                 env={k: v for k, v in os.environ.items() if k != "GITHUB_EVENT_PATH"})
-        assert intake.returncode != 0 and "Review submission rejected" in intake.stderr, (
+        missing_event_error = "Review submission rejected: 'GITHUB_EVENT_PATH'"
+        assert intake.returncode == 1 and intake.stderr.strip() == missing_event_error, (
             intake.returncode, intake.stdout, intake.stderr)
     if args.mode == "debian":
         root_only()
