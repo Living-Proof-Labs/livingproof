@@ -1,0 +1,331 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Resolve, check, and verify the optional livingproof-gazebo image (#440).
+
+The image layers locked Gazebo Harmonic apt packages from ``docker/gazebo/``
+on top of a digest-pinned released ``livingproof:<version>-development`` image.
+There is no ``latest`` fallback and existing immutable version tags are never
+overwritten.
+"""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+from tools.published_image import (
+    CONSUMPTION,
+    IMAGE_NAME,
+    PUBLIC_ASSETS,
+    PULL,
+    RELEASE_NAMES,
+    VERSION,
+    attempt_of,
+    one_job,
+    succeeded,
+)
+from tools.pypi_handoff import (
+    REPO,
+    RUN,
+    SHA,
+    VERIFY,
+    api,
+    git,
+    require,
+    resolve_tag,
+    trusted_run,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+GAZEBO_DIR = ROOT / "docker/gazebo"
+GAZEBO_IMAGE_NAME = "ghcr.io/living-proof-labs/livingproof-gazebo"
+RELEASE_TAG = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+ABSENT_MARKERS = ("manifest unknown", "not found", "no such manifest", "name unknown")
+
+
+def development_image(body):
+    """Return ``(digest_ref, digest)`` for the release's agreeing development manifest."""
+    require(isinstance(body, str) and body.strip(), "Release notes are missing")
+    section = None
+    found = {}
+    for raw in body.splitlines():
+        line = raw.strip()
+        if line.startswith("### "):
+            section = line[4:].strip()
+            continue
+        if section != "development":
+            continue
+        match = PULL.fullmatch(line)
+        if line.startswith("docker pull "):
+            require(match is not None, "Development image pull is not pinned by manifest digest")
+            platform, digest = match.group(1), match.group("digest")
+            previous = found.get(platform)
+            require(previous in {None, digest}, "Development manifest digests disagree")
+            found[platform] = digest
+    require(
+        set(found) == {"amd64", "arm64"},
+        "Release notes do not name both development manifest digests",
+    )
+    digests = set(found.values())
+    require(len(digests) == 1, "Development manifest digests disagree")
+    digest = digests.pop()
+    return f"{IMAGE_NAME}@{digest}", digest
+
+
+def _record_outputs(tag, version, request=api):
+    require(RELEASE_TAG.fullmatch(tag) is not None, f"Invalid release tag: {tag}")
+    require(VERSION.fullmatch(version) is not None, f"Invalid release version: {version}")
+    record = request(f"releases/tags/{tag}")
+    require(record.get("tag_name") == tag, "Release tag does not match requested release")
+    require(record.get("draft") is False, "Refusing a draft release")
+    require(record.get("prerelease") is False, "Refusing a prerelease")
+    image, digest = development_image(record.get("body") or "")
+    return {
+        "image": image,
+        "base_name": f"{IMAGE_NAME}:{version}-development",
+        "base_digest": digest,
+        "version": version,
+        "release_tag": tag,
+    }
+
+
+def resolve_run(run_id, attempt, sha, repo_id, request=api, command=git):
+    """Resolve the released development image from one successful verify.yml run."""
+    require(
+        RUN.fullmatch(run_id) and RUN.fullmatch(attempt) and SHA.fullmatch(sha),
+        "Invalid release run, attempt or source",
+    )
+    path = f"actions/runs/{run_id}/attempts/{attempt}"
+    run = request(path)
+    trusted_run(run, run_id, repo_id, VERIFY, "push")
+    require(
+        str(run.get("run_attempt")) == attempt
+        and run.get("head_sha") == sha
+        and run.get("status") == "completed"
+        and run.get("conclusion") == "success",
+        "The exact verification attempt must have succeeded at the release source",
+    )
+    evidence = request(f"{path}/jobs?per_page=100")
+    jobs = evidence["jobs"]
+    require(evidence.get("total_count") == len(jobs), "Incomplete workflow job response")
+    release = one_job(jobs, RELEASE_NAMES, "release")
+    conclusion = attempt_of(release, run_id, attempt, sha, "Release")
+    if conclusion == "skipped":
+        return {}
+    require(conclusion == "success", "Release job did not succeed")
+    publish = one_job(jobs, "publish", "publish")
+    conclusion = attempt_of(publish, run_id, attempt, sha, "Publish")
+    if conclusion == "skipped":
+        return {}
+    require(conclusion == "success", "GitHub publish did not succeed")
+    assets = [step for step in publish.get("steps") or [] if step.get("name") == PUBLIC_ASSETS]
+    require(
+        len(assets) == 1
+        and assets[0].get("status") == "completed"
+        and assets[0].get("conclusion") == "success",
+        "The exact GitHub publish job did not verify public release assets",
+    )
+    succeeded(jobs, "manifest", run_id, attempt, sha)
+    for name in sorted(CONSUMPTION):
+        succeeded(jobs, name, run_id, attempt, sha)
+    tag = resolve_tag(sha, command)
+    return _record_outputs(tag, tag[1:], request=request)
+
+
+def resolve_release_tag(tag, request=api):
+    """Resolve the development image for one published stable release tag."""
+    require(RELEASE_TAG.fullmatch(tag) is not None, f"Invalid release tag: {tag}")
+    return _record_outputs(tag, tag[1:], request=request)
+
+
+def resolve_latest(request=api):
+    """Resolve the development image for the latest published stable release."""
+    record = request("releases/latest")
+    tag = record.get("tag_name") or ""
+    require(RELEASE_TAG.fullmatch(tag) is not None, f"Invalid latest release tag: {tag}")
+    require(record.get("draft") is False, "Refusing a draft release")
+    require(record.get("prerelease") is False, "Refusing a prerelease")
+    image, digest = development_image(record.get("body") or "")
+    version = tag[1:]
+    return {
+        "image": image,
+        "base_name": f"{IMAGE_NAME}:{version}-development",
+        "base_digest": digest,
+        "version": version,
+        "release_tag": tag,
+    }
+
+
+def read_snapshot(pin_path=GAZEBO_DIR / "ubuntu-snapshot.pin"):
+    """Read ``UBUNTU_SNAPSHOT`` from the pinned snapshot file."""
+    for line in Path(pin_path).read_text(encoding="utf-8").splitlines():
+        if line.startswith("UBUNTU_SNAPSHOT="):
+            value = line.split("=", 1)[1].strip()
+            require(
+                bool(re.fullmatch(r"20[0-9]{6}T[0-9]{6}Z", value)),
+                f"Invalid UBUNTU_SNAPSHOT: {value!r}",
+            )
+            return value
+    raise ValueError(f"Missing UBUNTU_SNAPSHOT in {pin_path}")
+
+
+def is_absent_error(output):
+    lowered = output.lower()
+    return any(marker in lowered for marker in ABSENT_MARKERS)
+
+
+def check_absent(image_ref, runner=subprocess.run):
+    """Fail unless ``docker buildx imagetools inspect`` confirms the tag does not exist."""
+    require(
+        image_ref.startswith(f"{GAZEBO_IMAGE_NAME}:") and not image_ref.endswith(":latest"),
+        f"Refusing unexpected or moving image tag: {image_ref}",
+    )
+    result = runner(
+        ["docker", "buildx", "imagetools", "inspect", image_ref],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode == 0:
+        raise ValueError(f"Immutable image tag already exists: {image_ref}")
+    combined = f"{result.stdout}\n{result.stderr}".strip()
+    if is_absent_error(combined):
+        print(f"confirmed absent: {image_ref}")
+        return
+    raise ValueError(f"Could not confirm tag absence for {image_ref}: {combined}")
+
+
+def verify_image(image_ref, expected_version, expected_base_digest, runner=subprocess.run):
+    """Check metadata and offline runtime invariants on a built or pulled Gazebo image."""
+    require(VERSION.fullmatch(expected_version) is not None, "Invalid expected version")
+    require(DIGEST.fullmatch(expected_base_digest) is not None, "Invalid expected base digest")
+    snapshot = read_snapshot()
+
+    inspected = runner(
+        ["docker", "image", "inspect", image_ref],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    info = json.loads(inspected.stdout)[0]
+    require(info.get("Architecture") == "amd64", f"Expected amd64, got {info.get('Architecture')}")
+    config = info.get("Config") or {}
+    require(config.get("User") == "vscode", f"Expected default user vscode, got {config.get('User')!r}")
+    labels = config.get("Labels") or {}
+    expected_labels = {
+        "org.opencontainers.image.title": "livingproof-gazebo",
+        "org.opencontainers.image.version": expected_version,
+        "org.opencontainers.image.base.digest": expected_base_digest,
+    }
+    for key, value in expected_labels.items():
+        require(labels.get(key) == value, f"Label {key}: expected {value!r}, got {labels.get(key)!r}")
+
+    probe = (
+        "set -euo pipefail\n"
+        'test "$(id -u)" = "1000"\n'
+        'test "$(id -un)" = "vscode"\n'
+        'test "$LIVINGPROOF_IMAGE_VERSION" = "$EXPECTED_VERSION"\n'
+        '/opt/livingproof/bin/python -c \''
+        "import importlib.metadata as m, os, livingproof, livingproof_verifier, livingproof_reporter; "
+        'v = m.version("livingproof"); '
+        'assert v == os.environ["EXPECTED_VERSION"], (v, os.environ["EXPECTED_VERSION"]); '
+        'print("livingproof", v)\'\n'
+        "livingproof --help >/dev/null\n"
+        '/usr/bin/python3 -c \'import gz.math7, gz.sim8; print("gz.math7", gz.math7.__file__); '
+        'print("gz.sim8", gz.sim8.__file__)\'\n'
+        'gz_versions="$(gz sim --versions)"\n'
+        'echo "gz sim --versions: $gz_versions"\n'
+        'echo "$gz_versions" | grep -Eq "^8\\."\n'
+        "dpkg-query -W -f='${Package}=${Version}\\n' "
+        "gz-harmonic gz-sim8-cli python3-gz-math7 python3-gz-sim8\n"
+        'test "$(cat /var/lib/livingproof-gazebo-apt.snapshot)" = "$EXPECTED_SNAPSHOT"\n'
+        "for tool in gh task node uv mcap jq; do\n"
+        '  "$tool" --version >/dev/null\n'
+        "done\n"
+        'echo "verified livingproof-gazebo ok"\n'
+    )
+    runner(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--pull",
+            "never",
+            "--network",
+            "none",
+            "-e",
+            f"EXPECTED_VERSION={expected_version}",
+            "-e",
+            f"EXPECTED_SNAPSHOT={snapshot}",
+            "--entrypoint",
+            "bash",
+            image_ref,
+            "-c",
+            probe,
+        ],
+        check=True,
+    )
+
+
+def _write_github_output(values):
+    path = os.environ.get("GITHUB_OUTPUT")
+    if not path:
+        return
+    with open(path, "a", encoding="utf-8") as stream:
+        for key, value in values.items():
+            stream.write(f"{key}={value}\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("resolve-run")
+    sub.add_parser("resolve-latest")
+    tag_parser = sub.add_parser("resolve-tag")
+    tag_parser.add_argument("--tag", required=True)
+    absent_parser = sub.add_parser("check-absent")
+    absent_parser.add_argument("--image", required=True)
+    verify_parser = sub.add_parser("verify")
+    verify_parser.add_argument("--image", required=True)
+    verify_parser.add_argument("--version", required=True)
+    verify_parser.add_argument("--base-digest", required=True)
+    args = parser.parse_args()
+
+    try:
+        if args.command == "resolve-run":
+            repo_id = os.environ["GITHUB_REPOSITORY_ID"]
+            require(
+                os.environ.get("GITHUB_REPOSITORY") == REPO and RUN.fullmatch(repo_id),
+                "Expected Living Proof repository identity",
+            )
+            values = resolve_run(
+                os.environ["VERIFY_RUN_ID"],
+                os.environ["VERIFY_RUN_ATTEMPT"],
+                os.environ["SOURCE_SHA"],
+                repo_id,
+            )
+            if not values:
+                print("The completed Living Proof verification did not publish a release.")
+                return
+            _write_github_output(values)
+            print(json.dumps(values, indent=2))
+        elif args.command == "resolve-latest":
+            values = resolve_latest()
+            _write_github_output(values)
+            print(json.dumps(values, indent=2))
+        elif args.command == "resolve-tag":
+            values = resolve_release_tag(args.tag)
+            _write_github_output(values)
+            print(json.dumps(values, indent=2))
+        elif args.command == "check-absent":
+            check_absent(args.image)
+        elif args.command == "verify":
+            verify_image(args.image, args.version, args.base_digest)
+    except (ValueError, subprocess.SubprocessError) as exc:
+        raise SystemExit(str(exc)) from exc
+
+
+if __name__ == "__main__":
+    main()
