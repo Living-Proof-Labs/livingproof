@@ -141,6 +141,16 @@ The normal entrypoint is `livingproof`. A job container can override it with
 `--entrypoint /bin/sh`; CI checks normal and shell/interpreter entrypoint use
 separately. Root-only images give missing-plugin guidance for absent plugins.
 
+The optional `ghcr.io/living-proof-labs/livingproof-gazebo:VERSION` image layers
+the locked Gazebo Harmonic apt packages from [`docker/gazebo/`](https://github.com/Living-Proof-Labs/livingproof/blob/main/docker/gazebo/README.md)
+on top of the released `livingproof:VERSION-development` image ([#440](https://github.com/Living-Proof-Labs/livingproof/issues/440)).
+It leaves the runtime and shared development images unchanged, and MuJoCo stays
+the suggested runtime. Gazebo robot spawning and the robot model contract remain
+paused. `livingproof-gazebo` is published for `linux/amd64` only because
+`livingproof-sim-gazebo` and its apt lock currently support Ubuntu 24.04 `amd64`
+only; adding `linux/arm64` is tracked in
+[#441](https://github.com/Living-Proof-Labs/livingproof/issues/441).
+
 ### Produce a report
 
 See the [Reporter manual](https://github.com/Living-Proof-Labs/livingproof-reporter)
