@@ -363,9 +363,12 @@ def test_the_image_ships_the_round_trip_scenarios_in_livingproof_scenario_parame
     for ref, (world_id, world_version) in expected.items():
         scenario_id, scenario_version = ref.split('@', 1)
         entry = found[ref]
+        assert entry.get('run_count') == 1, (ref, entry)
+        assert entry.get('eval_result_count') == 1, (ref, entry)
         assert (entry['code'], entry.get('outcome'), entry.get('end')) == (
             0, 'PASS', 'time_limit'
         ), (ref, entry)
+        assert entry.get('boundary_status') == 'checked', (ref, entry)
         assert entry['copies'] == entry['catalog'], (ref, entry)
         assert entry['named'] == {
             'scenario': {
@@ -379,11 +382,14 @@ def test_the_image_ships_the_round_trip_scenarios_in_livingproof_scenario_parame
                 'sha256': entry['catalog']['x-world'],
             },
         }, (ref, entry)
-        assert entry.get('has_path_map') is True, (ref, entry)
+        assert entry.get('path_map_ok') is True, (ref, entry)
         steps = entry.get('steps') or {}
-        assert steps, (ref, entry)
-        assert set(steps.values()) <= {'PASS', 'FAIL', 'INCONCLUSIVE'}, (ref, entry)
-        assert entry.get('verdict') in {'PASS', 'FAIL', 'INCONCLUSIVE'}, (ref, entry)
+        assert set(steps) == set(entry['expected_steps']), (ref, entry)
+        assert steps['round-trip-completed'] == 'INCONCLUSIVE', (ref, entry)
+        assert steps['round-trip-route-limit'] == 'PASS', (ref, entry)
+        assert steps['round-trip-wall-contact'] == 'PASS', (ref, entry)
+        assert steps['round-trip-fall'] == 'PASS', (ref, entry)
+        assert entry.get('verdict') == 'FAIL', (ref, entry)
 
 
 def test_a_trial_that_leaves_the_bounded_hallway_ends_there_and_is_graded_failed():

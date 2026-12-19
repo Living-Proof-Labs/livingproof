@@ -34,6 +34,7 @@ results = {}
 for ref, world_id, world_version in SCENARIOS:
     scenario_id = ref.split("@", 1)[0]
     spec_bytes = (scenarios_root / scenario_id / "parameters.json").read_bytes()
+    spec_doc = json.loads(spec_bytes)
     world_raw = livingproof_worlds.world_bytes(world_id, world_version)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -72,6 +73,7 @@ for ref, world_id, world_version in SCENARIOS:
             capture_output=True,
             text=True,
             cwd=work,
+            timeout=60,
             env={
                 **os.environ,
                 "HOME": str(work),
@@ -82,12 +84,16 @@ for ref, world_id, world_version in SCENARIOS:
         entry = {
             "code": done.returncode,
             "stderr": done.stderr[-600:],
+            "expected_steps": [check["evaluator"] for check in spec_doc["checks"]],
             "catalog": {
                 "x-scenario-spec": hashlib.sha256(spec_bytes).hexdigest(),
                 "x-world": hashlib.sha256(world_raw).hexdigest(),
             },
         }
-        for run_json in out_dir.glob("runs/*/run.json"):
+        run_jsons = list(out_dir.glob("runs/*/run.json"))
+        entry["run_count"] = len(run_jsons)
+        if len(run_jsons) == 1:
+            run_json = run_jsons[0]
             run_dir = run_json.parent
             recorded_run = json.loads(run_json.read_text())
             entry["verdict"] = recorded_run["verdict"]
@@ -99,22 +105,46 @@ for ref, world_id, world_version in SCENARIOS:
                 for item in recorded_run["artifacts"]
                 if item["role"] in ("x-scenario-spec", "x-world")
             }
+            boundary_items = [
+                item
+                for item in recorded_run["artifacts"]
+                if item["role"] == "x-boundary-check"
+            ]
+            if len(boundary_items) == 1:
+                boundary_doc = json.loads(
+                    (run_dir / boundary_items[0]["path"]).read_text()
+                )
+                entry["boundary_status"] = boundary_doc.get("status")
             (manifest,) = run_dir.glob("evidence-manifest/manifest.json")
             recorded = json.loads(manifest.read_text())
             entry["outcome"] = recorded["trial"]["outcome"]
             trial = json.loads((manifest.parent / recorded["trial"]["path"]).read_text())
             entry["end"] = trial["end"]
             eval_dir = run_dir / "evaluators" / "livingproof-scenario"
-            entry["has_path_map"] = (eval_dir / "output" / "path-map.svg").is_file() and any(
-                item["role"] == "evaluator-output"
-                and item.get("path") == "evaluators/livingproof-scenario/output/path-map.svg"
+            map_path = eval_dir / "output" / "path-map.svg"
+            map_items = [
+                item
                 for item in recorded_run["artifacts"]
-            )
-            for path in eval_dir.glob("*.json"):
+                if item["role"] == "evaluator-output"
+                and item.get("path") == "evaluators/livingproof-scenario/output/path-map.svg"
+            ]
+            if map_path.is_file() and len(map_items) == 1:
+                map_bytes = map_path.read_bytes()
+                entry["path_map_ok"] = (
+                    len(map_bytes) > 0
+                    and hashlib.sha256(map_bytes).hexdigest() == map_items[0]["sha256"]
+                )
+            else:
+                entry["path_map_ok"] = False
+            eval_docs = []
+            for path in sorted(eval_dir.glob("*.json")):
                 doc = json.loads(path.read_text())
                 if doc.get("format") == "livingproof-evaluator-result/1.1.0":
-                    steps = doc.get("scenario", {}).get("steps", [])
-                    entry["steps"] = {step["id"]: step["verdict"] for step in steps}
+                    eval_docs.append(doc)
+            entry["eval_result_count"] = len(eval_docs)
+            if len(eval_docs) == 1:
+                steps = eval_docs[0].get("scenario", {}).get("steps", [])
+                entry["steps"] = {step["id"]: step["verdict"] for step in steps}
         results[ref] = entry
 
 print(json.dumps(results))
