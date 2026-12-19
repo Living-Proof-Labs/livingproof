@@ -1406,3 +1406,60 @@ def test_system_test_overlay_covers_all_cases_and_gates_verification():
     for match in USES.finditer(_job_text("system-test-overlay")):
         assert re.fullmatch(r"[0-9a-f]{40}", match["ref"]), match.group(0)
 
+
+@pytest.mark.parametrize(
+    ("inspect_stdout", "inspect_rc", "expected_prefix"),
+    [
+        ('["/usr/local/bin/dev-entrypoint.sh"]\n', 0, ["/opt/livingproof/bin/livingproof"]),
+        ('[ "/usr/local/bin/dev-entrypoint.sh" ]\n', 0, ["/opt/livingproof/bin/livingproof"]),
+        ('["livingproof"]\n', 0, []),
+        ('["/tmp/synced-env/bin/livingproof"]\n', 0, []),
+        ("null\n", 0, []),
+        ("", 1, []),
+    ],
+)
+def test_shim_handles_dev_entrypoint_without_changing_other_images(
+    tmp_path, inspect_stdout, inspect_rc, expected_prefix
+):
+    workspace = tmp_path / "workspace"
+    runner = tmp_path / "runner"
+    bin_dir = tmp_path / "bin"
+    for folder in (workspace, runner, bin_dir):
+        folder.mkdir()
+    record = tmp_path / "docker-args"
+    docker = bin_dir / "docker"
+    import shlex
+
+    docker.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]]; then\n'
+        f"  printf '%s' {shlex.quote(inspect_stdout)}\n"
+        f"  exit {inspect_rc}\n"
+        "fi\n"
+        'printf \'%s\\0\' "$@" > "$DOCKER_RECORD"\n'
+    )
+    docker.chmod(0o755)
+    image = "ghcr.io/living-proof-labs/livingproof-gazebo:17.3.5@sha256:" + "ef" * 32
+    env = {
+        **os.environ,
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "IMAGE": image,
+        "GITHUB_WORKSPACE": str(workspace),
+        "RUNNER_TEMP": str(runner),
+        "GITHUB_PATH": str(tmp_path / "github-path"),
+        "DOCKER_RECORD": str(record),
+    }
+    env.pop("GITHUB_OUTPUT", None)
+    subprocess.run(["bash", str(ACTION_DIR / "image_cli_shim.sh")], check=True, env=env)
+    forwarded = ["verifier", "run", "--sim", "gazebo"]
+    subprocess.run(
+        ["livingproof", *forwarded],
+        check=True,
+        env={**env, "PATH": f"{runner / 'image-bin'}{os.pathsep}{env['PATH']}"},
+    )
+    recorded = [part.decode() for part in record.read_bytes().split(b"\0") if part]
+    assert recorded[-(1 + len(expected_prefix) + len(forwarded)) :] == [
+        image,
+        *expected_prefix,
+        *forwarded,
+    ]

@@ -15,6 +15,10 @@
 # GITHUB_OUTPUT is passed through so verify-action v2.0.0+ (which no longer uses
 # LIVINGPROOF_VERIFIER_RESULT_FILE) receives verifier step outputs; LIVINGPROOF_VERIFIER_RESULT_FILE
 # remains passed through for verify-action v1.x callers.
+# Images layered on the development image (such as livingproof-gazebo) keep
+# ENTRYPOINT ["/usr/local/bin/dev-entrypoint.sh"], which execs its arguments directly.
+# Pull such images before setup-shim (as load-image and prepare-image do) so this script
+# can detect that entrypoint and invoke /opt/livingproof/bin/livingproof through it.
 set -euo pipefail
 
 if [[ -z "${IMAGE:-}" ]]; then
@@ -26,11 +30,20 @@ if [[ -z "${RUNNER_TEMP:-}" || -z "${GITHUB_PATH:-}" ]]; then
   exit 1
 fi
 
+entrypoint_json="$(docker image inspect --format '{{json .Config.Entrypoint}}' "$IMAGE" 2>/dev/null || true)"
+entrypoint_json="${entrypoint_json//[[:space:]]/}"
+cli_prefix_line='cli_prefix=()'
+if [[ "$entrypoint_json" == '["/usr/local/bin/dev-entrypoint.sh"]' ]]; then
+  cli_prefix_line='cli_prefix=(/opt/livingproof/bin/livingproof)'
+fi
+
 bindir="$RUNNER_TEMP/image-bin"
 mkdir -p "$bindir"
-cat > "$bindir/livingproof" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
+{
+  echo '#!/usr/bin/env bash'
+  echo 'set -euo pipefail'
+  echo "$cli_prefix_line"
+  cat <<'EOF'
 ref=()
 if [[ "${IMAGE:-}" =~ ^[^@[:space:]]+@sha256:[0-9a-f]{64}$ ]]; then
   ref=(-e "LIVINGPROOF_IMAGE_REF=$IMAGE")
@@ -88,7 +101,9 @@ exec docker run --rm -i \
   ${output_mounts[@]+"${output_mounts[@]}"} \
   -w "$PWD" \
   "$IMAGE" \
+  ${cli_prefix[@]+"${cli_prefix[@]}"} \
   "$@"
 EOF
+} > "$bindir/livingproof"
 chmod 755 "$bindir/livingproof"
 echo "$bindir" >> "$GITHUB_PATH"
