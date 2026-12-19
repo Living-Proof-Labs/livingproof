@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Builds and publishes the optional ghcr.io/living-proof-labs/livingproof-gazebo
-# image (linux/amd64 only; see #441) from the released livingproof development image.
-# Runs outside verify.yml so Gazebo or snapshot.ubuntu.com outages never block
-# runtime, development, or PyPI releases (#440).
+# multi-arch image (linux/amd64 and linux/arm64) from the released livingproof
+# development image. Runs outside verify.yml so Gazebo or snapshot.ubuntu.com
+# outages never block runtime, development, or PyPI releases (#440, #441).
 name: Gazebo image
 run-name: >-
   Gazebo image (${{ github.event_name }}) @ ${{ github.event.workflow_run.head_sha || github.event.inputs.release-tag || github.event.pull_request.head.sha || github.sha }}
@@ -86,14 +86,24 @@ jobs:
           RELEASE_TAG: ${{ github.event.inputs.release-tag }}
         run: python3 -m tools.gazebo_image resolve-tag --tag "$RELEASE_TAG"
   build-pr:
-    name: Build and verify Gazebo image (linux/amd64)
+    name: Build and verify Gazebo image (${{ matrix.platform }})
     needs: resolve
     if: >-
       needs.resolve.result == 'success' &&
       github.event_name == 'pull_request' &&
       needs.resolve.outputs.image != ''
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: read
@@ -102,18 +112,20 @@ jobs:
       BASE_NAME: ${{ needs.resolve.outputs.base_name }}
       BASE_DIGEST: ${{ needs.resolve.outputs.base_digest }}
       VERSION: ${{ needs.resolve.outputs.version }}
-      LOCAL_IMAGE: livingproof-gazebo:pr-check
+      ARCH: ${{ matrix.arch }}
+      PLATFORM: ${{ matrix.platform }}
+      LOCAL_IMAGE: livingproof-gazebo:pr-check-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Pull digest-pinned development base image
-        run: docker pull --platform linux/amd64 "$BASE_IMAGE"
+        run: docker pull --platform "$PLATFORM" "$BASE_IMAGE"
       - name: Build Gazebo image
         run: |
           set -euo pipefail
           docker buildx build \
-            --platform linux/amd64 \
+            --platform "$PLATFORM" \
             --load \
             --build-arg "DEVELOPMENT_IMAGE=$BASE_IMAGE" \
             --build-arg "VERSION=$VERSION" \
@@ -126,6 +138,7 @@ jobs:
         run: |
           python3 -m tools.gazebo_image verify \
             --image "$LOCAL_IMAGE" \
+            --arch "$ARCH" \
             --version "$VERSION" \
             --base-name "$BASE_NAME" \
             --base-digest "$BASE_DIGEST"
@@ -134,14 +147,14 @@ jobs:
           set -euo pipefail
           size=$(docker image inspect --format '{{.Size}}' "$LOCAL_IMAGE")
           {
-            echo "### Gazebo image PR check (linux/amd64)"
+            echo "### Gazebo image PR check ($PLATFORM)"
             echo
             echo "- Base image: \`$BASE_IMAGE\` (\`$BASE_NAME\`)"
             echo "- Uncompressed size: $((size / 1000000)) MB"
-            echo "- Platform: \`linux/amd64\` only (tracking \`linux/arm64\` in #441)"
+            echo "- Platform: \`$PLATFORM\`"
           } >> "$GITHUB_STEP_SUMMARY"
-  publish:
-    name: Build, verify, and publish Gazebo image (linux/amd64)
+  publish-arch:
+    name: Build, verify, and push Gazebo image (${{ matrix.platform }})
     needs: resolve
     if: >-
       needs.resolve.result == 'success' &&
@@ -149,11 +162,21 @@ jobs:
       (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch') &&
       github.repository == 'Living-Proof-Labs/livingproof' &&
       github.ref == 'refs/heads/main' && github.ref_protected
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
     concurrency:
-      group: livingproof-gazebo-publish-${{ needs.resolve.outputs.version }}
+      group: livingproof-gazebo-publish-${{ needs.resolve.outputs.version }}-${{ matrix.arch }}
       cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
@@ -162,7 +185,8 @@ jobs:
       BASE_NAME: ${{ needs.resolve.outputs.base_name }}
       BASE_DIGEST: ${{ needs.resolve.outputs.base_digest }}
       VERSION: ${{ needs.resolve.outputs.version }}
-      RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+      ARCH: ${{ matrix.arch }}
+      PLATFORM: ${{ matrix.platform }}
       IMAGE_REPO: ghcr.io/living-proof-labs/livingproof-gazebo
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -176,44 +200,42 @@ jobs:
       - name: Refuse to overwrite an existing immutable version tag
         run: |
           set -euo pipefail
-          python3 -m tools.gazebo_image check-absent --image "$IMAGE_REPO:$VERSION-amd64"
+          python3 -m tools.gazebo_image check-absent --image "$IMAGE_REPO:$VERSION-$ARCH"
           python3 -m tools.gazebo_image check-absent --image "$IMAGE_REPO:$VERSION"
       - name: Pull digest-pinned development base image
-        run: docker pull --platform linux/amd64 "$BASE_IMAGE"
+        run: docker pull --platform "$PLATFORM" "$BASE_IMAGE"
       - name: Build Gazebo image
         run: |
           set -euo pipefail
           docker buildx build \
-            --platform linux/amd64 \
+            --platform "$PLATFORM" \
             --load \
             --build-arg "DEVELOPMENT_IMAGE=$BASE_IMAGE" \
             --build-arg "VERSION=$VERSION" \
             --build-arg "BASE_NAME=$BASE_NAME" \
             --build-arg "BASE_DIGEST=$BASE_DIGEST" \
-            --tag "$IMAGE_REPO:$VERSION-amd64" \
+            --tag "$IMAGE_REPO:$VERSION-$ARCH" \
             --file docker/gazebo/Dockerfile \
             docker/gazebo
       - name: Verify built Gazebo image offline before pushing
         run: |
           python3 -m tools.gazebo_image verify \
-            --image "$IMAGE_REPO:$VERSION-amd64" \
+            --image "$IMAGE_REPO:$VERSION-$ARCH" \
+            --arch "$ARCH" \
             --version "$VERSION" \
             --base-name "$BASE_NAME" \
             --base-digest "$BASE_DIGEST"
       - name: Recheck tag absence immediately before pushing
         run: |
           set -euo pipefail
-          python3 -m tools.gazebo_image check-absent --image "$IMAGE_REPO:$VERSION-amd64"
+          python3 -m tools.gazebo_image check-absent --image "$IMAGE_REPO:$VERSION-$ARCH"
           python3 -m tools.gazebo_image check-absent --image "$IMAGE_REPO:$VERSION"
-      - name: Push immutable versioned tags (no latest)
+      - name: Push immutable architecture tag (no latest)
         id: push
         run: |
           set -euo pipefail
-          docker push "$IMAGE_REPO:$VERSION-amd64"
-          docker buildx imagetools create \
-            --tag "$IMAGE_REPO:$VERSION" \
-            "$IMAGE_REPO:$VERSION-amd64"
-          digest=$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "$IMAGE_REPO:$VERSION" | tr -d '"')
+          docker push "$IMAGE_REPO:$VERSION-$ARCH"
+          digest=$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "$IMAGE_REPO:$VERSION-$ARCH" | tr -d '"')
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "image_ref=$IMAGE_REPO@$digest" >> "$GITHUB_OUTPUT"
@@ -222,13 +244,75 @@ jobs:
           IMAGE_REF: ${{ steps.push.outputs.image_ref }}
         run: |
           set -euo pipefail
-          docker rmi "$IMAGE_REPO:$VERSION-amd64" || true
-          docker pull --platform linux/amd64 "$IMAGE_REF"
+          docker rmi "$IMAGE_REPO:$VERSION-$ARCH" || true
+          docker pull --platform "$PLATFORM" "$IMAGE_REF"
           python3 -m tools.gazebo_image verify \
             --image "$IMAGE_REF" \
+            --arch "$ARCH" \
             --version "$VERSION" \
             --base-name "$BASE_NAME" \
             --base-digest "$BASE_DIGEST"
+      - name: Log out of GHCR
+        if: always()
+        run: docker logout ghcr.io
+      - name: Record pushed architecture image
+        env:
+          IMAGE_REF: ${{ steps.push.outputs.image_ref }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### Pushed livingproof-gazebo image ($PLATFORM)"
+            echo
+            echo "- Native tag: \`$IMAGE_REPO:$VERSION-$ARCH\`"
+            echo "- Immutable digest: \`$IMAGE_REF\`"
+            echo "- Base development image: \`$BASE_IMAGE\` (\`$BASE_NAME\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
+  manifest:
+    name: Publish multi-arch Gazebo manifest index
+    needs: [resolve, publish-arch]
+    if: >-
+      needs.resolve.result == 'success' &&
+      needs.publish-arch.result == 'success' &&
+      needs.resolve.outputs.image != '' &&
+      (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch') &&
+      github.repository == 'Living-Proof-Labs/livingproof' &&
+      github.ref == 'refs/heads/main' && github.ref_protected
+    concurrency:
+      group: livingproof-gazebo-manifest-${{ needs.resolve.outputs.version }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      BASE_IMAGE: ${{ needs.resolve.outputs.image }}
+      BASE_NAME: ${{ needs.resolve.outputs.base_name }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+      RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+      IMAGE_REPO: ghcr.io/living-proof-labs/livingproof-gazebo
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Log in to GHCR
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Refuse to overwrite an existing immutable version tag
+        run: python3 -m tools.gazebo_image check-absent --image "$IMAGE_REPO:$VERSION"
+      - name: Push immutable multi-arch manifest index (no latest)
+        id: index
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create \
+            --tag "$IMAGE_REPO:$VERSION" \
+            "$IMAGE_REPO:$VERSION-amd64" \
+            "$IMAGE_REPO:$VERSION-arm64"
+          python3 -m tools.gazebo_image verify-manifest --image "$IMAGE_REPO:$VERSION"
+          digest=$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' "$IMAGE_REPO:$VERSION" | tr -d '"')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "image_ref=$IMAGE_REPO@$digest" >> "$GITHUB_OUTPUT"
       - name: Log out of GHCR
         if: always()
         run: docker logout ghcr.io
@@ -236,28 +320,27 @@ jobs:
         id: anon
         continue-on-error: true
         env:
-          IMAGE_REF: ${{ steps.push.outputs.image_ref }}
+          IMAGE_REF: ${{ steps.index.outputs.image_ref }}
         run: |
           set -euo pipefail
-          docker rmi "$IMAGE_REF" || true
+          python3 -m tools.gazebo_image verify-manifest --image "$IMAGE_REF"
           docker pull --platform linux/amd64 "$IMAGE_REF"
       - name: Record published Gazebo image
         env:
-          IMAGE_REF: ${{ steps.push.outputs.image_ref }}
+          IMAGE_REF: ${{ steps.index.outputs.image_ref }}
           ANON_OUTCOME: ${{ steps.anon.outcome }}
         run: |
           set -euo pipefail
           {
-            echo "### Published livingproof-gazebo image (linux/amd64)"
+            echo "### Published livingproof-gazebo image (linux/amd64, linux/arm64)"
             echo
             echo "- Release tag: \`$RELEASE_TAG\`"
             echo "- Build source commit: \`$GITHUB_SHA\`"
             echo "- Version tag: \`$IMAGE_REPO:$VERSION\`"
-            echo "- Native tag: \`$IMAGE_REPO:$VERSION-amd64\`"
-            echo "- Immutable digest: \`$IMAGE_REF\`"
+            echo "- Native tags: \`$IMAGE_REPO:$VERSION-amd64\`, \`$IMAGE_REPO:$VERSION-arm64\`"
+            echo "- Immutable index digest: \`$IMAGE_REF\`"
             echo "- Base development image: \`$BASE_IMAGE\` (\`$BASE_NAME\`)"
             echo "- Anonymous pull: \`$ANON_OUTCOME\`"
-            echo "- Platform note: \`linux/amd64\` only because \`livingproof-sim-gazebo\` and its apt lock currently support Ubuntu 24.04 \`amd64\` only; adding \`linux/arm64\` is tracked in #441."
             echo "- Runtime and shared development images were not modified."
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$ANON_OUTCOME" != "success" ]; then

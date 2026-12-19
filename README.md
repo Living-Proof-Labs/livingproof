@@ -146,10 +146,8 @@ the locked Gazebo Harmonic apt packages from [`docker/gazebo/`](https://github.c
 on top of the released `livingproof:VERSION-development` image ([#440](https://github.com/Living-Proof-Labs/livingproof/issues/440)).
 It leaves the runtime and shared development images unchanged, and MuJoCo stays
 the suggested runtime. Gazebo robot spawning and the robot model contract remain
-paused. `livingproof-gazebo` is published for `linux/amd64` only because
-`livingproof-sim-gazebo` and its apt lock currently support Ubuntu 24.04 `amd64`
-only; adding `linux/arm64` is tracked in
-[#441](https://github.com/Living-Proof-Labs/livingproof/issues/441).
+paused. `livingproof-gazebo` is published as a multi-arch image for
+`linux/amd64` and `linux/arm64` ([#441](https://github.com/Living-Proof-Labs/livingproof/issues/441)).
 
 ### Produce a report
 

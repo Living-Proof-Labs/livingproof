@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Resolve, check, and verify the optional livingproof-gazebo image (#440).
+"""Resolve, check, and verify the optional livingproof-gazebo image (#440, #441).
 
 The image layers locked Gazebo Harmonic apt packages from ``docker/gazebo/``
 on top of a digest-pinned released ``livingproof:<version>-development`` image.
@@ -40,9 +40,13 @@ from tools.pypi_handoff import (
 ROOT = Path(__file__).resolve().parents[1]
 GAZEBO_DIR = ROOT / "docker/gazebo"
 GAZEBO_IMAGE_NAME = "ghcr.io/living-proof-labs/livingproof-gazebo"
+SUPPORTED_ARCHES = ("amd64", "arm64")
 RELEASE_TAG = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 GAZEBO_TAG_REF = re.compile(
-    rf"{re.escape(GAZEBO_IMAGE_NAME)}:(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(-amd64)?"
+    rf"{re.escape(GAZEBO_IMAGE_NAME)}:(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:{'|'.join(SUPPORTED_ARCHES)}))?"
+)
+GAZEBO_INDEX_REF = re.compile(
+    rf"{re.escape(GAZEBO_IMAGE_NAME)}(?::(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)|@sha256:[0-9a-f]{{64}})"
 )
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 ABSENT_MARKERS = (
@@ -213,11 +217,17 @@ def check_absent(image_ref, runner=subprocess.run):
 
 
 def verify_image(
-    image_ref, expected_version, expected_base_digest, expected_base_name=None, runner=subprocess.run
+    image_ref,
+    expected_version,
+    expected_base_digest,
+    expected_base_name=None,
+    expected_arch="amd64",
+    runner=subprocess.run,
 ):
     """Check metadata and offline runtime invariants on a built or pulled Gazebo image."""
     require(VERSION.fullmatch(expected_version) is not None, "Invalid expected version")
     require(DIGEST.fullmatch(expected_base_digest) is not None, "Invalid expected base digest")
+    require(expected_arch in SUPPORTED_ARCHES, f"Unsupported architecture: {expected_arch}")
     snapshot = read_snapshot()
 
     inspected = runner(
@@ -227,7 +237,10 @@ def verify_image(
         check=True,
     )
     info = json.loads(inspected.stdout)[0]
-    require(info.get("Architecture") == "amd64", f"Expected amd64, got {info.get('Architecture')}")
+    require(
+        info.get("Architecture") == expected_arch,
+        f"Expected {expected_arch}, got {info.get('Architecture')}",
+    )
     config = info.get("Config") or {}
     require(config.get("User") == "vscode", f"Expected default user vscode, got {config.get('User')!r}")
     labels = config.get("Labels") or {}
@@ -260,6 +273,7 @@ def verify_image(
         "dpkg-query -W -f='${Package}=${Version}\\n' "
         "gz-harmonic gz-sim8-cli python3-gz-math7 python3-gz-sim8\n"
         'test "$(cat /var/lib/livingproof-gazebo-apt.snapshot)" = "$EXPECTED_SNAPSHOT"\n'
+        'grep -q "^deb \\[arch=${EXPECTED_ARCH} " /etc/apt/sources.list.d/gazebo-stable.list\n'
         "for tool in gh task node uv mcap jq; do\n"
         '  "$tool" --version >/dev/null\n'
         "done\n"
@@ -277,7 +291,9 @@ def verify_image(
             "-e",
             f"EXPECTED_VERSION={expected_version}",
             "-e",
-            f"EXPECTED_SNAPSHOT={snapshot}",
+            f"EXPECTED_SNAPSHOT={snapshot}:{expected_arch}",
+            "-e",
+            f"EXPECTED_ARCH={expected_arch}",
             "--entrypoint",
             "bash",
             image_ref,
@@ -286,6 +302,59 @@ def verify_image(
         ],
         check=True,
     )
+
+
+def verify_manifest(image_ref, runner=subprocess.run):
+    """Confirm a published manifest index covers both linux/amd64 and linux/arm64."""
+    require(
+        GAZEBO_INDEX_REF.fullmatch(image_ref) is not None,
+        f"Refusing unexpected manifest reference: {image_ref}",
+    )
+    inspected = runner(
+        ["docker", "buildx", "imagetools", "inspect", "--raw", image_ref],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    payload = json.loads(inspected.stdout)
+    require(isinstance(payload, dict), "Manifest index payload must be a JSON object")
+    allowed_media = {
+        "application/vnd.oci.image.index.v1+json",
+        "application/vnd.docker.distribution.manifest.list.v2+json",
+    }
+    require(
+        payload.get("mediaType") in allowed_media,
+        f"Expected multi-arch manifest index mediaType, got {payload.get('mediaType')!r}",
+    )
+    manifests = payload.get("manifests")
+    require(isinstance(manifests, list), "Manifest index 'manifests' must be a list")
+    found = {}
+    for entry in manifests:
+        require(isinstance(entry, dict), "Manifest index entry must be a JSON object")
+        platform = entry.get("platform")
+        if not isinstance(platform, dict):
+            continue
+        os_name = platform.get("os")
+        arch = platform.get("architecture")
+        if os_name != "linux" or arch not in SUPPORTED_ARCHES:
+            continue
+        digest = entry.get("digest") or ""
+        require(
+            isinstance(digest, str) and DIGEST.fullmatch(digest) is not None,
+            f"Invalid digest for linux/{arch}: {digest!r}",
+        )
+        require(arch not in found, f"Duplicate manifest entry for linux/{arch}")
+        found[arch] = digest
+    require(
+        set(found) == set(SUPPORTED_ARCHES),
+        f"Manifest index must cover linux/amd64 and linux/arm64 (got {sorted(found)})",
+    )
+    require(
+        len(set(found.values())) == len(SUPPORTED_ARCHES),
+        "Manifest index entries must reference distinct per-platform digests",
+    )
+    print(f"verified manifest index ok: {image_ref} ({', '.join(f'{k}={v}' for k, v in sorted(found.items()))})")
+    return found
 
 
 def _write_github_output(values):
@@ -306,11 +375,14 @@ def main():
     tag_parser.add_argument("--tag", required=True)
     absent_parser = sub.add_parser("check-absent")
     absent_parser.add_argument("--image", required=True)
+    manifest_parser = sub.add_parser("verify-manifest")
+    manifest_parser.add_argument("--image", required=True)
     verify_parser = sub.add_parser("verify")
     verify_parser.add_argument("--image", required=True)
     verify_parser.add_argument("--version", required=True)
     verify_parser.add_argument("--base-digest", required=True)
     verify_parser.add_argument("--base-name", default=None)
+    verify_parser.add_argument("--arch", choices=SUPPORTED_ARCHES, default="amd64")
     args = parser.parse_args()
 
     try:
@@ -341,9 +413,15 @@ def main():
             print(json.dumps(values, indent=2))
         elif args.command == "check-absent":
             check_absent(args.image)
+        elif args.command == "verify-manifest":
+            verify_manifest(args.image)
         elif args.command == "verify":
             verify_image(
-                args.image, args.version, args.base_digest, expected_base_name=args.base_name
+                args.image,
+                args.version,
+                args.base_digest,
+                expected_base_name=args.base_name,
+                expected_arch=args.arch,
             )
     except (ValueError, subprocess.SubprocessError) as exc:
         raise SystemExit(str(exc)) from exc
