@@ -347,21 +347,49 @@ def test_the_image_reads_released_worlds_offline_from_livingproof_worlds():
 def test_the_image_ships_the_round_trip_scenarios_in_livingproof_scenario_parameters():
     """The image declares livingproof-scenario-parameters directly and ships a release that
     carries the four round-trip scenarios (#455), which release qualification runs with no
-    specs root: the scenario evaluator then reads them from the installed package.
+    specs root: the verifier and scenario evaluator both read them from the installed package.
 
-    livingproof-scenario-parameters 5.0.0, which the image locked before, has none of them.
+    livingproof-scenario-parameters 5.0.0, which the image locked before, has none of them, and
+    livingproof-verifier before 20.14.1 crashed on their identity-alias limits.
     """
-    found = json.loads(run(
-        "/opt/livingproof/bin/python -c '"
-        "import json, pathlib, livingproof_scenario_parameters as s; "
-        "root = pathlib.Path(s.__file__).parent / \"scenarios\"; "
-        "print(json.dumps({\"scenarios\": sorted(p.name for p in root.iterdir() if p.is_dir())}))'"))
-    assert {
-        'walk-hallway-turn-return',
-        'walk-hallway-backward-return',
-        'walk-corner-turn-return',
-        'walk-corner-backward-return',
-    } <= set(found['scenarios']), found
+    expected = {
+        'walk-hallway-turn-return@0.1.0': ('hallway-open', '0.2.0'),
+        'walk-hallway-backward-return@0.1.0': ('hallway-open', '0.2.0'),
+        'walk-corner-turn-return@0.1.0': ('hallway-corner', '0.3.0'),
+        'walk-corner-backward-return@0.1.0': ('hallway-corner', '0.3.0'),
+    }
+    found = _probe('round_trip_scenario_probe.py')
+    assert set(found) == set(expected), found
+    for ref, (world_id, world_version) in expected.items():
+        scenario_id, scenario_version = ref.split('@', 1)
+        entry = found[ref]
+        assert entry.get('run_count') == 1, (ref, entry)
+        assert entry.get('eval_result_count') == 1, (ref, entry)
+        assert (entry['code'], entry.get('outcome'), entry.get('end')) == (
+            0, 'PASS', 'time_limit'
+        ), (ref, entry)
+        assert entry.get('boundary_status') == 'checked', (ref, entry)
+        assert entry['copies'] == entry['catalog'], (ref, entry)
+        assert entry['named'] == {
+            'scenario': {
+                'id': scenario_id,
+                'version': scenario_version,
+                'sha256': entry['catalog']['x-scenario-spec'],
+            },
+            'world': {
+                'id': world_id,
+                'version': world_version,
+                'sha256': entry['catalog']['x-world'],
+            },
+        }, (ref, entry)
+        assert entry.get('path_map_ok') is True, (ref, entry)
+        steps = entry.get('steps') or {}
+        assert set(steps) == set(entry['expected_steps']), (ref, entry)
+        assert steps['round-trip-completed'] == 'INCONCLUSIVE', (ref, entry)
+        assert steps['round-trip-route-limit'] == 'PASS', (ref, entry)
+        assert steps['round-trip-wall-contact'] == 'PASS', (ref, entry)
+        assert steps['round-trip-fall'] == 'PASS', (ref, entry)
+        assert entry.get('verdict') == 'FAIL', (ref, entry)
 
 
 def test_a_trial_that_leaves_the_bounded_hallway_ends_there_and_is_graded_failed():
