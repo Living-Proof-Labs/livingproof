@@ -12,30 +12,30 @@ locked Gazebo Harmonic packages installed once at image build time
   and `livingproof:<version>-development`.
 - **MuJoCo remains the suggested runtime.** This image is the optional Gazebo
   choice. Gazebo robot spawning and robot model contract changes remain paused.
-- **Platform support:** `linux/amd64` only. `livingproof-sim-gazebo` currently
-  declares Ubuntu 24.04 (`amd64`) only, its `ubuntu-packages.lock` and
-  `regenerate-ubuntu-lock.sh` resolve only `amd64`, and `install-gazebo-apt.sh`
-  configures `arch=amd64` for the Open Source Robotics Foundation Gazebo
-  repository. Adding `linux/arm64` is tracked in
-  [#441](https://github.com/Living-Proof-Labs/livingproof/issues/441).
-- **Immutable tags:** Published versions use `<version>-amd64` and `<version>`
-  and are never overwritten. No `latest` or moving tag is pushed. If pushing
-  `<version>-amd64` succeeds and creating `<version>` fails transiently, a
-  retry refuses to overwrite `<version>-amd64` and needs a new version tag.
+- **Platform support:** `linux/amd64` and `linux/arm64`, built and verified
+  natively on `ubuntu-24.04` and `ubuntu-24.04-arm`
+  ([#441](https://github.com/Living-Proof-Labs/livingproof/issues/441)).
+- **Immutable tags:** Published versions use `<version>-amd64`,
+  `<version>-arm64`, and the multi-arch manifest index `<version>`, and are
+  never overwritten. No `latest` or moving tag is pushed. If pushing an
+  architecture tag succeeds and creating `<version>` fails transiently, a retry
+  refuses to overwrite existing immutable tags and needs a new version tag.
 
 ## Provenance of pinned apt inputs
 
 Copied verbatim from
 `Living-Proof-Labs/livingproof-sim-gazebo` at commit
-`fd89ad4449ba6a6c7361d254ae3a77ff40e996da`:
+`641229bd44805d3c161950eb80d2af79ef37c467`
+([#189](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/pull/189)):
 
 | File | SHA-256 |
 | --- | --- |
 | `ubuntu-snapshot.pin` | `47804b2f0ced3b43cb5c688f88088e12b89966afbf17b9bfdb7edc94efef9190` |
 | `ubuntu-packages.lock` | `8e0fe9b68ed4207f038e3fa7c8d8d2b1f982ac732872ffd7e9f0a39c9228ff56` |
+| `ubuntu-packages-arm64.lock` | `5d7973c7bb23bbd72b795ed024c0f16c259c521fe82deee359cfca8d79ff19e0` |
 | `gazebo.gpg` | `15d0300460e0c9c0efb21fa9770c0bf228988a07d71c4fac985c2161954a25a4` |
 | `apt-install.sh` | `ab6ba3298c761be6e7ad1b5619f7c7fe74eea7390833100c2f786acee016f65a` |
-| `install-gazebo-apt.sh` | `e4801f177c0cdc1cdbb20b2bf6868255cb0735c42e3b8092e37bc63b16dd9525` |
+| `install-gazebo-apt.sh` | `5b8458447cdb442d23fc47c3e924b79c60696a0e899c8e6cc650839770c43877` |
 
 ## Python environments and apt sources inside the image
 
@@ -47,12 +47,14 @@ Copied verbatim from
 - Matching `livingproof-sim-gazebo`, `/etc/apt/sources.list.d/ubuntu.sources`
   remains pointed at the dated `snapshot.ubuntu.com` snapshot recorded in
   `ubuntu-snapshot.pin`, and `gazebo-stable.list` remains configured for
-  `arch=amd64` against the live Open Source Robotics Foundation repository.
+  `arch=amd64` or `arch=arm64` (matching the image architecture) against the
+  live Open Source Robotics Foundation repository.
 
 ## Refreshing the Gazebo apt lock
 
-Regenerate the lock in `livingproof-sim-gazebo` using its
-`tools/regenerate-ubuntu-lock.sh`, then copy the updated files here and update
-the provenance table above in a reviewed pull request. The pull request checks
-in `.github/workflows/gazebo-image.yml` build and verify the image offline
-against the latest published development image before merging.
+Regenerate both locks in `livingproof-sim-gazebo` using its
+`tools/regenerate-ubuntu-lock.sh` (`--arch amd64` and `--arch arm64`), then
+copy the updated files here and update the provenance table above in a reviewed
+pull request. The pull request checks in `.github/workflows/gazebo-image.yml`
+build and verify both native images offline against the latest published
+development image before merging.

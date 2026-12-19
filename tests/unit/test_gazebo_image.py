@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Unit tests for the optional livingproof-gazebo image helper and workflow (#440)."""
+"""Unit tests for the optional livingproof-gazebo image helper and workflow (#440, #441)."""
 
 import hashlib
 import json
@@ -279,12 +279,16 @@ def test_check_absent_enforces_immutability_and_fails_closed():
                 args[0], 1, stdout="", stderr=e
             ),
         )
-    gazebo_image.check_absent(
+    for arch_tag in (
         arch_ref,
-        runner=lambda *args, **kwargs: subprocess.CompletedProcess(
-            args[0], 1, stdout="", stderr=f"ERROR: {arch_ref}: not found"
-        ),
-    )
+        f"{gazebo_image.GAZEBO_IMAGE_NAME}:17.4.0-arm64",
+    ):
+        gazebo_image.check_absent(
+            arch_tag,
+            runner=lambda *args, t=arch_tag, **kwargs: subprocess.CompletedProcess(
+                args[0], 1, stdout="", stderr=f"ERROR: {t}: not found"
+            ),
+        )
 
     for code, stderr in (
         (1, "ERROR: 401 unauthorized"),
@@ -303,6 +307,8 @@ def test_check_absent_enforces_immutability_and_fails_closed():
     for bad_ref in (
         f"{gazebo_image.GAZEBO_IMAGE_NAME}:latest",
         f"{gazebo_image.GAZEBO_IMAGE_NAME}:latest-amd64",
+        f"{gazebo_image.GAZEBO_IMAGE_NAME}:latest-arm64",
+        f"{gazebo_image.GAZEBO_IMAGE_NAME}:17.4.0-s390x",
         f"{gazebo_image.GAZEBO_IMAGE_NAME}:main",
         "ghcr.io/other-org/livingproof-gazebo:17.4.0",
     ):
@@ -350,10 +356,34 @@ def test_verify_image_checks_metadata_and_runs_offline_probe():
     )
     run_cmd = calls[1]
     assert "--network" in run_cmd and "none" in run_cmd
+    assert "EXPECTED_SNAPSHOT=20261216T000000Z:amd64" in run_cmd
+    assert "EXPECTED_ARCH=amd64" in run_cmd
     probe = run_cmd[-1]
     assert "import gz.math7, gz.sim8" in probe
     assert "gz sim --versions" in probe
     assert "livingproof_verifier" in probe
+    assert "deb \\[arch=${EXPECTED_ARCH} " in probe
+
+    arm64_calls = []
+
+    def arm64_runner(cmd, **kwargs):
+        arm64_calls.append(cmd)
+        if cmd[:3] == ["docker", "image", "inspect"]:
+            return subprocess.CompletedProcess(
+                cmd, 0, stdout=_inspect_payload(arch="arm64"), stderr=""
+            )
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    gazebo_image.verify_image(
+        "livingproof-gazebo:test-arm64",
+        "17.4.0",
+        AMD64_DEV,
+        expected_base_name=base_name,
+        expected_arch="arm64",
+        runner=arm64_runner,
+    )
+    assert "EXPECTED_SNAPSHOT=20261216T000000Z:arm64" in arm64_calls[1]
+    assert "EXPECTED_ARCH=arm64" in arm64_calls[1]
 
     for payload in (
         _inspect_payload(arch="arm64"),
@@ -371,10 +401,108 @@ def test_verify_image_checks_metadata_and_runs_offline_probe():
                 ),
             )
 
+    with pytest.raises(ValueError, match="Expected arm64"):
+        gazebo_image.verify_image(
+            "livingproof-gazebo:test",
+            "17.4.0",
+            AMD64_DEV,
+            expected_base_name=base_name,
+            expected_arch="arm64",
+            runner=runner,
+        )
+    with pytest.raises(ValueError, match="Unsupported architecture"):
+        gazebo_image.verify_image(
+            "livingproof-gazebo:test",
+            "17.4.0",
+            AMD64_DEV,
+            expected_arch="s390x",
+            runner=runner,
+        )
     with pytest.raises(ValueError, match="Invalid expected version"):
         gazebo_image.verify_image("livingproof-gazebo:test", "latest", AMD64_DEV, runner=runner)
     with pytest.raises(ValueError, match="Invalid expected base digest"):
         gazebo_image.verify_image("livingproof-gazebo:test", "17.4.0", "bad", runner=runner)
+
+
+def test_verify_manifest_requires_distinct_amd64_and_arm64_descriptors():
+    ref = f"{gazebo_image.GAZEBO_IMAGE_NAME}:17.4.0"
+    digest_ref = f"{gazebo_image.GAZEBO_IMAGE_NAME}@{AMD64_DEV}"
+    amd = "sha256:" + "4" * 64
+    arm = "sha256:" + "5" * 64
+
+    def manifest(media="application/vnd.oci.image.index.v1+json", entries=None):
+        return json.dumps(
+            {
+                "mediaType": media,
+                "manifests": entries
+                if entries is not None
+                else [
+                    {"digest": amd, "platform": {"os": "linux", "architecture": "amd64"}},
+                    {"digest": arm, "platform": {"os": "linux", "architecture": "arm64"}},
+                    {"digest": "sha256:" + "6" * 64, "platform": {"os": "unknown", "architecture": "unknown"}},
+                ],
+            }
+        )
+
+    for candidate in (ref, digest_ref):
+        found = gazebo_image.verify_manifest(
+            candidate,
+            runner=lambda cmd, **kw: subprocess.CompletedProcess(
+                cmd, 0, stdout=manifest(), stderr=""
+            ),
+        )
+        assert found == {"amd64": amd, "arm64": arm}
+
+    assert gazebo_image.verify_manifest(
+        ref,
+        runner=lambda cmd, **kw: subprocess.CompletedProcess(
+            cmd,
+            0,
+            stdout=manifest(media="application/vnd.docker.distribution.manifest.list.v2+json"),
+            stderr="",
+        ),
+    ) == {"amd64": amd, "arm64": arm}
+
+    bad_payloads = [
+        "[]",
+        json.dumps({"mediaType": "application/vnd.oci.image.index.v1+json", "manifests": {}}),
+        json.dumps({"mediaType": "application/vnd.oci.image.index.v1+json", "manifests": ["bad"]}),
+        manifest(media="application/vnd.oci.image.manifest.v1+json"),
+        manifest(entries=[{"digest": amd, "platform": {"os": "linux", "architecture": "amd64"}}]),
+        manifest(
+            entries=[
+                {"digest": amd, "platform": {"os": "linux", "architecture": "amd64"}},
+                {"digest": amd, "platform": {"os": "linux", "architecture": "arm64"}},
+            ]
+        ),
+        manifest(
+            entries=[
+                {"digest": amd, "platform": {"os": "linux", "architecture": "amd64"}},
+                {"digest": arm, "platform": {"os": "linux", "architecture": "amd64"}},
+            ]
+        ),
+        manifest(
+            entries=[
+                {"digest": "bad", "platform": {"os": "linux", "architecture": "amd64"}},
+                {"digest": arm, "platform": {"os": "linux", "architecture": "arm64"}},
+            ]
+        ),
+    ]
+    for payload in bad_payloads:
+        with pytest.raises(ValueError):
+            gazebo_image.verify_manifest(
+                ref,
+                runner=lambda cmd, p=payload, **kw: subprocess.CompletedProcess(
+                    cmd, 0, stdout=p, stderr=""
+                ),
+            )
+    for bad_ref in (
+        f"{gazebo_image.GAZEBO_IMAGE_NAME}:latest",
+        f"{gazebo_image.GAZEBO_IMAGE_NAME}:17.4.0-amd64",
+        f"{gazebo_image.GAZEBO_IMAGE_NAME}:17.4.0-arm64",
+    ):
+        with pytest.raises(ValueError, match="unexpected manifest reference"):
+            gazebo_image.verify_manifest(bad_ref)
 
 
 def test_read_snapshot_validates_pin(tmp_path):
@@ -393,9 +521,10 @@ def test_pinned_gazebo_inputs_match_recorded_provenance():
     expected = {
         "ubuntu-snapshot.pin": "47804b2f0ced3b43cb5c688f88088e12b89966afbf17b9bfdb7edc94efef9190",
         "ubuntu-packages.lock": "8e0fe9b68ed4207f038e3fa7c8d8d2b1f982ac732872ffd7e9f0a39c9228ff56",
+        "ubuntu-packages-arm64.lock": "5d7973c7bb23bbd72b795ed024c0f16c259c521fe82deee359cfca8d79ff19e0",
         "gazebo.gpg": "15d0300460e0c9c0efb21fa9770c0bf228988a07d71c4fac985c2161954a25a4",
         "apt-install.sh": "ab6ba3298c761be6e7ad1b5619f7c7fe74eea7390833100c2f786acee016f65a",
-        "install-gazebo-apt.sh": "e4801f177c0cdc1cdbb20b2bf6868255cb0735c42e3b8092e37bc63b16dd9525",
+        "install-gazebo-apt.sh": "5b8458447cdb442d23fc47c3e924b79c60696a0e899c8e6cc650839770c43877",
     }
     gazebo_dir = ROOT / "docker/gazebo"
     readme = (gazebo_dir / "README.md").read_text(encoding="utf-8")
@@ -410,10 +539,13 @@ def test_gazebo_dockerfile_and_workflow_guards():
     from_lines = [line.strip() for line in dockerfile.splitlines() if line.strip().startswith("FROM ")]
     assert from_lines == ["FROM ${DEVELOPMENT_IMAGE}"]
     assert "USER root" in dockerfile and dockerfile.rstrip().endswith("USER vscode")
+    assert "linux/amd64 and linux/arm64" in dockerfile
+    assert "only; see #441" not in dockerfile
 
     workflow_text = (ROOT / ".github/workflows/gazebo-image.yml").read_text(encoding="utf-8")
     workflow = yaml.safe_load(workflow_text)
     assert ":latest" not in workflow_text
+    assert "only; see #441" not in workflow_text
     assert workflow["permissions"] == {}
     # YAML 1.1 loads top-level `on:` as boolean True.
     triggers = workflow.get("on") or workflow[True]
@@ -427,21 +559,52 @@ def test_gazebo_dockerfile_and_workflow_guards():
         referenced = set(re.findall(r"steps\.(\w+)\.outputs\." + re.escape(key), expr))
         assert referenced == resolve_step_ids, (key, expr)
 
+    expected_matrix = [
+        {"arch": "amd64", "platform": "linux/amd64", "runner": "ubuntu-24.04"},
+        {"arch": "arm64", "platform": "linux/arm64", "runner": "ubuntu-24.04-arm"},
+    ]
     assert "needs.resolve.result == 'success'" in jobs["build-pr"]["if"]
+    assert jobs["build-pr"]["strategy"]["matrix"]["include"] == expected_matrix
     assert jobs["build-pr"].get("permissions", {}).get("packages") != "write"
     assert jobs["resolve"].get("permissions", {}).get("packages") != "write"
+    assert '--arch "$ARCH"' in "\n".join(s.get("run", "") for s in jobs["build-pr"]["steps"])
 
-    publish = jobs["publish"]
-    assert publish["permissions"]["packages"] == "write"
-    assert "needs.resolve.outputs.version" in publish["concurrency"]["group"]
-    checkout = publish["steps"][0]
+    publish_arch = jobs["publish-arch"]
+    assert "github.ref == 'refs/heads/main' && github.ref_protected" in publish_arch["if"]
+    assert publish_arch["permissions"]["packages"] == "write"
+    assert publish_arch["strategy"]["matrix"]["include"] == expected_matrix
+    assert "needs.resolve.outputs.version" in publish_arch["concurrency"]["group"]
+    assert "matrix.arch" in publish_arch["concurrency"]["group"]
+    checkout = publish_arch["steps"][0]
     assert "ref" not in (checkout.get("with") or {})
 
-    step_runs = [(s.get("name", ""), s.get("run", "")) for s in publish["steps"]]
+    step_runs = [(s.get("name", ""), s.get("run", "")) for s in publish_arch["steps"]]
     absent_checks = [i for i, (_, r) in enumerate(step_runs) if "check-absent" in r]
     push_index = next(i for i, (_, r) in enumerate(step_runs) if "docker push " in r)
     assert len(absent_checks) == 2
     assert absent_checks[0] < push_index and absent_checks[1] == push_index - 1
     for i in absent_checks:
-        assert 'check-absent --image "$IMAGE_REPO:$VERSION-amd64"' in step_runs[i][1]
+        assert 'check-absent --image "$IMAGE_REPO:$VERSION-$ARCH"' in step_runs[i][1]
         assert 'check-absent --image "$IMAGE_REPO:$VERSION"' in step_runs[i][1]
+    verify_runs = [r for _, r in step_runs if "tools.gazebo_image verify " in r]
+    assert len(verify_runs) == 2 and all('--arch "$ARCH"' in r for r in verify_runs)
+
+    manifest = jobs["manifest"]
+    assert manifest["needs"] == ["resolve", "publish-arch"]
+    assert "needs.publish-arch.result == 'success'" in manifest["if"]
+    assert "github.ref == 'refs/heads/main' && github.ref_protected" in manifest["if"]
+    assert manifest["permissions"]["packages"] == "write"
+    assert "needs.resolve.outputs.version" in manifest["concurrency"]["group"]
+    manifest_runs = "\n".join(s.get("run", "") for s in manifest["steps"])
+    assert manifest_runs.index('check-absent --image "$IMAGE_REPO:$VERSION"') < manifest_runs.index(
+        "imagetools create"
+    )
+    assert '"$IMAGE_REPO:$VERSION-amd64"' in manifest_runs
+    assert '"$IMAGE_REPO:$VERSION-arm64"' in manifest_runs
+    assert 'verify-manifest --image "$IMAGE_REPO:$VERSION"' in manifest_runs
+    logout_i = next(i for i, s in enumerate(manifest["steps"]) if s.get("name") == "Log out of GHCR")
+    anon_i = next(
+        i for i, s in enumerate(manifest["steps"]) if s.get("name") == "Check anonymous pull availability"
+    )
+    assert manifest["steps"][logout_i].get("if") == "always()"
+    assert logout_i < anon_i
