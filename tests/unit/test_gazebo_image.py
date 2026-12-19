@@ -6,13 +6,16 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 import pytest
 import yaml
 
-from tools import gazebo_image
-
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from tools import gazebo_image  # noqa: E402
 AMD64_DEV = "sha256:" + "1" * 64
 ROOT_DIGEST = "sha256:" + "2" * 64
 SHA = "a" * 40

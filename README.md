@@ -142,7 +142,7 @@ The normal entrypoint is `livingproof`. A job container can override it with
 separately. Root-only images give missing-plugin guidance for absent plugins.
 
 The optional `ghcr.io/living-proof-labs/livingproof-gazebo:VERSION` image layers
-the locked Gazebo Harmonic apt packages from [`docker/gazebo/`](docker/gazebo/README.md)
+the locked Gazebo Harmonic apt packages from [`docker/gazebo/`](https://github.com/Living-Proof-Labs/livingproof/blob/main/docker/gazebo/README.md)
 on top of the released `livingproof:VERSION-development` image ([#440](https://github.com/Living-Proof-Labs/livingproof/issues/440)).
 It leaves the runtime and shared development images unchanged, and MuJoCo stays
 the suggested runtime. Gazebo robot spawning and the robot model contract remain
