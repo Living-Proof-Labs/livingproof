@@ -344,6 +344,26 @@ def test_the_image_reads_released_worlds_offline_from_livingproof_worlds():
     assert ['hallway-open', '0.2.0'] in found['available'], found
 
 
+def test_the_image_ships_the_round_trip_scenarios_in_livingproof_scenario_parameters():
+    """The image declares livingproof-scenario-parameters directly and ships a release that
+    carries the four round-trip scenarios (#455), which release qualification runs with no
+    specs root: the scenario evaluator then reads them from the installed package.
+
+    livingproof-scenario-parameters 5.0.0, which the image locked before, has none of them.
+    """
+    found = json.loads(run(
+        "/opt/livingproof/bin/python -c '"
+        "import json, pathlib, livingproof_scenario_parameters as s; "
+        "root = pathlib.Path(s.__file__).parent / \"scenarios\"; "
+        "print(json.dumps({\"scenarios\": sorted(p.name for p in root.iterdir() if p.is_dir())}))'"))
+    assert {
+        'walk-hallway-turn-return',
+        'walk-hallway-backward-return',
+        'walk-corner-turn-return',
+        'walk-corner-backward-return',
+    } <= set(found['scenarios']), found
+
+
 def test_a_trial_that_leaves_the_bounded_hallway_ends_there_and_is_graded_failed():
     """G1 told to walk sideways crosses the hallway's boundary. The image's verifier ends the
     trial there (end left-world) instead of running on to the time limit, and the scenario
