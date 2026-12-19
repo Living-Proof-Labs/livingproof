@@ -290,6 +290,7 @@ image = [
     { name = "livingproof-booster-t1", marker = "python_full_version == '3.12.*'" },
     { name = "livingproof-common" },
     { name = "livingproof-evaluator", marker = "python_full_version == '3.12.*'" },
+    { name = "livingproof-evaluator-mcp", marker = "python_full_version == '3.12.*'" },
     { name = "livingproof-evaluator-run", marker = "python_full_version == '3.12.*'" },
     { name = "livingproof-evaluator-scenario", marker = "python_full_version == '3.12.*'" },
     { name = "livingproof-reporter", marker = "python_full_version == '3.12.*'" },
@@ -328,6 +329,7 @@ image = [
     { name = "livingproof-booster-t1", marker = "python_full_version == '3.12.*'", specifier = ">=4.0.0" },
     { name = "livingproof-common", specifier = ">=1.0.68" },
     { name = "livingproof-evaluator", marker = "python_full_version == '3.12.*'", specifier = ">=4.2.0" },
+    { name = "livingproof-evaluator-mcp", marker = "python_full_version == '3.12.*'", specifier = ">=2.6.2" },
     { name = "livingproof-evaluator-run", marker = "python_full_version == '3.12.*'", specifier = ">=1.16.5" },
     { name = "livingproof-evaluator-scenario", marker = "python_full_version == '3.12.*'", specifier = ">=1.15.6" },
     { name = "livingproof-reporter", marker = "python_full_version == '3.12.*'", specifier = ">=3.3.1" },
@@ -376,6 +378,19 @@ wheels = [
 ]
 
 [[package]]
+name = "livingproof-evaluator-mcp"
+version = "2.6.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "click" },
+    { name = "livingproof-results" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/65/03/965785e587dcccfc32ca369894311929b849a5d3fee8ca9c66208277f929/livingproof_evaluator_mcp-2.6.2.tar.gz", hash = "sha256:d89d2fbf63436ba277d63199f9650f1ad91177cd98c692d62157c0909b33481d", size = 132189, upload-time = "2026-12-18T17:46:25.074Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/61/7e/72e9c8e222655274ac5d27f43f25a6b647739c01dda022e248c91206ea4f/livingproof_evaluator_mcp-2.6.2-py3-none-any.whl", hash = "sha256:4e68a5c44df75a7f866bae15660e8c6f83feda4ab1de5c0c056ea156f4a46c96", size = 45008, upload-time = "2026-12-18T17:46:23.804Z" },
+]
+
+[[package]]
 name = "livingproof-evaluator-run"
 version = "3.1.22"
 source = { registry = "https://pypi.org/simple" }
@@ -404,15 +419,15 @@ wheels = [
 
 [[package]]
 name = "livingproof-reporter"
-version = "5.9.10"
+version = "5.10.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
     { name = "livingproof-results" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f0/03/c5b10bff3bf849826ae3fd1f4412c63ca7b6e159fc7a9a6348ba57fa7b61/livingproof_reporter-5.9.10.tar.gz", hash = "sha256:c4cd14cf686580e4678495102b16556094407f7c2bd0413eabe00c399f7a539e", size = 6111500, upload-time = "2026-12-17T19:57:40.675Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/75/c9/b650c3cc4a6307b5b847edaa5e17493995304b6b19d0076c3f776afb8afc/livingproof_reporter-5.10.1.tar.gz", hash = "sha256:f3d3c0c639f29b7dd11e0a0bc68b1e036ec170fc77994a10bea48e2bf5227759", size = 6117210, upload-time = "2026-12-18T16:42:40.225Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5a/52/b93a2341453fa0f68b2b32691e5cd7c612c5f6d2e3c40674ee24f5b2f459/livingproof_reporter-5.9.10-py3-none-any.whl", hash = "sha256:d07109e8eba75b01240890a6396cfa4733eab8afedb7a031a6258467830d4c97", size = 134833, upload-time = "2026-12-17T19:57:39.213Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/94/381dfc6c6da3573ba01a10f927a166a97246d8e729f84bd4d7c9d0e8f9b2/livingproof_reporter-5.10.1-py3-none-any.whl", hash = "sha256:5cdb23f8f1fb9dfadf554bcee0561e6160403af2fe5bda64cf0a194a48bd4ec3", size = 135237, upload-time = "2026-12-18T16:42:38.55Z" },
 ]
 
 [[package]]
@@ -528,7 +543,7 @@ wheels = [
 
 [[package]]
 name = "livingproof-verifier"
-version = "20.12.1"
+version = "20.13.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -540,9 +555,9 @@ dependencies = [
     { name = "livingproof-worlds" },
     { name = "mcap" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/2f/7f/90995ba86976147e95b5f7e7f4f64dd9ccc94a9b66759fa288f2ff09fe47/livingproof_verifier-20.12.1.tar.gz", hash = "sha256:9e680074ca9d1d44ecd8a464781b386ecd5a77bb38d708cc07ab085400208698", size = 264760, upload-time = "2026-12-18T04:10:53.094Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b4/28/8b25b14a339ebc999e4d614a13cd4c89fa55614340d1c7b78fe1a2bf089d/livingproof_verifier-20.13.0.tar.gz", hash = "sha256:2cb662977fb3e708391dcd9d24ac87501ad04c26d4258b499c593cc95887d3fe", size = 265608, upload-time = "2026-12-18T16:23:44.021Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/dd/e1/816b0444401851350277c015640f1ee6bac616dd77beb87bf7ed83f23f94/livingproof_verifier-20.12.1-py3-none-any.whl", hash = "sha256:ad38e8184e74fa13d6d7eb9a85c506025aa03efa3f3ca964f10b5b9fcf1acaa5", size = 75119, upload-time = "2026-12-18T04:10:51.588Z" },
+    { url = "https://files.pythonhosted.org/packages/15/6d/33c284999c9a79f97953602e6e710b02a99b81924b74490496a7b51ee8ef/livingproof_verifier-20.13.0-py3-none-any.whl", hash = "sha256:9deae9f18fb613fe200eaf564df40b7d55c3d0a41996f7be62f8d6d14971189a", size = 75237, upload-time = "2026-12-18T16:23:42.534Z" },
 ]
 
 [[package]]

@@ -48,6 +48,12 @@ def probe(args):
         versions["livingproof-reporter"] = metadata.version("livingproof-reporter")
         assert versions["livingproof-reporter"] == os.environ["EXPECTED_REPORTER_VERSION"]
         assert "Usage:" in run(["livingproof", "report", "--help"])
+        # #444: the shared image carries livingproof-evaluator-mcp, so its command and the
+        # ai-agent report view are available without installing anything.
+        versions["livingproof-evaluator-mcp"] = metadata.version("livingproof-evaluator-mcp")
+        run(["livingproof", "evaluator-mcp", "status"])
+        views = {ep.name for ep in metadata.entry_points(group="livingproof.evaluator_views")}
+        assert "ai-agent" in views, views
     if args.mode == "debian":
         root_only()
     if args.mode == "debian":

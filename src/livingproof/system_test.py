@@ -321,11 +321,9 @@ def sync_candidate_env(
                 env=env,
                 stdout=subprocess.PIPE,
             )
-        runner(
-            [str(uv_bin), "pip", "check", "--python", str(target_python)],
-            check=True,
-            env=env,
-            stdout=subprocess.PIPE,
+        _check_synced_env(
+            uv_bin=uv_bin, target_python=target_python, env=env, runner=runner,
+            work_lock=work / "uv.lock", candidate_pkg=candidate_pkg,
         )
         lock_sha256 = hashlib.sha256((work / "uv.lock").read_bytes()).hexdigest()
 
@@ -353,6 +351,45 @@ def sync_candidate_env(
         "lock_sha256": lock_sha256,
         "packages": packages,
     }
+
+
+def _check_synced_env(*, uv_bin, target_python, env, runner, work_lock: Path,
+                      candidate_pkg: str) -> None:
+    """Check the synced environment, dropping image packages the lock does not name.
+
+    --inexact keeps livingproof* packages the image installed that the lock does not name.
+    When the lock is older than the image, such a package can require a newer version of a
+    package the lock moved back (#444: evaluator-mcp needs results>=4.7.0, the older lock
+    has 3.2.0). That package cannot work in the synced environment, so it is removed and the
+    check runs again. Any other incompatibility still fails.
+    """
+    def check():
+        return runner(
+            [str(uv_bin), "pip", "check", "--python", str(target_python)],
+            check=False, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        )
+
+    result = check()
+    if result.returncode == 0:
+        return
+    output = result.stdout or ""
+    resolved = _locked_versions(work_lock)
+    installed = _list_livingproof_packages(target_python, runner=runner)
+    stale = [
+        name for name in installed
+        if name not in resolved and name not in ("livingproof", candidate_pkg)
+        and re.search(rf"The package `{re.escape(name)}` requires ", output)
+    ]
+    if not stale:
+        raise subprocess.CalledProcessError(result.returncode, result.args, output=output)
+    runner(
+        [str(uv_bin), "pip", "uninstall", "--python", str(target_python), *stale],
+        check=True, env=env, stdout=subprocess.PIPE,
+    )
+    runner(
+        [str(uv_bin), "pip", "check", "--python", str(target_python)],
+        check=True, env=env, stdout=subprocess.PIPE,
+    )
 
 
 def sync_docker_args(
