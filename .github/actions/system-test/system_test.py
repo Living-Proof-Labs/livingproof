@@ -28,8 +28,8 @@ import check_system_run  # noqa: E402
 # ghcr so a digest that does not exist fails CI instead of every downstream caller. Renovate
 # updates the tag and digest together (customManagers in renovate.json).
 DEFAULT_IMAGE_REF = (
-    "ghcr.io/living-proof-labs/livingproof:17.7.0"
-    "@sha256:34f8a7f2e4359406e820a73519ca4ae5a29d401ac0b680419edda056dc18a57d"
+    "ghcr.io/living-proof-labs/livingproof:17.8.2"
+    "@sha256:df7fc4725018f4723ed524afc832f46bd4fa47337b27d82b0df4002bf3fe139c"
 )
 DEFAULT_IMAGE_PLATFORMS = ("linux/amd64", "linux/arm64")
 IMAGE_REF_PATTERN = re.compile(
