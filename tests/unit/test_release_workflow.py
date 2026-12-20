@@ -61,3 +61,22 @@ def test_image_jobs_skip_when_no_release_is_cut():
     workflow = jobs()
     ungated = [name for name in IMAGE_JOBS if workflow[name].get('if') != NO_RELEASE]
     assert ungated == []
+
+
+def test_large_package_handoffs_expire_after_one_day():
+    workflow = yaml.load(VERIFY.read_text(), Loader=yaml.BaseLoader)
+    assert {'pull_request', 'merge_group', 'push'} <= workflow['on'].keys()
+    assert 'main' in workflow['on']['push']['branches']
+    for name in ('verify', 'assets'):
+        assert workflow['jobs'][name]['uses'] == './.github/workflows/packages.yml'
+
+    build = yaml.safe_load((VERIFY.parent / 'packages.yml').read_text())['jobs']['build']
+    uploads = {
+        step['with']['name']: step['with']
+        for step in build['steps']
+        if step.get('uses', '').startswith('actions/upload-artifact@')
+    }
+    assert uploads['packages-${{ inputs.version }}-${{ matrix.architecture }}']['retention-days'] == 1
+    assert uploads[
+        'package-report-input-${{ inputs.version }}-${{ matrix.architecture }}'
+    ]['retention-days'] == 14
