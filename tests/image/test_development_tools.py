@@ -345,12 +345,10 @@ def test_the_image_reads_released_worlds_offline_from_livingproof_worlds():
 
 
 def test_the_image_ships_the_round_trip_scenarios_in_livingproof_scenario_parameters():
-    """The image declares livingproof-scenario-parameters directly and ships a release that
-    carries the four round-trip scenarios (#455), which release qualification runs with no
-    specs root: the verifier and scenario evaluator both read them from the installed package.
+    """Resolve all four specs in the installed image without a specs root (#455).
 
-    livingproof-scenario-parameters 5.0.0, which the image locked before, has none of them, and
-    livingproof-verifier before 20.14.1 crashed on their identity-alias limits.
+    The G1 package does not declare these scenarios. Verifier's pre-trial check must
+    still resolve and retain the exact scenario and world, but must not run or grade them.
     """
     expected = {
         'walk-hallway-turn-return@0.1.0': ('hallway-open', '0.2.0'),
@@ -364,11 +362,18 @@ def test_the_image_ships_the_round_trip_scenarios_in_livingproof_scenario_parame
         scenario_id, scenario_version = ref.split('@', 1)
         entry = found[ref]
         assert entry.get('run_count') == 1, (ref, entry)
-        assert entry.get('eval_result_count') == 1, (ref, entry)
-        assert (entry['code'], entry.get('outcome'), entry.get('end')) == (
-            0, 'PASS', 'time_limit'
-        ), (ref, entry)
-        assert entry.get('boundary_status') == 'checked', (ref, entry)
+        assert (entry['code'], entry['verdict']) == (0, 'UNSUPPORTED'), (ref, entry)
+        assert entry['evaluators'] == [], (ref, entry)
+        assert entry['preconditions'] == [{
+            'name': 'scenario_supported',
+            'met': False,
+            'detail': f'{scenario_id} is not named by the robot manifest scenarios',
+        }], (ref, entry)
+        assert entry['manifest_preconditions'] == entry['preconditions'], (ref, entry)
+        assert entry['manifest_has_trial'] is False, (ref, entry)
+        assert entry['manifest_trials'] == {'results': []}, (ref, entry)
+        assert not ({'observation', 'video', 'stop-record', 'x-boundary-check'}
+                    & set(entry['artifact_roles'])), (ref, entry)
         assert entry['copies'] == entry['catalog'], (ref, entry)
         assert entry['named'] == {
             'scenario': {
@@ -382,14 +387,12 @@ def test_the_image_ships_the_round_trip_scenarios_in_livingproof_scenario_parame
                 'sha256': entry['catalog']['x-world'],
             },
         }, (ref, entry)
-        assert entry.get('path_map_ok') is True, (ref, entry)
-        steps = entry.get('steps') or {}
-        assert set(steps) == set(entry['expected_steps']), (ref, entry)
-        assert steps['round-trip-completed'] == 'INCONCLUSIVE', (ref, entry)
-        assert steps['round-trip-route-limit'] == 'PASS', (ref, entry)
-        assert steps['round-trip-wall-contact'] == 'PASS', (ref, entry)
-        assert steps['round-trip-fall'] == 'PASS', (ref, entry)
-        assert entry.get('verdict') == 'FAIL', (ref, entry)
+        assert {
+            'round-trip-completed',
+            'round-trip-route-limit',
+            'round-trip-wall-contact',
+            'round-trip-fall',
+        } <= set(entry['expected_steps']), (ref, entry)
 
 
 def test_a_trial_that_leaves_the_bounded_hallway_ends_there_and_is_graded_failed():
