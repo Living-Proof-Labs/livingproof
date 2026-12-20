@@ -170,7 +170,9 @@ if model_path.resolve() != pinned_model.resolve() and pinned_model.resolve() not
 assert described.keyframe, "G1 must name the starting keyframe"
 hallway = world_bytes("hallway-open", "0.2.0")
 simulator.setup({
+    "trial": "g1-provider-model",
     "world": {"spec": json.loads(hallway), "sha256": digest_bytes(hallway).hexdigest()},
+    "robot": "g1",
     "robot_model": described.to_config(),
 })
 simulator.stop()
