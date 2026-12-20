@@ -72,15 +72,17 @@ def render_offscreen(consumer):
 
 # Names, not versions: g1, go1, t1 and mujoco must resolve, and the mock robot and simulator stay.
 RESOLVE_PROVIDERS = """
+from hashlib import sha256 as digest_bytes
 from importlib.metadata import entry_points, version
+import json
 import os
 from pathlib import Path
 from xml.etree import ElementTree
 
-import mujoco
 from packaging.version import Version
 from livingproof_robot import load_robot
 from livingproof_sim import load_sim
+from livingproof_worlds import world_bytes
 from lpl_g1 import controller as g1_controller
 from lpl_g1.controller import MODEL, POLICY, pinned
 from lpl_go1 import controller as go1_controller
@@ -162,8 +164,16 @@ if model_path.resolve() != pinned_model.resolve() and pinned_model.resolve() not
         assert names, query
         assert [node.get("name") for node in root.findall(query)] == names, query
     assert len(root.findall("./sensor/rangefinder")) >= 3, "missing G1 rangefinders"
-compiled = mujoco.MjModel.from_xml_path(str(model_path))
-assert mujoco.mj_name2id(compiled, mujoco.mjtObj.mjOBJ_KEY, described.keyframe) >= 0
+# The pinned robot MJCF refers to the world's floor in its foot collision pairs.
+# Use the installed simulator's public setup to attach the exact descriptor to
+# the real hallway. Setup compiles the scene and validates all named model parts.
+assert described.keyframe, "G1 must name the starting keyframe"
+hallway = world_bytes("hallway-open", "0.2.0")
+simulator.setup({
+    "world": {"spec": json.loads(hallway), "sha256": digest_bytes(hallway).hexdigest()},
+    "robot_model": described.to_config(),
+})
+simulator.stop()
 """
 
 
