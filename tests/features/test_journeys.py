@@ -77,6 +77,7 @@ import os
 from pathlib import Path
 from xml.etree import ElementTree
 
+import mujoco
 from packaging.version import Version
 from livingproof_robot import load_robot
 from livingproof_sim import load_sim
@@ -146,15 +147,23 @@ print("g1 policy file", policy_path.name)
 pinned_model, model_digest = pinned(MODEL)
 assert pinned_model.is_file(), pinned_model
 assert sha256(pinned_model) == model_digest
-# G1 v4 serves a wrapper with a keyframe around the pinned source XML.
-# Verify those files independently, and require the wrapper to use that source.
-if model_path.resolve() != pinned_model.resolve():
-    root = ElementTree.parse(model_path).getroot()
-    assert root.tag == "mujoco", root.tag
-    includes = root.findall("include")
-    assert len(includes) == 1, includes
-    included_model = model_path.parent / includes[0].attrib["file"]
-    assert included_model.resolve() == pinned_model.resolve(), included_model
+# G1 used a wrapper around the pinned XML before adding rangefinders. Its new
+# generated model embeds the pinned robot body tree so it can attach sensor sites.
+root = ElementTree.parse(model_path).getroot()
+assert root.tag == "mujoco", root.tag
+includes = {
+    (model_path.parent / item.attrib["file"]).resolve()
+    for item in root.findall("include")
+}
+if model_path.resolve() != pinned_model.resolve() and pinned_model.resolve() not in includes:
+    source = ElementTree.parse(pinned_model).getroot()
+    for query in ("./worldbody//body", "./worldbody//joint"):
+        names = [node.get("name") for node in source.findall(query)]
+        assert names, query
+        assert [node.get("name") for node in root.findall(query)] == names, query
+    assert len(root.findall("./sensor/rangefinder")) >= 3, "missing G1 rangefinders"
+compiled = mujoco.MjModel.from_xml_path(str(model_path))
+assert mujoco.mj_name2id(compiled, mujoco.mjtObj.mjOBJ_KEY, described.keyframe) >= 0
 """
 
 
