@@ -394,19 +394,19 @@ wheels = [
 
 [[package]]
 name = "livingproof-evaluator-run"
-version = "3.1.28"
+version = "3.1.29"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mcap" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/a2/d5/324f36c7b56f718f5c76533009a565d179c6b1451798bbe80acdcbfa3de5/livingproof_evaluator_run-3.1.28.tar.gz", hash = "sha256:11e8273b267c19c1dbcbe3c21b422807aab3412eb7a67d7a515dd48c3f2c94e5", size = 97902, upload-time = "2026-12-20T03:16:17.104Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4b/0a/59709c8568ef9d7f51c68187ef6d984e9294e9398fc3aa281cbb045aff8c/livingproof_evaluator_run-3.1.29.tar.gz", hash = "sha256:b485d45d67b8ef5754e4bb61f417097b4995b9b20fbd2d450253196015156a81", size = 97903, upload-time = "2026-12-20T06:13:13.654Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b7/9d/2dda1300aead6816d1be5020c5b7c9dd6a9870fb7654165f183770077c3a/livingproof_evaluator_run-3.1.28-py3-none-any.whl", hash = "sha256:8dfa66371d3bf0ca443c8eacf2973d87ea8b203f478376f02f08e1806581a068", size = 179328, upload-time = "2026-12-20T03:16:15.664Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/45/ef105173705be1d8e35c20c8fddcee6fbf6f89d3f9e505b060a7acec21bf/livingproof_evaluator_run-3.1.29-py3-none-any.whl", hash = "sha256:c3440c385738139c200a83807c9f6253b01c9202a5b67de99874705e5779987b", size = 179328, upload-time = "2026-12-20T06:13:12.135Z" },
 ]
 
 [[package]]
 name = "livingproof-evaluator-scenario"
-version = "2.5.3"
+version = "2.5.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-scenario-parameters" },
@@ -414,9 +414,9 @@ dependencies = [
     { name = "mcap" },
     { name = "zstandard" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/53/f7/a0037d08619637bb8d6261df32433e4c03a03d438aa4c006953a1d90f801/livingproof_evaluator_scenario-2.5.3.tar.gz", hash = "sha256:bfe9dd81d1f81aa6cea9ce0b3dc86b2f7fc4f3eb2c01ce39df68378cd0b72739", size = 1125167, upload-time = "2026-12-19T15:39:33.59Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/51/07/75c92fd5beeebd4fe68bcc3ba3d2f1eb1077ecf295dda70f7e313c3860b2/livingproof_evaluator_scenario-2.5.4.tar.gz", hash = "sha256:fd742877f0dc8a0d34a6140a460c67b627264fad3c7a7723ff4a45021386f76d", size = 1125158, upload-time = "2026-12-20T06:12:36.034Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/78/28/3782ea940e47aca4c7d6cab70e74745c9d14c6850acb5163d35493d04685/livingproof_evaluator_scenario-2.5.3-py3-none-any.whl", hash = "sha256:e00805227d2b982c2cb99a2b37701a8f197b851096c450d8366e0d499e995770", size = 84106, upload-time = "2026-12-19T15:39:32.166Z" },
+    { url = "https://files.pythonhosted.org/packages/ae/62/14c3bc91e3c886282d04cb8467c20afa411ad6e39f8a4c38bc7e193ef707/livingproof_evaluator_scenario-2.5.4-py3-none-any.whl", hash = "sha256:26f5cd7422f91684074bb798696c974be68a5acea2f2f7478d5e0f631c1a66ca", size = 84106, upload-time = "2026-12-20T06:12:34.751Z" },
 ]
 
 [[package]]
@@ -531,16 +531,16 @@ wheels = [
 
 [[package]]
 name = "livingproof-unitree-go1"
-version = "4.2.0"
+version = "4.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-robot" },
     { name = "numpy" },
     { name = "onnxruntime" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/af/e8/a217729123160923f05d02940d6b43d9afb85bf1b1697a820bf414f14e50/livingproof_unitree_go1-4.2.0.tar.gz", hash = "sha256:527c5b4b06293b29c2a9a3732352c918b3dba80b9af3d69277aa630bb836eff2", size = 218172, upload-time = "2026-12-20T02:25:30.605Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/cb/24/2d3b4de19345e6ff25bece800f5529698e0fbe31b76ab827cd37b620aba4/livingproof_unitree_go1-4.3.0.tar.gz", hash = "sha256:dc5d400cd2d35ba62cb0490ebd60fe7abebe3c9d91a6665f749a8092de47271d", size = 219929, upload-time = "2026-12-20T07:19:10.187Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7a/f4/a1121a60cb1c4f90d651db3f6523ca5758bb3567d8601d3329c8a8ddc2a1/livingproof_unitree_go1-4.2.0-py3-none-any.whl", hash = "sha256:5a0d7e281095e068971f856309e5f699d5c5fef0648fb9783c6b6b0fe04fe9bf", size = 38513, upload-time = "2026-12-20T02:25:29.333Z" },
+    { url = "https://files.pythonhosted.org/packages/34/05/51fd91d6399bcbe0bbc74cf948989cbc8e5225197466db4eff5a38d1a27a/livingproof_unitree_go1-4.3.0-py3-none-any.whl", hash = "sha256:d65efc0109e4f83f30f97fa485fb48520a13bec61678af86eb2aab8da84db16e", size = 38514, upload-time = "2026-12-20T07:19:09.071Z" },
 ]
 
 [[package]]
