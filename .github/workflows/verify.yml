@@ -522,7 +522,7 @@ jobs:
           test -f "${{ runner.temp }}/release-manual/index.html"
       - name: Assemble open PR previews
         id: assemble
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@1c65501f1af46b55c90d429d21bfe2aa47a6e5cf # v2.6.3
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@50c38a6ed991a96ba1c218b19500ea55f9b50e31 # v2.8.0
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: verify.yml
@@ -561,7 +561,7 @@ jobs:
       - name: Deploy the verified documentation
         if: steps.freshness.outputs.current == 'true' && steps.assemble.outputs.published == 'true'
         id: deployment
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@1c65501f1af46b55c90d429d21bfe2aa47a6e5cf # v2.6.3
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@50c38a6ed991a96ba1c218b19500ea55f9b50e31 # v2.8.0
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
   release-boundary:
@@ -586,7 +586,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.release-boundary.outputs.release-needed == 'true'
     permissions:
       contents: write
-    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@v1.5.21
+    uses: Living-Proof-Labs/release-action/.github/workflows/semantic-release.yml@v1.5.22
     with:
       draft-release: true
   assets:
@@ -660,7 +660,7 @@ jobs:
       - name: Prepare digest-pinned container instructions
         run: cat release-assets/registry-*.md > registry-notes.md
       - name: Attach assets, publish draft release, and verify public downloads
-        uses: Living-Proof-Labs/release-action/.github/actions/publish-draft-release@v1.5.21
+        uses: Living-Proof-Labs/release-action/.github/actions/publish-draft-release@v1.5.22
         with:
           tag: ${{ needs.release.outputs.git-tag }}
           notes-append-file: registry-notes.md
@@ -904,7 +904,7 @@ jobs:
           test -f "${RUNNER_TEMP}/release-manual/build.json"
       - name: Assemble open PR previews over branch manual without deploying
         id: assemble
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@1c65501f1af46b55c90d429d21bfe2aa47a6e5cf # v2.6.3
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/publish-pr-previews@50c38a6ed991a96ba1c218b19500ea55f9b50e31 # v2.8.0
         with:
           main-dir: ${{ runner.temp }}/release-manual
           preview-workflow: verify.yml

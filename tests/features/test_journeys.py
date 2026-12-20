@@ -72,7 +72,9 @@ def render_offscreen(consumer):
 
 # Names, not versions: g1, go1, t1 and mujoco must resolve, and the mock robot and simulator stay.
 RESOLVE_PROVIDERS = """
+from hashlib import sha256 as digest_bytes
 from importlib.metadata import entry_points, version
+import json
 import os
 from pathlib import Path
 from xml.etree import ElementTree
@@ -80,6 +82,7 @@ from xml.etree import ElementTree
 from packaging.version import Version
 from livingproof_robot import load_robot
 from livingproof_sim import load_sim
+from livingproof_worlds import world_bytes
 from lpl_g1 import controller as g1_controller
 from lpl_g1.controller import MODEL, POLICY, pinned
 from lpl_go1 import controller as go1_controller
@@ -146,15 +149,33 @@ print("g1 policy file", policy_path.name)
 pinned_model, model_digest = pinned(MODEL)
 assert pinned_model.is_file(), pinned_model
 assert sha256(pinned_model) == model_digest
-# G1 v4 serves a wrapper with a keyframe around the pinned source XML.
-# Verify those files independently, and require the wrapper to use that source.
-if model_path.resolve() != pinned_model.resolve():
-    root = ElementTree.parse(model_path).getroot()
-    assert root.tag == "mujoco", root.tag
-    includes = root.findall("include")
-    assert len(includes) == 1, includes
-    included_model = model_path.parent / includes[0].attrib["file"]
-    assert included_model.resolve() == pinned_model.resolve(), included_model
+# G1 used a wrapper around the pinned XML before adding rangefinders. Its new
+# generated model embeds the pinned robot body tree so it can attach sensor sites.
+root = ElementTree.parse(model_path).getroot()
+assert root.tag == "mujoco", root.tag
+includes = {
+    (model_path.parent / item.attrib["file"]).resolve()
+    for item in root.findall("include")
+}
+if model_path.resolve() != pinned_model.resolve() and pinned_model.resolve() not in includes:
+    source = ElementTree.parse(pinned_model).getroot()
+    for query in ("./worldbody//body", "./worldbody//joint"):
+        names = [node.get("name") for node in source.findall(query)]
+        assert names, query
+        assert [node.get("name") for node in root.findall(query)] == names, query
+    assert len(root.findall("./sensor/rangefinder")) >= 3, "missing G1 rangefinders"
+# The pinned robot MJCF refers to the world's floor in its foot collision pairs.
+# Use the installed simulator's public setup to attach the exact descriptor to
+# the real hallway. Setup compiles the scene and validates all named model parts.
+assert described.keyframe, "G1 must name the starting keyframe"
+hallway = world_bytes("hallway-open", "0.2.0")
+simulator.setup({
+    "trial": "g1-provider-model",
+    "world": {"spec": json.loads(hallway), "sha256": digest_bytes(hallway).hexdigest()},
+    "robot": "g1",
+    "robot_model": described.to_config(),
+})
+simulator.stop()
 """
 
 

@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Resolve and evaluate all four round-trip scenarios with no specs_root or worlds_root.
+"""Resolve the four installed round-trip scenarios and record the G1 support decision.
 
-Fed to the image's Python on stdin by tests/image/test_development_tools.py. Runs the image's
-livingproof-verifier and livingproof-evaluator-scenario offline against Unitree G1 (playground)
-and MuJoCo using only the installed livingproof-scenario-parameters and livingproof-worlds
-packages — matching release qualification's no-specs_root path (#455). Prints one JSON line
-keyed by scenario ref.
+Fed to the image's Python on stdin by tests/image/test_development_tools.py. Uses only the
+installed scenario and world catalogs, matching release qualification's no-specs_root path
+(#455). The G1 does not declare the return scenarios, so these runs must not drive it.
 """
 import hashlib
 import importlib.metadata
@@ -105,46 +103,14 @@ for ref, world_id, world_version in SCENARIOS:
                 for item in recorded_run["artifacts"]
                 if item["role"] in ("x-scenario-spec", "x-world")
             }
-            boundary_items = [
-                item
-                for item in recorded_run["artifacts"]
-                if item["role"] == "x-boundary-check"
-            ]
-            if len(boundary_items) == 1:
-                boundary_doc = json.loads(
-                    (run_dir / boundary_items[0]["path"]).read_text()
-                )
-                entry["boundary_status"] = boundary_doc.get("status")
+            entry["artifact_roles"] = sorted(item["role"] for item in recorded_run["artifacts"])
+            entry["evaluators"] = recorded_run["evaluators"]
+            entry["preconditions"] = recorded_run["preconditions"]
             (manifest,) = run_dir.glob("evidence-manifest/manifest.json")
             recorded = json.loads(manifest.read_text())
-            entry["outcome"] = recorded["trial"]["outcome"]
-            trial = json.loads((manifest.parent / recorded["trial"]["path"]).read_text())
-            entry["end"] = trial["end"]
-            eval_dir = run_dir / "evaluators" / "livingproof-scenario"
-            map_path = eval_dir / "output" / "path-map.svg"
-            map_items = [
-                item
-                for item in recorded_run["artifacts"]
-                if item["role"] == "evaluator-output"
-                and item.get("path") == "evaluators/livingproof-scenario/output/path-map.svg"
-            ]
-            if map_path.is_file() and len(map_items) == 1:
-                map_bytes = map_path.read_bytes()
-                entry["path_map_ok"] = (
-                    len(map_bytes) > 0
-                    and hashlib.sha256(map_bytes).hexdigest() == map_items[0]["sha256"]
-                )
-            else:
-                entry["path_map_ok"] = False
-            eval_docs = []
-            for path in sorted(eval_dir.glob("*.json")):
-                doc = json.loads(path.read_text())
-                if doc.get("format") == "livingproof-evaluator-result/1.1.0":
-                    eval_docs.append(doc)
-            entry["eval_result_count"] = len(eval_docs)
-            if len(eval_docs) == 1:
-                steps = eval_docs[0].get("scenario", {}).get("steps", [])
-                entry["steps"] = {step["id"]: step["verdict"] for step in steps}
+            entry["manifest_has_trial"] = "trial" in recorded
+            entry["manifest_trials"] = recorded["trials"]
+            entry["manifest_preconditions"] = recorded["preconditions"]
         results[ref] = entry
 
 print(json.dumps(results))
