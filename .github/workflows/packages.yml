@@ -196,7 +196,7 @@ jobs:
             dist/
             !dist/*.deb
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
   package-report:
     needs: build
     if: ${{ !cancelled() }}
