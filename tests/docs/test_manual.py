@@ -166,7 +166,9 @@ def test_navigation_and_internal_guide_links(browser, server, output, width):
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(f'{server}/')
     if width == 390:
-        page.locator('label.md-header__button[for="__drawer"]:visible').first.click()
+        drawer = page.locator('button[data-md-component="drawer"]:visible')
+        drawer.click()
+        expect(drawer).to_have_attribute('aria-expanded', 'true')
     page.get_by_role('link', name='Commands', exact=True).first.click()
     expect(article(page)).to_contain_text('livingproof plugins install')
     expect(article(page).get_by_role('link', name='Reporter manual', exact=True)).to_have_attribute(
@@ -195,7 +197,7 @@ def test_interactive_search_and_result_navigation(browser, server, term, expecte
     page = context.new_page()
     page.goto(f'{server}/')
     if width == 390:
-        page.locator('label[for="__search"]:visible').first.click()
+        page.locator('button[data-md-component="search-toggle"][aria-haspopup="dialog"]:visible').click()
     else:
         page.get_by_role('button', name='Search', exact=False).first.click()
     page.get_by_placeholder('Search', exact=True).fill(term)
