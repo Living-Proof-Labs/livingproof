@@ -28,6 +28,17 @@ Copied verbatim from
 `641229bd44805d3c161950eb80d2af79ef37c467`
 ([#189](https://github.com/Living-Proof-Labs/livingproof-sim-gazebo/pull/189)):
 
+Since then the snapshot and both locks were refreshed here to
+`20261221T000000Z`. The `ros:jazzy-ros-base-noble` digest update in the
+development image (livingproof 17.8.9 onward) brought
+`libcurl4t64` 8.5.0-2ubuntu10.17, while the 20261216 snapshot only offered
+`libcurl4-openssl-dev` 8.5.0-2ubuntu10.16, which depends on exactly
+`libcurl4t64` (= 8.5.0-2ubuntu10.16). The locked install therefore failed on
+both architectures. The refreshed locks pin `libcurl4-openssl-dev`
+8.5.0-2ubuntu10.17 and the matching `libgdk-pixbuf` 2.42.10+dfsg-3ubuntu3.4
+packages; the other pins and the scripts are unchanged. The SHA-256 values
+below record the original copied files.
+
 | File | SHA-256 |
 | --- | --- |
 | `ubuntu-snapshot.pin` | `47804b2f0ced3b43cb5c688f88088e12b89966afbf17b9bfdb7edc94efef9190` |

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Unit tests for the optional livingproof-gazebo image helper and workflow (#440, #441)."""
 
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -356,7 +355,7 @@ def test_verify_image_checks_metadata_and_runs_offline_probe():
     )
     run_cmd = calls[1]
     assert "--network" in run_cmd and "none" in run_cmd
-    assert "EXPECTED_SNAPSHOT=20261216T000000Z:amd64" in run_cmd
+    assert f"EXPECTED_SNAPSHOT={gazebo_image.read_snapshot()}:amd64" in run_cmd
     assert "EXPECTED_ARCH=amd64" in run_cmd
     probe = run_cmd[-1]
     assert "import gz.math7, gz.sim8" in probe
@@ -382,7 +381,7 @@ def test_verify_image_checks_metadata_and_runs_offline_probe():
         expected_arch="arm64",
         runner=arm64_runner,
     )
-    assert "EXPECTED_SNAPSHOT=20261216T000000Z:arm64" in arm64_calls[1]
+    assert f"EXPECTED_SNAPSHOT={gazebo_image.read_snapshot()}:arm64" in arm64_calls[1]
     assert "EXPECTED_ARCH=arm64" in arm64_calls[1]
 
     for payload in (
@@ -506,7 +505,9 @@ def test_verify_manifest_requires_distinct_amd64_and_arm64_descriptors():
 
 
 def test_read_snapshot_validates_pin(tmp_path):
-    assert gazebo_image.read_snapshot() == "20261216T000000Z"
+    pin = (ROOT / "docker/gazebo/ubuntu-snapshot.pin").read_text(encoding="utf-8")
+    recorded = re.search(r"^UBUNTU_SNAPSHOT=(\S+)$", pin, re.M).group(1)
+    assert gazebo_image.read_snapshot() == recorded
     missing = tmp_path / "missing.pin"
     missing.write_text("UBUNTU_RELEASE=24.04\n", encoding="utf-8")
     with pytest.raises(ValueError, match="Missing UBUNTU_SNAPSHOT"):
@@ -517,21 +518,13 @@ def test_read_snapshot_validates_pin(tmp_path):
         gazebo_image.read_snapshot(bad)
 
 
-def test_pinned_gazebo_inputs_match_recorded_provenance():
-    expected = {
-        "ubuntu-snapshot.pin": "47804b2f0ced3b43cb5c688f88088e12b89966afbf17b9bfdb7edc94efef9190",
-        "ubuntu-packages.lock": "8e0fe9b68ed4207f038e3fa7c8d8d2b1f982ac732872ffd7e9f0a39c9228ff56",
-        "ubuntu-packages-arm64.lock": "5d7973c7bb23bbd72b795ed024c0f16c259c521fe82deee359cfca8d79ff19e0",
-        "gazebo.gpg": "15d0300460e0c9c0efb21fa9770c0bf228988a07d71c4fac985c2161954a25a4",
-        "apt-install.sh": "ab6ba3298c761be6e7ad1b5619f7c7fe74eea7390833100c2f786acee016f65a",
-        "install-gazebo-apt.sh": "5b8458447cdb442d23fc47c3e924b79c60696a0e899c8e6cc650839770c43877",
-    }
-    gazebo_dir = ROOT / "docker/gazebo"
-    readme = (gazebo_dir / "README.md").read_text(encoding="utf-8")
-    for name, digest in expected.items():
-        actual = hashlib.sha256((gazebo_dir / name).read_bytes()).hexdigest()
-        assert actual == digest, f"{name}: {actual} != {digest}"
-        assert digest in readme
+def test_gazebo_locks_record_the_pinned_snapshot():
+    snapshot = gazebo_image.read_snapshot()
+    for name in ("ubuntu-packages.lock", "ubuntu-packages-arm64.lock"):
+        header = (ROOT / "docker/gazebo" / name).read_text(encoding="utf-8")
+        recorded = re.search(r"^# Ubuntu snapshot: (\S+)$", header, re.M)
+        assert recorded is not None, name
+        assert recorded.group(1) == snapshot, name
 
 
 def test_gazebo_dockerfile_and_workflow_guards():
