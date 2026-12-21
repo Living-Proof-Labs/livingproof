@@ -93,7 +93,7 @@ jobs:
           echo "path=$path" >> "$GITHUB_OUTPUT"
       - name: Run verify-action on the published image
         id: verify
-        uses: Living-Proof-Labs/verify-action@5bc6924fb36fb497976cdeb8a48527bcc7e3cb1b # v2.0.8
+        uses: Living-Proof-Labs/verify-action@92bfed913399749cbb32bf24c174fd1fc95756c6 # v2.0.10
         with:
           config: .github/actions/system-test/config.json
           output: ${{ runner.temp }}/published-image-results
@@ -115,7 +115,7 @@ jobs:
           python3 .github/actions/system-test/check_sim_run.py "$RUN_JSON" --name mock
       - name: Stage the verification results
         id: stage
-        uses: Living-Proof-Labs/livingproof-results-github-actions@4679d2eb9f5f2626939d903b988c3c6546ef5505 # v4.7.1
+        uses: Living-Proof-Labs/livingproof-results-github-actions@cc782884947b8ae768dcf00e54e81224baaadf15 # v4.7.4
         with:
           source: ${{ runner.temp }}/published-image-results
           artifact-name: published-image-results-${{ github.run_id }}-${{ github.run_attempt }}
