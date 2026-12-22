@@ -609,6 +609,8 @@ def test_gazebo_apt_deadline_fits_within_workflow_timeout():
     assert dockerfile_match is not None
     deadline = int(dockerfile_match.group(1))
     assert deadline >= 2400
+    assert 'LPL_APT_DEADLINE="${LPL_APT_DEADLINE}"' in dockerfile
+    assert 'LPL_APT_INSTALL_TIMEOUT="${LPL_APT_DEADLINE}"' in dockerfile
 
     script = (ROOT / "docker/gazebo/install-gazebo-apt.sh").read_text(encoding="utf-8")
     script_deadline = re.search(r"LPL_APT_DEADLINE=\$\{LPL_APT_DEADLINE:-(\d+)\}", script)
