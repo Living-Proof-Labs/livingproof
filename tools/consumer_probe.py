@@ -144,6 +144,177 @@ def late_review_probe():
     shutil.rmtree(work)
 
 
+def health_probe():
+    """livingproof#494: run livingproof-health and livingproof-evaluator-health offline."""
+    import hashlib
+    import shutil
+    import sys
+    import tempfile
+    from livingproof_health.recording import (
+        ROBOT_OBSERVATION_SCHEMA,
+        ROBOT_OBSERVATION_TOPIC,
+        SIM_OBSERVATION_SCHEMA,
+        SIM_OBSERVATION_TOPIC,
+    )
+    from mcap.writer import Writer
+
+    def write_mcap(path, topic, schema_name, messages):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("wb") as stream:
+            writer = Writer(stream)
+            writer.start()
+            schema_id = writer.register_schema(name=schema_name, encoding="jsonschema", data=b"{}")
+            channel_id = writer.register_channel(
+                topic=topic, message_encoding="json", schema_id=schema_id
+            )
+            for time_ns, payload in messages:
+                writer.add_message(
+                    channel_id=channel_id,
+                    log_time=time_ns,
+                    publish_time=time_ns,
+                    data=json.dumps(payload).encode("utf-8"),
+                )
+            writer.finish()
+
+    health_cli = str(Path(sys.executable).parent / "livingproof-health")
+    assert "livingproof-health, version " in run([health_cli, "--version"])
+    assert "Usage:" in run([health_cli, "--help"])
+    assert "livingproof-evaluator-health " in run(
+        [sys.executable, "-m", "livingproof_evaluator_health", "--version"]
+    )
+
+    work = Path(tempfile.mkdtemp(dir="/tmp"))
+    try:
+        run_id = "g1-mujoco-walk-hallway"
+        ev_dir = work / "evidence-manifest"
+        trial_path = ev_dir / "trials" / run_id / "trial.json"
+        trial_path.parent.mkdir(parents=True, exist_ok=True)
+        trial_bytes = json.dumps({"end": "mission-done", "observations": []}).encode("utf-8")
+        trial_path.write_bytes(trial_bytes)
+
+        manifest = {
+            "format": "livingproof-hallway-evidence/2.0.0",
+            "id": run_id,
+            "scenario": "walk-hallway@0.2.0",
+            "parameters": {"fall_base_height": 0.5, "fall_height": 0.5},
+            "world": {"id": "hallway", "version": "0.2.0", "sha256": "0" * 64},
+            "trial": {
+                "name": run_id,
+                "path": f"trials/{run_id}/trial.json",
+                "sha256": hashlib.sha256(trial_bytes).hexdigest(),
+                "outcome": "PASS",
+            },
+        }
+        manifest_path = ev_dir / "manifest.json"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+        sim_msgs = [
+            (
+                0,
+                {
+                    "step": 0,
+                    "time_s": 0.0,
+                    "values": {
+                        "base_pose": {
+                            "position": [0.0, 0.0, 0.75],
+                            "quaternion": [1.0, 0.0, 0.0, 0.0],
+                        },
+                        "contacts": [{"geom_a": "floor", "geom_b": "left_foot", "depth": 0.001}],
+                    },
+                },
+            ),
+            (
+                20_000_000,
+                {
+                    "step": 1,
+                    "time_s": 0.02,
+                    "values": {
+                        "base_pose": {
+                            "position": [0.05, 0.0, 0.71],
+                            "quaternion": [1.0, 0.0, 0.0, 0.0],
+                        },
+                        "contacts": [{"geom_a": "floor", "geom_b": "left_foot", "depth": 0.001}],
+                    },
+                },
+            ),
+        ]
+        rob_msgs = [
+            (0, {"time_s": 0.0, "values": {"tick": 0}}),
+            (20_000_000, {"time_s": 0.02, "values": {"tick": 1}}),
+        ]
+        write_mcap(
+            work / "observation" / "sim-observations.mcap",
+            SIM_OBSERVATION_TOPIC,
+            SIM_OBSERVATION_SCHEMA,
+            sim_msgs,
+        )
+        write_mcap(
+            work / "observation" / "observations.mcap",
+            ROBOT_OBSERVATION_TOPIC,
+            ROBOT_OBSERVATION_SCHEMA,
+            rob_msgs,
+        )
+
+        out_dir = work / "result"
+        out_dir.mkdir()
+        run([
+            sys.executable, "-m", "livingproof_evaluator_health",
+            str(manifest_path), "--out", str(out_dir),
+        ])
+
+        result_path = out_dir / "result.json"
+        health_path = out_dir / "health.json"
+        md_path = out_dir / "health.md"
+        assert result_path.is_file() and health_path.is_file() and md_path.is_file()
+
+        result = json.loads(result_path.read_text(encoding="utf-8"))
+        assert result["format"] == "livingproof-evaluator-result/2.0.0", result
+        assert result["evaluator"]["id"] == "livingproof-health", result
+        assert "verdict" not in result and "grade" not in result, result
+        assert "success_copy" in result["descriptor"], result["descriptor"]
+        health_bytes = health_path.read_bytes()
+        assert result["advisory"]["details_file"] == {
+            "uri": "health.json",
+            "sha256": hashlib.sha256(health_bytes).hexdigest(),
+        }, result["advisory"]
+        facts = result["descriptor"]["facts"]
+        assert all(f["state"] in ("setting", "not_checked") for f in facts), facts
+        not_checked = {f["label"] for f in facts if f["state"] == "not_checked"}
+        expected_not_checked = {
+            "Joint torque",
+            "Motor current",
+            "Actuator temperature",
+            "Battery state",
+        }
+        assert expected_not_checked <= not_checked, not_checked
+
+        health = json.loads(health_bytes.decode("utf-8"))
+        assert health["format"] == "livingproof-evaluator-health/1", health
+        trial = health["trials"][0]
+        assert trial["source"]["kind"] == "simulator", trial["source"]
+        assert trial["source"]["stream"] == SIM_OBSERVATION_TOPIC, trial["source"]
+        assert trial["source"]["engine"] == "mujoco", trial["source"]
+        assert trial["threshold"]["value_m"] == 0.5, trial["threshold"]
+        metrics = {m["id"]: m for m in trial["metrics"]}
+        assert (metrics["min_base_height"]["status"], metrics["min_base_height"]["value"]) == (
+            "recorded",
+            0.71,
+        ), metrics["min_base_height"]
+        assert metrics["min_base_height"]["comparison"] == "above", metrics["min_base_height"]
+        upright = metrics["min_upright_cosine"]
+        assert (upright["status"], upright["value"]) == ("recorded", 1.0), upright
+        assert (metrics["peak_tilt_deg"]["status"], metrics["peak_tilt_deg"]["value"]) == (
+            "recorded",
+            0.0,
+        ), metrics["peak_tilt_deg"]
+        assert metrics["sample_coverage"]["value"] == 2, metrics["sample_coverage"]
+
+        md = md_path.read_text(encoding="utf-8")
+        assert "fall_base_height" in md and "torque" in md, md
+    finally:
+        shutil.rmtree(work)
+
+
 def probe(args):
     assert platform.machine() == os.environ["COMPATIBILITY_HOST_MACHINE"]
     root_identity = root_version()
@@ -174,6 +345,9 @@ def probe(args):
         assert intake.returncode == 1 and intake.stderr.strip() == missing_event_error, (
             intake.returncode, intake.stdout, intake.stderr)
         late_review_probe()
+        versions["livingproof-health"] = metadata.version("livingproof-health")
+        versions["livingproof-evaluator-health"] = metadata.version("livingproof-evaluator-health")
+        health_probe()
     if args.mode == "debian":
         root_only()
     if args.mode == "debian":

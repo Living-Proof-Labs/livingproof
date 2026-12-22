@@ -283,8 +283,14 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
 # walk-corner-backward-return). evaluator-scenario reads them from the installed package when a
 # trial names no specs root, and it only requires scenario-parameters>=5.0.0, so the image
 # declares it directly (#455). The floor is 5.4.0, not an exact pin.
+# livingproof-health 1.7.0 adds /sim/observation and /robot/observation MCAP adapters and relaxes
+# mcap/zstandard pins to coexist with the image (#152). livingproof-evaluator-health 2.1.1 reads
+# current single-trial manifests, writes result.json/health.json/health.md into {result_dir}, and
+# aligns health.json with livingproof-reporter 5.15.0 (#309, #316). livingproof-verifier 20.18.3
+# records grading: none advisory evaluators with participation: advisory (#160), and
+# livingproof-reporter 5.15.0 renders the advisory Health evaluator panel (#198, #199). (#494)
 IMAGE_FLOORS = {
-    "livingproof-verifier": "18.0.0",
+    "livingproof-verifier": "20.18.3",
     "livingproof-results": "2.6.0",
     "livingproof-sim": "1.5.0",
     "livingproof-sim-mujoco": "5.1.0",
@@ -297,7 +303,9 @@ IMAGE_FLOORS = {
     "livingproof-evaluator": "4.2.0",
     "livingproof-evaluator-run": "1.16.5",
     "livingproof-evaluator-scenario": "1.15.6",
-    "livingproof-reporter": "3.3.1",
+    "livingproof-health": "1.7.0",
+    "livingproof-evaluator-health": "2.1.1",
+    "livingproof-reporter": "5.15.0",
     "livingproof-robot": "1.4.1",
 }
 
@@ -320,6 +328,8 @@ def test_image_lock_and_pins_meet_floors():
         "livingproof-reporter",
         "livingproof-evaluator-run",
         "livingproof-evaluator-scenario",
+        "livingproof-health",
+        "livingproof-evaluator-health",
         "livingproof-robot",
         "livingproof-unitree-g1",
         "livingproof-unitree-go1",
@@ -406,3 +416,21 @@ def test_image_stages_evaluator_mcp_at_its_locked_version():
     assert package["source"] == {"registry": "https://pypi.org/simple"}
     requirements = distributions.image_requirements(lock).split()
     assert f"livingproof-evaluator-mcp=={package['version']}" in requirements
+
+
+def test_image_stages_health_packages_at_their_locked_version():
+    """#494: the shared image installs both Health packages from PyPI at their locked versions."""
+    lock = tomllib.loads((ROOT / "uv.lock").read_text())
+    distributions = _distributions()
+    staged = {p["name"]: p for p in distributions.registry_runtime_packages(lock)}
+    requirements = distributions.image_requirements(lock).split()
+    for name in ("livingproof-health", "livingproof-evaluator-health"):
+        assert name in staged
+        package = staged[name]
+        assert package["source"] == {"registry": "https://pypi.org/simple"}
+        assert f"{name}=={package['version']}" in requirements
+        wheel, = package["wheels"]
+        for dist in (wheel, package["sdist"]):
+            url = urlsplit(dist["url"])
+            assert (url.scheme, url.netloc) == ("https", "files.pythonhosted.org")
+            assert re.fullmatch(r"sha256:[0-9a-f]{64}", dist["hash"])
