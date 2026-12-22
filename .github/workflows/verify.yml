@@ -812,12 +812,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          retry_push() {
+            local attempt=1 max_attempts=3 delay=10 rc
+            while true; do
+              rc=0
+              "$@" || rc=$?
+              if [ "$rc" -eq 0 ]; then
+                return 0
+              fi
+              if [ "$attempt" -ge "$max_attempts" ]; then
+                return "$rc"
+              fi
+              echo "Push failed with exit $rc (attempt $attempt/$max_attempts); retrying in ${delay}s..." >&2
+              sleep "$delay"
+              attempt=$((attempt + 1))
+              delay=$((delay * 2))
+            done
+          }
           docker load -i "dist/image-${{ matrix.architecture }}.tar"
           docker load -i "dist/development-image-${{ matrix.architecture }}.tar"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "ghcr.io/living-proof-labs/livingproof:$VERSION-${{ matrix.architecture }}"
-          docker push "ghcr.io/living-proof-labs/livingproof:$VERSION-development-${{ matrix.architecture }}"
-          docker logout ghcr.io
+          trap 'docker logout ghcr.io' EXIT
+          retry_push docker push "ghcr.io/living-proof-labs/livingproof:$VERSION-${{ matrix.architecture }}"
+          retry_push docker push "ghcr.io/living-proof-labs/livingproof:$VERSION-development-${{ matrix.architecture }}"
   manifest:
     needs: [release, registry]
     if: needs.release.outputs.draft-created == 'true'
@@ -830,13 +848,31 @@ jobs:
     steps:
       - name: Publish versioned native manifests
         run: |
+          set -euo pipefail
+          retry_push() {
+            local attempt=1 max_attempts=3 delay=10 rc
+            while true; do
+              rc=0
+              "$@" || rc=$?
+              if [ "$rc" -eq 0 ]; then
+                return 0
+              fi
+              if [ "$attempt" -ge "$max_attempts" ]; then
+                return "$rc"
+              fi
+              echo "Push failed with exit $rc (attempt $attempt/$max_attempts); retrying in ${delay}s..." >&2
+              sleep "$delay"
+              attempt=$((attempt + 1))
+              delay=$((delay * 2))
+            done
+          }
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
           image=ghcr.io/living-proof-labs/livingproof
           docker manifest create "$image:$VERSION" "$image:$VERSION-amd64" "$image:$VERSION-arm64"
-          docker manifest push "$image:$VERSION"
+          retry_push docker manifest push "$image:$VERSION"
           docker manifest create "$image:$VERSION-development" "$image:$VERSION-development-amd64" "$image:$VERSION-development-arm64"
-          docker manifest push "$image:$VERSION-development"
-          docker logout ghcr.io
+          retry_push docker manifest push "$image:$VERSION-development"
   registry-consumption:
     needs: [release, manifest]
     if: needs.release.outputs.draft-created == 'true'
