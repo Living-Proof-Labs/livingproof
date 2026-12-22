@@ -176,6 +176,19 @@ def health_probe():
                 )
             writer.finish()
 
+    # release-qualification#55: release-qualification and verification-report-template name the
+    # bundled Health evaluator as {"package": "livingproof-evaluator-health", "version": ...}.
+    # livingproof-verifier resolves that reference from the installed wheel's
+    # livingproof-evaluator.json, which the 2.1.1 and 2.1.2 wheels omit. Running the module
+    # directly (below) never exercises this, so resolve the reference the way the verifier does.
+    from livingproof_verifier.runner import _load_evaluator_spec
+
+    evaluator_health_version = metadata.version("livingproof-evaluator-health")
+    resolved = _load_evaluator_spec(
+        {"package": "livingproof-evaluator-health", "version": evaluator_health_version}, None
+    )
+    assert resolved["id"] == "livingproof-health", resolved
+
     health_cli = str(Path(sys.executable).parent / "livingproof-health")
     assert "livingproof-health, version " in run([health_cli, "--version"])
     assert "Usage:" in run([health_cli, "--help"])

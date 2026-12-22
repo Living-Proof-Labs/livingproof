@@ -286,7 +286,10 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
 # livingproof-health 1.7.0 adds /sim/observation and /robot/observation MCAP adapters and relaxes
 # mcap/zstandard pins to coexist with the image (#152). livingproof-evaluator-health 2.1.1 reads
 # current single-trial manifests, writes result.json/health.json/health.md into {result_dir}, and
-# aligns health.json with livingproof-reporter 5.15.0 (#309, #316). livingproof-verifier 20.18.3
+# aligns health.json with livingproof-reporter 5.15.0 (#309, #316). 2.1.3 is the first release
+# whose wheel ships livingproof-evaluator.json, so livingproof-verifier can resolve
+# {"package": "livingproof-evaluator-health", "version": ...}; the 2.1.1 and 2.1.2 wheels omit it
+# (#309, evaluator-health#317). livingproof-verifier 20.18.3
 # records grading: none advisory evaluators with participation: advisory (#160), and
 # livingproof-reporter 5.15.0 renders the advisory Health evaluator panel (#198, #199). (#494)
 IMAGE_FLOORS = {
@@ -304,7 +307,7 @@ IMAGE_FLOORS = {
     "livingproof-evaluator-run": "1.16.5",
     "livingproof-evaluator-scenario": "1.15.6",
     "livingproof-health": "1.7.0",
-    "livingproof-evaluator-health": "2.1.1",
+    "livingproof-evaluator-health": "2.1.3",
     "livingproof-reporter": "5.15.0",
     "livingproof-robot": "1.4.1",
 }
