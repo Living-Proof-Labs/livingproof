@@ -36,8 +36,11 @@ development image (livingproof 17.8.9 onward) brought
 `libcurl4t64` (= 8.5.0-2ubuntu10.16). The locked install therefore failed on
 both architectures. The refreshed locks pin `libcurl4-openssl-dev`
 8.5.0-2ubuntu10.17 and the matching `libgdk-pixbuf` 2.42.10+dfsg-3ubuntu3.4
-packages; the other pins and the scripts are unchanged. The SHA-256 values
-below record the original copied files.
+packages; the other pins and `apt-install.sh` remain unchanged from the copy,
+while `install-gazebo-apt.sh` later raised the default `LPL_APT_DEADLINE` and
+`LPL_APT_INSTALL_TIMEOUT` to `2400` seconds for slow `arm64` snapshot downloads
+([#502](https://github.com/Living-Proof-Labs/livingproof/issues/502)). The
+SHA-256 values below record the original copied files.
 
 | File | SHA-256 |
 | --- | --- |

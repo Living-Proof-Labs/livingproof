@@ -601,3 +601,26 @@ def test_gazebo_dockerfile_and_workflow_guards():
     )
     assert manifest["steps"][logout_i].get("if") == "always()"
     assert logout_i < anon_i
+
+
+def test_gazebo_apt_deadline_fits_within_workflow_timeout():
+    dockerfile = (ROOT / "docker/gazebo/Dockerfile").read_text(encoding="utf-8")
+    dockerfile_match = re.search(r"^ARG LPL_APT_DEADLINE=(\d+)$", dockerfile, re.M)
+    assert dockerfile_match is not None
+    deadline = int(dockerfile_match.group(1))
+    assert deadline >= 2400
+    assert 'LPL_APT_DEADLINE="${LPL_APT_DEADLINE}"' in dockerfile
+    assert 'LPL_APT_INSTALL_TIMEOUT="${LPL_APT_DEADLINE}"' in dockerfile
+
+    script = (ROOT / "docker/gazebo/install-gazebo-apt.sh").read_text(encoding="utf-8")
+    script_deadline = re.search(r"LPL_APT_DEADLINE=\$\{LPL_APT_DEADLINE:-(\d+)\}", script)
+    script_install = re.search(
+        r"LPL_APT_INSTALL_TIMEOUT=\$\{LPL_APT_INSTALL_TIMEOUT:-(\d+)\}", script
+    )
+    assert script_deadline is not None and int(script_deadline.group(1)) == deadline
+    assert script_install is not None and int(script_install.group(1)) == deadline
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/gazebo-image.yml").read_text(encoding="utf-8"))
+    for job_name in ("build-pr", "publish-arch"):
+        timeout_seconds = workflow["jobs"][job_name]["timeout-minutes"] * 60
+        assert timeout_seconds - deadline >= 900, (job_name, timeout_seconds, deadline)

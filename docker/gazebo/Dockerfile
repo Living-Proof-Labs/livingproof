@@ -17,7 +17,7 @@ LABEL org.opencontainers.image.base.digest="${BASE_DIGEST}"
 # Run as root only to install the locked Ubuntu snapshot and Open Source Robotics Foundation
 # Gazebo packages, then restore the development image's default unprivileged user.
 USER root
-ARG LPL_APT_DEADLINE=1500
+ARG LPL_APT_DEADLINE=2400
 RUN --mount=type=bind,source=.,target=/tmp/gazebo-apt/tools \
     LPL_APT_DEADLINE="${LPL_APT_DEADLINE}" \
     LPL_APT_INSTALL_TIMEOUT="${LPL_APT_DEADLINE}" \
