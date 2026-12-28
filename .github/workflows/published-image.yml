@@ -93,7 +93,7 @@ jobs:
           echo "path=$path" >> "$GITHUB_OUTPUT"
       - name: Run verify-action on the published image
         id: verify
-        uses: Living-Proof-Labs/verify-action@805eb4ca25316bf6394e004ae59f50f38f3a24c3 # v2.0.23
+        uses: Living-Proof-Labs/verify-action@80ac831721c681141a7945124279a0f14a41d5ad # v2.0.24
         with:
           config: .github/actions/system-test/config.json
           output: ${{ runner.temp }}/published-image-results
