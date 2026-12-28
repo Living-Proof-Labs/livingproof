@@ -69,7 +69,7 @@ CMD ["--help"]
 # Python 3.12. Slow-changing tools come first and the Living Proof libraries last, so a
 # library bump rebuilds only the final layer. The runtime image above stays slim.
 # ROS 2 Jazzy is the base; run `. /opt/ros/jazzy/setup.bash` to put it on the path.
-FROM ros:jazzy-ros-base-noble@sha256:72ddfbf080e5aa3f12270626523dbfd8f38a2becb494ef19d40850196bf33adb AS development
+FROM ros:jazzy-ros-base-noble@sha256:87607f86c5b50042f4f0c966554e0e0b8ebf31b95834b7fd37855a81995be363 AS development
 LABEL org.opencontainers.image.source="https://github.com/Living-Proof-Labs/livingproof"
 COPY --from=uv-tools /uv /uvx /usr/local/bin/
 # The base image's packages.ros.org source is disabled first (#199): these steps and the
