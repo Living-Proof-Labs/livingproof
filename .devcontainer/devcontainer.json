@@ -1,6 +1,6 @@
 {
   "name": "Living Proof Labs",
-  "image": "ghcr.io/living-proof-labs/livingproof:17.9.23-development@sha256:5412d32e06905da664e98a598e82ec7f596ddf86e73b1026868c0f005e8fd79e",
+  "image": "ghcr.io/living-proof-labs/livingproof:17.9.24-development@sha256:9140d6b095f958e48edc84fdbc08149eb607ab1d86e3a73e12dc3716681a3820",
   "remoteUser": "vscode",
   "updateRemoteUserUID": true,
   "containerEnv": {
