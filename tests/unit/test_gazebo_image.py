@@ -4,6 +4,7 @@
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -525,6 +526,48 @@ def test_gazebo_locks_record_the_pinned_snapshot():
         recorded = re.search(r"^# Ubuntu snapshot: (\S+)$", header, re.M)
         assert recorded is not None, name
         assert recorded.group(1) == snapshot, name
+
+
+@pytest.mark.parametrize("lock_name", ["ubuntu-packages.lock", "ubuntu-packages-arm64.lock"])
+def test_gazebo_locks_do_not_require_downgrades_from_development_image(lock_name):
+    # Packages already present in the 17.9.23 development image that the
+    # previous Gazebo snapshot could no longer satisfy (#545). Newer compatible
+    # versions remain allowed; this is a compatibility floor, not an exact pin.
+    if shutil.which("dpkg") is None:
+        pytest.skip("dpkg is required to compare Debian package versions")
+    minimums = {
+        "krb5-multidev": "1.20.1-6ubuntu2.13",
+        "libgssrpc4t64": "1.20.1-6ubuntu2.13",
+        "libkadm5clnt-mit12": "1.20.1-6ubuntu2.13",
+        "libkadm5srv-mit12": "1.20.1-6ubuntu2.13",
+        "libkdb5-10t64": "1.20.1-6ubuntu2.13",
+        "libkrb5-dev": "1.20.1-6ubuntu2.13",
+        "libheif1": "1.17.6-1ubuntu4.12",
+        "libheif-dev": "1.17.6-1ubuntu4.12",
+        "libheif-plugin-aomdec": "1.17.6-1ubuntu4.12",
+    }
+    text = (ROOT / "docker/gazebo" / lock_name).read_text(encoding="utf-8")
+    locked = dict(
+        line.split("=", 1)
+        for line in text.splitlines()
+        if line and not line.startswith("#") and " sha256:" not in line
+    )
+    for package, minimum in minimums.items():
+        assert package in locked, (lock_name, package)
+        result = subprocess.run(
+            ["dpkg", "--compare-versions", locked[package], "ge", minimum],
+            check=False,
+        )
+        assert result.returncode == 0, (
+            f"{lock_name}: {package} {locked[package]} is older than "
+            f"the development image requires ({minimum}); refresh the Gazebo apt snapshot"
+        )
+    kerberos_versions = {
+        locked[name]
+        for name in minimums
+        if any(part in name for part in ("krb5", "kadm5", "kdb5", "gssrpc"))
+    }
+    assert len(kerberos_versions) == 1, (lock_name, kerberos_versions)
 
 
 def test_gazebo_dockerfile_and_workflow_guards():
