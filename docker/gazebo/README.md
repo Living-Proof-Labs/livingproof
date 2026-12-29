@@ -39,8 +39,19 @@ both architectures. The refreshed locks pin `libcurl4-openssl-dev`
 packages; the other pins and `apt-install.sh` remain unchanged from the copy,
 while `install-gazebo-apt.sh` later raised the default `LPL_APT_DEADLINE` and
 `LPL_APT_INSTALL_TIMEOUT` to `2400` seconds for slow `arm64` snapshot downloads
-([#502](https://github.com/Living-Proof-Labs/livingproof/issues/502)). The
-SHA-256 values below record the original copied files.
+([#502](https://github.com/Living-Proof-Labs/livingproof/issues/502)).
+
+The snapshot and both locks were refreshed again to
+`20261229T000000Z` after the `ros:jazzy-ros-base-noble` digest update in
+[livingproof#538](https://github.com/Living-Proof-Labs/livingproof/pull/538)
+brought `libkrb5*` 1.20.1-6ubuntu2.13 to the development image. The
+`20261221T000000Z` snapshot and its locked Kerberos packages required
+1.20.1-6ubuntu2.12, so the Gazebo install failed on both architectures
+([#545](https://github.com/Living-Proof-Labs/livingproof/issues/545)).
+The `amd64` and `arm64` locks now use the Kerberos, `libheif`, `libcaca0`,
+and `libcurl4-openssl-dev` versions available in the refreshed snapshot.
+
+The SHA-256 values below record the original copied files.
 
 | File | SHA-256 |
 | --- | --- |
