@@ -286,10 +286,32 @@ def health_probe():
         assert "verdict" not in result and "grade" not in result, result
         assert "success_copy" in result["descriptor"], result["descriptor"]
         health_bytes = health_path.read_bytes()
-        assert result["advisory"]["details_file"] == {
+        # Health 2.3.23+ grades by default (livingproof-evaluator-health#419).
+        assert result.get("scenario", {}).get("verdict") == "PASS", result
+        assert "advisory" not in result, result
+        inputs = {item["role"]: item for item in result["inputs"]}
+        assert inputs["recording"] == {
+            "role": "recording",
+            "uri": "observation/sim-observations.mcap",
+            "sha256": hashlib.sha256(
+                (work / "observation" / "sim-observations.mcap").read_bytes()
+            ).hexdigest(),
+        }, result["inputs"]
+
+        # Preserve the details-file checksum check for the explicit advisory opt-in.
+        advisory_dir = work / "advisory-result"
+        advisory_dir.mkdir()
+        run([
+            sys.executable, "-m", "livingproof_evaluator_health",
+            str(manifest_path), "--out", str(advisory_dir), "--advisory",
+        ])
+        advisory_result = json.loads((advisory_dir / "result.json").read_text(encoding="utf-8"))
+        assert "verdict" not in advisory_result and "grade" not in advisory_result, advisory_result
+        assert "scenario" not in advisory_result, advisory_result
+        assert advisory_result["advisory"]["details_file"] == {
             "uri": "health.json",
-            "sha256": hashlib.sha256(health_bytes).hexdigest(),
-        }, result["advisory"]
+            "sha256": hashlib.sha256((advisory_dir / "health.json").read_bytes()).hexdigest(),
+        }, advisory_result["advisory"]
         facts = result["descriptor"]["facts"]
         assert all(f["state"] in ("setting", "not_checked") for f in facts), facts
         not_checked = {f["label"] for f in facts if f["state"] == "not_checked"}
@@ -303,6 +325,9 @@ def health_probe():
 
         health = json.loads(health_bytes.decode("utf-8"))
         assert health["format"] == "livingproof-evaluator-health/1", health
+        assert health["grading"]["mode"] == "graded", health["grading"]
+        assert health["grading"]["participation"] == "grading", health["grading"]
+        assert health["grading"]["verdict"] == "PASS", health["grading"]
         trial = health["trials"][0]
         assert trial["source"]["kind"] == "simulator", trial["source"]
         assert trial["source"]["stream"] == SIM_OBSERVATION_TOPIC, trial["source"]
@@ -324,6 +349,39 @@ def health_probe():
 
         md = md_path.read_text(encoding="utf-8")
         assert "fall_base_height" in md and "torque" in md, md
+
+        # The default mode must also reject a fall or excessive tilt, and must not
+        # pass a recording whose posture is missing.
+        cases = [
+            ("fall", "FAIL", {"position": [0.05, 0.0, 0.2], "quaternion": [1.0, 0.0, 0.0, 0.0]}),
+            ("tilt", "FAIL", {
+                "position": [0.05, 0.0, 0.71],
+                "quaternion": [0.7071067811865476, 0.7071067811865476, 0.0, 0.0],
+            }),
+            ("missing", "INCONCLUSIVE", None),
+        ]
+        sim_path = work / "observation" / "sim-observations.mcap"
+        for name, expected, pose in cases:
+            case_msgs = []
+            for time_ns, payload in sim_msgs:
+                values = dict(payload["values"])
+                if time_ns != 0 or pose is None:
+                    if pose is None:
+                        values.pop("base_pose", None)
+                    else:
+                        values["base_pose"] = pose
+                case_msgs.append((time_ns, {**payload, "values": values}))
+            write_mcap(sim_path, SIM_OBSERVATION_TOPIC, SIM_OBSERVATION_SCHEMA, case_msgs)
+            case_dir = work / name
+            case_dir.mkdir()
+            run([
+                sys.executable, "-m", "livingproof_evaluator_health",
+                str(manifest_path), "--out", str(case_dir),
+            ])
+            case_result = json.loads((case_dir / "result.json").read_text(encoding="utf-8"))
+            assert case_result.get("scenario", {}).get("verdict") == expected, (name, case_result)
+            assert "advisory" not in case_result, (name, case_result)
+            assert "success_copy" not in case_result["descriptor"], (name, case_result)
     finally:
         shutil.rmtree(work)
 
