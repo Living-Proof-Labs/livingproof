@@ -24,6 +24,7 @@ jobs:
           - architecture: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     env:
       LIVINGPROOF_DEVELOPMENT_IMAGE: ghcr.io/living-proof-labs/livingproof:${{ inputs.version }}-development-${{ matrix.architecture }}
       SETUPTOOLS_SCM_PRETEND_VERSION: ${{ inputs.version }}
@@ -131,11 +132,26 @@ jobs:
       - name: Build browsable command and scenario documentation
         if: ${{ !cancelled() && steps.runtime-image.outputs.ready == 'true' }}
         run: task docs
+      - name: Read the locked Playwright version for browser caching
+        id: playwright
+        if: ${{ !cancelled() && matrix.architecture == 'amd64' && hashFiles('artifacts/docs/html/build.json') != '' }}
+        run: python3 tools/docs_browser.py cache-key --github-output "$GITHUB_OUTPUT"
+      - name: Cache the Playwright Chromium browser
+        if: ${{ !cancelled() && matrix.architecture == 'amd64' && steps.playwright.outcome == 'success' && steps.playwright.outputs.version != '' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
       - name: Install the pinned Playwright Chromium browser
         if: ${{ !cancelled() && matrix.architecture == 'amd64' && hashFiles('artifacts/docs/html/build.json') != '' }}
-        run: uv run --locked --no-sync --group docs-test playwright install --with-deps chromium
+        timeout-minutes: 12
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
+        run: task docs:test:browser
       - name: Exercise manual navigation, search, themes and command sections
         if: ${{ !cancelled() && matrix.architecture == 'amd64' && hashFiles('artifacts/docs/html/build.json') != '' }}
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
         run: task test:docs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         id: documentation

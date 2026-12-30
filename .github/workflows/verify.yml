@@ -274,6 +274,7 @@ jobs:
     needs: [release, assets, publish, consume-public, integration]
     if: needs.release.outputs.draft-created == 'true' && needs.publish.result == 'success'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
     outputs:
@@ -327,17 +328,27 @@ jobs:
       - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e
         with:
           version: '3.54.0'
+      - name: Read the locked Playwright version for browser caching
+        id: playwright
+        run: python3 tools/docs_browser.py cache-key --github-output "$GITHUB_OUTPUT"
+      - name: Cache the Playwright Chromium browser
+        if: steps.playwright.outcome == 'success' && steps.playwright.outputs.version != ''
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
       - name: Rebuild the released manual from checked source and tested packages
         env:
           MANUAL_CHANNEL: release
           GH_TOKEN: ${{ github.token }}
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
         run: |
           docker load -i dist/image-amd64.tar
           mkdir -p artifacts
           cp downloaded/documentation/feature-tests.xml artifacts/feature-tests.xml
           task docs:test:setup
           task docs
-          uv run --locked --no-sync --group docs-test playwright install --with-deps chromium
+          task docs:test:browser
           task test:docs
       - name: Download the integration report
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -383,6 +394,8 @@ jobs:
           print(f"verification report verdict {expected} matches the integration run")
           PY
       - name: Check the verification report in the manual
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
         run: uv run --locked --no-sync --group docs-test pytest tests/docs -m verification_report
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

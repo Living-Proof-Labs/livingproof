@@ -121,6 +121,10 @@ tasks:
       - task: setup
         vars:
           DOCS: "true"
+  docs:test:browser:
+    desc: Install the locked Playwright Chromium browser with bounded timeout and retries
+    cmds:
+      - uv run --locked --no-sync --no-python-downloads python tools/docs_browser.py install
   test:docs:
     desc: Check manual links, command sections and real browser behavior
     cmds:
