@@ -41,5 +41,16 @@ def test_candidate_and_stable_callers_do_not_resync_after_rendering():
         assert 'uv sync' not in script
         assert 'task setup' not in script
         assert 'task docs:test:setup' not in script
-        assert 'uv run --locked --no-sync --group docs-test playwright install --with-deps chromium' in script
+        assert 'task docs:test:browser' in script
         assert 'task test:docs' in script
+
+    assert isinstance(candidate.get('timeout-minutes'), int)
+    assert isinstance(stable.get('timeout-minutes'), int)
+    for job in (candidate, stable):
+        cache_step = next(
+            step for step in job['steps']
+            if step.get('uses', '').startswith('actions/cache@')
+        )
+        assert cache_step['with']['path'] == '${{ runner.temp }}/ms-playwright'
+        assert '${{ steps.playwright.outputs.version }}' in cache_step['with']['key']
+

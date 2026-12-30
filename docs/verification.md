@@ -42,7 +42,7 @@ To exercise actual browser behavior as well as generated links and command secti
 
 ```sh
 # Browser tools were installed by the initial docs:test:setup above.
-uv run --locked --no-sync --group docs-test playwright install --with-deps chromium
+task docs:test:browser
 task test:docs
 ```
 
