@@ -424,7 +424,7 @@ wheels = [
 
 [[package]]
 name = "livingproof-evaluator-scenario"
-version = "2.7.16"
+version = "2.8.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-scenario-parameters" },
@@ -432,9 +432,9 @@ dependencies = [
     { name = "mcap" },
     { name = "zstandard" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e9/7b/7936edf9f3c5b38c2c19c031005003826126a599e5aa006fc36686881a36/livingproof_evaluator_scenario-2.7.16.tar.gz", hash = "sha256:234bcae44e728b6be10e9f41e16e2636653ad2eba5bdb834aab97c5ae7fb8ab4", size = 1148366, upload-time = "2026-12-30T05:52:39.995Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/57/f1/109756a19a67fe0417fc699c17ad29c1413c82787d95f84b8ad254e6cc25/livingproof_evaluator_scenario-2.8.4.tar.gz", hash = "sha256:ce9b834d933780a1ce1b1c608be1ba943b0124391f1e5d3c75af83a0087c38d3", size = 1168883, upload-time = "2026-12-30T17:44:26.484Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/13/51/cee32a2fb166f152b10d7d638970a2c986a70f0983a9c4dc740d506687e2/livingproof_evaluator_scenario-2.7.16-py3-none-any.whl", hash = "sha256:8a2d863fdfef9d6aad70fa0c15d96f45cfc18509bb6e188a687e4efe6f973775", size = 98520, upload-time = "2026-12-30T05:52:38.673Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/72/02c1f0ef8e33f07765f767daefebd7932f317ca36d9339aaf9edb336b8d5/livingproof_evaluator_scenario-2.8.4-py3-none-any.whl", hash = "sha256:0cc914b3e4b9bde6613d5b3ffa60345eefe5e470a30e06b2c21c9cdf079fb84f", size = 99512, upload-time = "2026-12-30T17:44:25.103Z" },
 ]
 
 [[package]]
@@ -581,7 +581,7 @@ wheels = [
 
 [[package]]
 name = "livingproof-verifier"
-version = "20.20.1"
+version = "20.22.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -593,9 +593,9 @@ dependencies = [
     { name = "livingproof-worlds" },
     { name = "mcap" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/79/d2/7cc3b544b42704352d7c39b8791e1a9115271f47bd3dc2fd0107a3a877a2/livingproof_verifier-20.20.1.tar.gz", hash = "sha256:26387936bc3907f812d93c37f326304c42758c068b20bf2862866fa2092d5df4", size = 332953, upload-time = "2026-12-30T10:34:26.356Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2a/c4/206b3d6c783b74675240bb028d57cdef1d67f66acb59fd551ff2aaf151f6/livingproof_verifier-20.22.2.tar.gz", hash = "sha256:6c69dba54af4e2a7b42eef4eaa91c9b7887fa253207a74e64d95624d8929c056", size = 356818, upload-time = "2026-12-30T22:17:44.602Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b2/3c/bf1457938d46102beccdbdd9954c403b8268ba9d68f13540454d1424c31d/livingproof_verifier-20.20.1-py3-none-any.whl", hash = "sha256:f676e269a738b0919acf0c1a0ee09e4acd8b9070cca6ea74464155d24f65de20", size = 105446, upload-time = "2026-12-30T10:34:24.935Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/2a/c29efe5615edc167c0c8df1aca2439c4d56fdd9a17da960823f103cff017/livingproof_verifier-20.22.2-py3-none-any.whl", hash = "sha256:58a5a306234d1a798479b74da8149cce57e56998d18100d871898727813ca2ce", size = 108471, upload-time = "2026-12-30T22:17:43.244Z" },
 ]
 
 [[package]]
