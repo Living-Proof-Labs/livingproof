@@ -386,15 +386,15 @@ wheels = [
 
 [[package]]
 name = "livingproof-evaluator-health"
-version = "2.3.21"
+version = "2.3.23"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-common" },
     { name = "livingproof-health" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/bb/6b/c7d55f69926e7027a03ad2f40fc670989f8e61a1cfd39453262edaf6497c/livingproof_evaluator_health-2.3.21.tar.gz", hash = "sha256:254fac27d456d75e1afcb9870c0ae20a479bf8fdd6103163d2cb75371cec6c7d", size = 1780426, upload-time = "2026-12-29T13:59:15.182Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/72/5b/c57a01f922fb6d76d97516ecccaf0433d6132c204eee289e6658b5afdc4b/livingproof_evaluator_health-2.3.23.tar.gz", hash = "sha256:e1b1afc40192473ec0c7abe2ce61ed1637996b3a27cfeb4c5c88cbe2fb2df295", size = 6769716, upload-time = "2026-12-30T02:46:41.437Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/af/27/a7f4c8a68c4d44980d43a45fce004cd7dc93f45178fcbed6910f243a6d13/livingproof_evaluator_health-2.3.21-py3-none-any.whl", hash = "sha256:b2c5496142568c2fff745b0db9ce0225f4e6b81a67c3be65e7c002c30004c6f6", size = 73538, upload-time = "2026-12-29T13:59:13.73Z" },
+    { url = "https://files.pythonhosted.org/packages/b2/59/f87b34653ba508101bf964e022499e1a69aecc76bc79c7292b39cda29559/livingproof_evaluator_health-2.3.23-py3-none-any.whl", hash = "sha256:9f48a2f21ef787e6d7996b5553a27d107b72dbdaa8e36e087403b6a798641134", size = 80438, upload-time = "2026-12-30T02:46:39.647Z" },
 ]
 
 [[package]]
