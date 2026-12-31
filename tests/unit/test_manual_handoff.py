@@ -127,9 +127,9 @@ def test_pr_preview_and_release_bundle_contracts():
     assert next(s['uses'] for s in proof['steps'] if s.get('id') == 'assemble') == assembler
     assert next(s['uses'] for s in DEPLOY['steps'] if s.get('id') == 'assemble') == assembler
     assert steps['assemble']['with']['preview-workflow'] == 'verify.yml'
-    assert steps['assemble']['with']['release-workflow'] == 'verify.yml'
-    assert steps['assemble']['with']['allow-missing-release-bundle'] == 'true'
-    assert steps['deployment']['if'] == "steps.assemble.outputs.published == 'true'"
+    assert steps['assemble']['with']['main-dir'] == 'artifacts/manual/html'
+    assert 'release-workflow' not in steps['assemble']['with']
+    assert "steps.assemble.outputs.published == 'true'" in steps['deployment']['if']
 
 
 def test_native_id_name_digest_are_outputs_of_the_same_immutable_upload():
