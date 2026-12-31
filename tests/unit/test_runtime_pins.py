@@ -444,6 +444,26 @@ def test_image_stages_health_packages_at_their_locked_version():
 def test_dockerfile_prepares_g1_without_fetch():
     """livingproof-unitree-g1>=5.6.17 bundles assets offline; image builds must not pass --fetch."""
     dockerfile = (ROOT / "Dockerfile").read_text()
-    g1_lines = [line.strip() for line in dockerfile.splitlines() if "lpl_g1.runtime" in line]
-    assert len(g1_lines) == 2, g1_lines
-    assert all("--fetch" not in line for line in g1_lines), g1_lines
+    stages = {}
+    current = None
+    buf = ""
+    for raw in dockerfile.splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped.endswith("\\"):
+            buf += stripped[:-1] + " "
+            continue
+        logical = (buf + stripped).strip()
+        buf = ""
+        match = re.match(r"^FROM\s+\S+\s+AS\s+(\S+)$", logical, re.IGNORECASE)
+        if match:
+            current = match.group(1)
+            stages.setdefault(current, [])
+            continue
+        if current is not None:
+            stages[current].extend(part.strip() for part in logical.split("&&"))
+    for stage in ("runtime", "development"):
+        g1_cmds = [cmd for cmd in stages.get(stage, []) if "lpl_g1.runtime" in cmd]
+        assert len(g1_cmds) == 1, (stage, g1_cmds)
+        assert not re.search(r"(?:^|\s)--fetch(?:=|\s|$)", g1_cmds[0]), (stage, g1_cmds[0])
