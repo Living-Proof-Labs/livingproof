@@ -101,7 +101,7 @@ assert "mujoco" in sims, sims
 assert "mock" in sims, sims
 
 floors = {
-    "livingproof-unitree-g1": "3.0.0",
+    "livingproof-unitree-g1": "5.6.17",
     "livingproof-unitree-go1": "4.0.0",
     "livingproof-booster-t1": "4.0.0",
     "livingproof-sim-mujoco": "5.1.0",

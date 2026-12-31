@@ -267,7 +267,9 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
 # livingproof-sim-mujoco 5.1.0 registers `mujoco` in livingproof.sims. The image
 # declaration is >=5.1.0 with no upper cap. The floor checked here is 5.1.0, not an exact pin. 5.x replaced the 3.x simulator
 # that this image used to ship (robot, media and torch code removed in sim-mujoco 4).
-# livingproof-unitree-g1 3.0.0 is the `g1` robot provider. The floor is 3.0.0.
+# livingproof-unitree-g1 5.6.17 is the first release that bundles its checksum-verified model
+# and policy assets in the wheel and prepares them offline without --fetch (livingproof-unitree-g1#291).
+# The floor is 5.6.17, not an exact pin.
 # livingproof-unitree-go1 4.0.0 and livingproof-booster-t1 4.0.0 are the `go1` and `t1` robot
 # providers. 3.x already registered both in livingproof.robots, but against livingproof-robot
 # 1.x; 4.0.0 moved to the livingproof-robot>=2.0.0 interface: schema validation of the model,
@@ -297,7 +299,7 @@ IMAGE_FLOORS = {
     "livingproof-results": "2.6.0",
     "livingproof-sim": "1.5.0",
     "livingproof-sim-mujoco": "5.1.0",
-    "livingproof-unitree-g1": "3.0.0",
+    "livingproof-unitree-g1": "5.6.17",
     "livingproof-unitree-go1": "4.0.0",
     "livingproof-booster-t1": "4.0.0",
     "livingproof-worlds": "2.2.0",
@@ -437,3 +439,11 @@ def test_image_stages_health_packages_at_their_locked_version():
             url = urlsplit(dist["url"])
             assert (url.scheme, url.netloc) == ("https", "files.pythonhosted.org")
             assert re.fullmatch(r"sha256:[0-9a-f]{64}", dist["hash"])
+
+
+def test_dockerfile_prepares_g1_without_fetch():
+    """livingproof-unitree-g1>=5.6.17 bundles assets offline; image builds must not pass --fetch."""
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    g1_lines = [line.strip() for line in dockerfile.splitlines() if "lpl_g1.runtime" in line]
+    assert len(g1_lines) == 2, g1_lines
+    assert all("--fetch" not in line for line in g1_lines), g1_lines
