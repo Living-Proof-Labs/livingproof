@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('artifact_integrity', ROOT / 'tools/artifact_integrity.py')
@@ -77,3 +78,19 @@ def test_binary_mode_marker_in_the_list_is_accepted(tmp_path):
     digest = hashlib.sha256(FILES['image-amd64.tar']).hexdigest()
     (tmp_path / 'SHA256SUMS-amd64').write_text(f'{digest} *image-amd64.tar\n')
     assert INTEGRITY.verify_artifact(tmp_path, 'SHA256SUMS-amd64') == ['image-amd64.tar']
+
+
+def test_registry_consumption_verifies_artifact_checksums_before_pytest():
+    jobs = yaml.safe_load((ROOT / '.github/workflows/verify.yml').read_text())['jobs']
+    steps = jobs['registry-consumption']['steps']
+    check_cmd = 'python3 tools/artifact_integrity.py dist SHA256SUMS-${{ matrix.architecture }}'
+    check_indices = [i for i, step in enumerate(steps) if check_cmd in step.get('run', '')]
+    pytest_index = next(i for i, step in enumerate(steps) if 'pytest tests/registry' in step.get('run', ''))
+    assert len(check_indices) == 2
+    assert check_indices[-1] < pytest_index
+    first_check = steps[check_indices[0]]
+    final_check = steps[check_indices[1]]
+    assert first_check.get('id') == 'first-check'
+    assert first_check.get('continue-on-error') is True
+    assert final_check.get('if') == "steps.first-check.outcome != 'success'"
+    assert not final_check.get('continue-on-error')
