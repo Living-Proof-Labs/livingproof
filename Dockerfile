@@ -54,10 +54,11 @@ RUN --mount=from=uv-tools,source=/uv,target=/usr/local/bin/uv \
 # checksum-verified model, policy, and pins in the wheel and materializes them offline outside
 # site-packages. Materialize the provider's derived MJCF before either image is used read-only.
 ENV LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
-# Go1 and T1 ship prepared the same way (release-qualification#19): checksum-pinned assets and
-# the derived MJCF outside site-packages, readable by any user and usable read-only. They live
-# apart from /opt/livingproof-go1 and /opt/livingproof-booster-t1, which the robot repositories'
-# system-test overlays create fresh for their own wheels.
+# livingproof-unitree-go1>=4.6.14 bundles its checksum-verified assets in the wheel and prepares
+# them offline outside site-packages (livingproof-unitree-go1#283). T1 still fetches pinned assets
+# with --fetch. Both ship prepared with the derived MJCF, readable by any user and usable
+# read-only, apart from /opt/livingproof-go1 and /opt/livingproof-booster-t1, which the robot
+# repositories' system-test overlays create fresh for their own wheels.
 ENV LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 \
     LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-robots/booster-t1
 ENV PATH="/opt/livingproof/bin:${PATH}"
@@ -156,10 +157,11 @@ RUN --mount=type=bind,source=dist/wheels,target=/tmp/wheels \
     && LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-robots/booster-t1 /opt/livingproof/bin/python -c 'from lpl_t1.robot import make_robot; make_robot().model()' \
     && chmod -R a+rX /opt/livingproof-robots
 ENV LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
-# Go1 and T1 ship prepared the same way (release-qualification#19): checksum-pinned assets and
-# the derived MJCF outside site-packages, readable by any user and usable read-only. They live
-# apart from /opt/livingproof-go1 and /opt/livingproof-booster-t1, which the robot repositories'
-# system-test overlays create fresh for their own wheels.
+# livingproof-unitree-go1>=4.6.14 bundles its checksum-verified assets in the wheel and prepares
+# them offline outside site-packages (livingproof-unitree-go1#283). T1 still fetches pinned assets
+# with --fetch. Both ship prepared with the derived MJCF, readable by any user and usable
+# read-only, apart from /opt/livingproof-go1 and /opt/livingproof-booster-t1, which the robot
+# repositories' system-test overlays create fresh for their own wheels.
 ENV LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 \
     LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-robots/booster-t1
 ENV PATH="/opt/livingproof-dev/venv/bin:/opt/livingproof/bin:${PATH}"

@@ -270,13 +270,16 @@ def test_image_group_ships_robot_and_sim_at_locked_versions():
 # livingproof-unitree-g1 5.6.17 is the first release that bundles its checksum-verified model
 # and policy assets in the wheel and prepares them offline without --fetch (livingproof-unitree-g1#291).
 # The floor is 5.6.17, not an exact pin.
-# livingproof-unitree-go1 4.0.0 and livingproof-booster-t1 4.0.0 are the `go1` and `t1` robot
-# providers. 3.x already registered both in livingproof.robots, but against livingproof-robot
-# 1.x; 4.0.0 moved to the livingproof-robot>=2.0.0 interface: schema validation of the model,
-# command, apply inputs and observations, and observe() reporting `actuator_targets`. The image
-# carries livingproof-robot 4.x, so 4.0.0 is the oldest release written for it and the true
-# minimum, not a convenience. They ship in the image so release qualification runs Go1 and T1
-# from a released image with no per-run package overrides (release-qualification#19).
+# livingproof-unitree-go1 4.6.14 is the first release that bundles its checksum-verified assets
+# in the wheel and prepares them offline without network calls (livingproof-unitree-go1#283, #285).
+# The floor is 4.6.14, not an exact pin.
+# livingproof-booster-t1 4.0.0 is the `t1` robot provider. 3.x already registered it in
+# livingproof.robots, but against livingproof-robot 1.x; 4.0.0 moved to the
+# livingproof-robot>=2.0.0 interface: schema validation of the model, command, apply inputs and
+# observations, and observe() reporting `actuator_targets`. The image carries livingproof-robot
+# 4.x, so 4.0.0 is the oldest release written for it and the true minimum, not a convenience.
+# Go1 and T1 ship in the image so release qualification runs them from a released image with no
+# per-run package overrides (release-qualification#19).
 # livingproof-worlds 2.2.0 is the first release on PyPI: the world catalog as a package, read
 # offline by id and version. Verifier 20.7 and evaluator-scenario 2.2 resolve a world reference
 # through it, so it ships in the image and a repository does not install it itself (worlds#89).
@@ -300,7 +303,7 @@ IMAGE_FLOORS = {
     "livingproof-sim": "1.5.0",
     "livingproof-sim-mujoco": "5.1.0",
     "livingproof-unitree-g1": "5.6.17",
-    "livingproof-unitree-go1": "4.0.0",
+    "livingproof-unitree-go1": "4.6.14",
     "livingproof-booster-t1": "4.0.0",
     "livingproof-worlds": "2.2.0",
     "livingproof-scenario-parameters": "5.4.0",
@@ -441,8 +444,7 @@ def test_image_stages_health_packages_at_their_locked_version():
             assert re.fullmatch(r"sha256:[0-9a-f]{64}", dist["hash"])
 
 
-def test_dockerfile_prepares_g1_without_fetch():
-    """livingproof-unitree-g1>=5.6.17 bundles assets offline; image builds must not pass --fetch."""
+def _dockerfile_stages():
     dockerfile = (ROOT / "Dockerfile").read_text()
     stages = {}
     current = None
@@ -463,7 +465,23 @@ def test_dockerfile_prepares_g1_without_fetch():
             continue
         if current is not None:
             stages[current].extend(part.strip() for part in logical.split("&&"))
+    return stages
+
+
+def test_dockerfile_prepares_g1_without_fetch():
+    """livingproof-unitree-g1>=5.6.17 bundles assets offline; image builds must not pass --fetch."""
+    stages = _dockerfile_stages()
     for stage in ("runtime", "development"):
         g1_cmds = [cmd for cmd in stages.get(stage, []) if "lpl_g1.runtime" in cmd]
         assert len(g1_cmds) == 1, (stage, g1_cmds)
         assert not re.search(r"(?:^|\s)--fetch(?:=|\s|$)", g1_cmds[0]), (stage, g1_cmds[0])
+
+
+def test_dockerfile_prepares_go1_without_fetch():
+    """livingproof-unitree-go1>=4.6.14 bundles assets offline; prepare Go1 without --fetch."""
+    stages = _dockerfile_stages()
+    for stage in ("runtime", "development"):
+        go1_cmds = [cmd for cmd in stages.get(stage, []) if "lpl_go1.prepare" in cmd]
+        assert len(go1_cmds) == 1, (stage, go1_cmds)
+        assert "LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1" in go1_cmds[0]
+        assert not re.search(r"(?:^|\s)--fetch(?:=|\s|$)", go1_cmds[0]), (stage, go1_cmds[0])
