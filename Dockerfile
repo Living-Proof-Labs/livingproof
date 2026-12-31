@@ -42,7 +42,7 @@ RUN --mount=from=uv-tools,source=/uv,target=/usr/local/bin/uv \
     && uv pip install --offline --no-cache --python /opt/livingproof/bin/python \
        --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" \
        -r /tmp/wheels/image-requirements.txt \
-    && /opt/livingproof/bin/python -m lpl_g1.runtime /opt/livingproof-g1 --fetch \
+    && /opt/livingproof/bin/python -m lpl_g1.runtime /opt/livingproof-g1 \
     && LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1 /opt/livingproof/bin/python -c 'from lpl_g1.robot import make_robot; make_robot().model()' \
     && chmod -R a+rX /opt/livingproof-g1 \
     && LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 /opt/livingproof/bin/python -m lpl_go1.prepare \
@@ -50,9 +50,9 @@ RUN --mount=from=uv-tools,source=/uv,target=/usr/local/bin/uv \
     && /opt/livingproof/bin/python -m lpl_t1.runtime /opt/livingproof-robots/booster-t1 --fetch --group playground --group menagerie \
     && LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-robots/booster-t1 /opt/livingproof/bin/python -c 'from lpl_t1.robot import make_robot; make_robot().model()' \
     && chmod -R a+rX /opt/livingproof-robots
-# The fetch above is in the install layer: the G1 wheel ships profiles and pins,
-# and this step adds the checksum-verified model and policy outside site-packages.
-# Materialize the provider's derived MJCF before either image is used read-only.
+# The preparation above is in the install layer: livingproof-unitree-g1>=5.6.17 bundles its
+# checksum-verified model, policy, and pins in the wheel and materializes them offline outside
+# site-packages. Materialize the provider's derived MJCF before either image is used read-only.
 ENV LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
 # Go1 and T1 ship prepared the same way (release-qualification#19): checksum-pinned assets and
 # the derived MJCF outside site-packages, readable by any user and usable read-only. They live
@@ -134,7 +134,7 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/livingproof-dev/venv UV_CACHE_DIR=/tmp/livingpro
 WORKDIR /workspace/livingproof
 # Living Proof libraries last: the same staged wheel set as the runtime image, in their own
 # virtualenv on the image's Python. Bind-mounted, so the wheels add no layer of their own.
-# The G1 model and policy fetch stays in this same layer, so a library bump still rebuilds
+# The G1 offline asset preparation stays in this same layer, so a library bump still rebuilds
 # only this step. Keep pip in the venv for the explicit plugin-management commands.
 ARG VERSION
 LABEL org.opencontainers.image.version="${VERSION}"
@@ -147,7 +147,7 @@ RUN --mount=type=bind,source=dist/wheels,target=/tmp/wheels \
     && uv pip install --offline --no-cache --python /opt/livingproof/bin/python \
        --no-index --find-links=/tmp/wheels "livingproof==${VERSION}" \
        -r /tmp/wheels/image-requirements.txt \
-    && /opt/livingproof/bin/python -m lpl_g1.runtime /opt/livingproof-g1 --fetch \
+    && /opt/livingproof/bin/python -m lpl_g1.runtime /opt/livingproof-g1 \
     && LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1 /opt/livingproof/bin/python -c 'from lpl_g1.robot import make_robot; make_robot().model()' \
     && chmod -R a+rX /opt/livingproof-g1 \
     && LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 /opt/livingproof/bin/python -m lpl_go1.prepare \

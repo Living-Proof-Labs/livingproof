@@ -43,7 +43,7 @@ image = [
     "livingproof-worlds>=2.2.0; python_version == '3.12'",
     "livingproof-scenario-parameters>=5.4.0; python_version == '3.12'",
     "livingproof-robot>=1.4.1; python_version == '3.12'",
-    "livingproof-unitree-g1>=3.0.0; python_version == '3.12'",
+    "livingproof-unitree-g1>=5.6.17; python_version == '3.12'",
     "livingproof-unitree-go1>=4.0.0; python_version == '3.12'",
     "livingproof-booster-t1>=4.0.0; python_version == '3.12'",
     # Direct so the CPU index above applies. uv 0.13 only honors tool.uv.sources
