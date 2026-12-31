@@ -329,7 +329,7 @@ dev = [
 ]
 docs-test = [{ name = "playwright", specifier = ">=1.64.1" }]
 image = [
-    { name = "livingproof-booster-t1", marker = "python_full_version == '3.12.*'", specifier = ">=4.0.0" },
+    { name = "livingproof-booster-t1", marker = "python_full_version == '3.12.*'", specifier = ">=4.6.12" },
     { name = "livingproof-common", specifier = ">=1.0.68" },
     { name = "livingproof-evaluator", marker = "python_full_version == '3.12.*'", specifier = ">=4.2.0" },
     { name = "livingproof-evaluator-health", marker = "python_full_version == '3.12.*'", specifier = ">=2.1.3" },
@@ -353,7 +353,7 @@ image = [
 
 [[package]]
 name = "livingproof-booster-t1"
-version = "4.6.10"
+version = "4.6.16"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-health" },
@@ -361,9 +361,9 @@ dependencies = [
     { name = "numpy" },
     { name = "onnxruntime" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0c/97/31eeb68626f6022a557dddeaeb9818d92fc84f340ecedbba3514bce56593/livingproof_booster_t1-4.6.10.tar.gz", hash = "sha256:04c0af765ca3b74e38d7120c4adc5f68da0e3ea6295677461c9237d630c7050a", size = 295121, upload-time = "2026-12-29T20:30:24.338Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ae/b7/827c41988ad244f518a8f489c8d922b14ea86d8705952f4d76ddd23fdfff/livingproof_booster_t1-4.6.16.tar.gz", hash = "sha256:c52c38e418b7ec36f4f721f4caac106f21836fb55d47f31047158a9064a539c4", size = 7860682, upload-time = "2026-12-31T10:20:35.794Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/87/22/b485a7447fdda4b5d1a75d45c906a063af00471b9fd08516b4faea060811/livingproof_booster_t1-4.6.10-py3-none-any.whl", hash = "sha256:9f958b5527561a8b341d18bf89cf1449b0fd0bc8f06d6647976bbf9f4596bcf7", size = 60928, upload-time = "2026-12-29T20:30:22.981Z" },
+    { url = "https://files.pythonhosted.org/packages/a2/c1/a40ac6fe6c308c8fd21778694c44c81a070a205b062440290f58e71468c6/livingproof_booster_t1-4.6.16-py3-none-any.whl", hash = "sha256:10d70554fa075c5ea9dc8face4254b9241349b1491fd4ac457e1bb72e81f7f79", size = 7615660, upload-time = "2026-12-31T10:20:33.878Z" },
 ]
 
 [[package]]
