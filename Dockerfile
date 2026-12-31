@@ -47,18 +47,19 @@ RUN --mount=from=uv-tools,source=/uv,target=/usr/local/bin/uv \
     && chmod -R a+rX /opt/livingproof-g1 \
     && LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 /opt/livingproof/bin/python -m lpl_go1.prepare \
     && LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 /opt/livingproof/bin/python -c 'from lpl_go1.robot import make_robot; make_robot().model()' \
-    && /opt/livingproof/bin/python -m lpl_t1.runtime /opt/livingproof-robots/booster-t1 --fetch --group playground --group menagerie \
+    && /opt/livingproof/bin/python -m lpl_t1.runtime /opt/livingproof-robots/booster-t1 \
     && LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-robots/booster-t1 /opt/livingproof/bin/python -c 'from lpl_t1.robot import make_robot; make_robot().model()' \
     && chmod -R a+rX /opt/livingproof-robots
 # The preparation above is in the install layer: livingproof-unitree-g1>=5.6.17 bundles its
 # checksum-verified model, policy, and pins in the wheel and materializes them offline outside
 # site-packages. Materialize the provider's derived MJCF before either image is used read-only.
 ENV LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
-# livingproof-unitree-go1>=4.6.14 bundles its checksum-verified assets in the wheel and prepares
-# them offline outside site-packages (livingproof-unitree-go1#283). T1 still fetches pinned assets
-# with --fetch. Both ship prepared with the derived MJCF, readable by any user and usable
-# read-only, apart from /opt/livingproof-go1 and /opt/livingproof-booster-t1, which the robot
-# repositories' system-test overlays create fresh for their own wheels.
+# livingproof-unitree-go1>=4.6.14 and livingproof-booster-t1>=4.6.12 bundle their
+# checksum-verified assets in their wheels and prepare them offline outside site-packages
+# (livingproof-unitree-go1#283, livingproof-booster-t1#280). Both ship prepared with the derived
+# MJCF, readable by any user and usable read-only, apart from /opt/livingproof-go1 and
+# /opt/livingproof-booster-t1, which the robot repositories' system-test overlays create fresh
+# for their own wheels.
 ENV LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 \
     LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-robots/booster-t1
 ENV PATH="/opt/livingproof/bin:${PATH}"
@@ -153,15 +154,16 @@ RUN --mount=type=bind,source=dist/wheels,target=/tmp/wheels \
     && chmod -R a+rX /opt/livingproof-g1 \
     && LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 /opt/livingproof/bin/python -m lpl_go1.prepare \
     && LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 /opt/livingproof/bin/python -c 'from lpl_go1.robot import make_robot; make_robot().model()' \
-    && /opt/livingproof/bin/python -m lpl_t1.runtime /opt/livingproof-robots/booster-t1 --fetch --group playground --group menagerie \
+    && /opt/livingproof/bin/python -m lpl_t1.runtime /opt/livingproof-robots/booster-t1 \
     && LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-robots/booster-t1 /opt/livingproof/bin/python -c 'from lpl_t1.robot import make_robot; make_robot().model()' \
     && chmod -R a+rX /opt/livingproof-robots
 ENV LIVINGPROOF_UNITREE_G1_ROOT=/opt/livingproof-g1
-# livingproof-unitree-go1>=4.6.14 bundles its checksum-verified assets in the wheel and prepares
-# them offline outside site-packages (livingproof-unitree-go1#283). T1 still fetches pinned assets
-# with --fetch. Both ship prepared with the derived MJCF, readable by any user and usable
-# read-only, apart from /opt/livingproof-go1 and /opt/livingproof-booster-t1, which the robot
-# repositories' system-test overlays create fresh for their own wheels.
+# livingproof-unitree-go1>=4.6.14 and livingproof-booster-t1>=4.6.12 bundle their
+# checksum-verified assets in their wheels and prepare them offline outside site-packages
+# (livingproof-unitree-go1#283, livingproof-booster-t1#280). Both ship prepared with the derived
+# MJCF, readable by any user and usable read-only, apart from /opt/livingproof-go1 and
+# /opt/livingproof-booster-t1, which the robot repositories' system-test overlays create fresh
+# for their own wheels.
 ENV LIVINGPROOF_GO1_DATA_ROOT=/opt/livingproof-robots/unitree-go1 \
     LIVINGPROOF_BOOSTER_T1_ROOT=/opt/livingproof-robots/booster-t1
 ENV PATH="/opt/livingproof-dev/venv/bin:/opt/livingproof/bin:${PATH}"
