@@ -156,6 +156,7 @@ def health_probe():
         SIM_OBSERVATION_SCHEMA,
         SIM_OBSERVATION_TOPIC,
     )
+    from livingproof_worlds import world_bytes
     from mcap.writer import Writer
 
     def write_mcap(path, topic, schema_name, messages):
@@ -205,12 +206,21 @@ def health_probe():
         trial_bytes = json.dumps({"end": "mission-done", "observations": []}).encode("utf-8")
         trial_path.write_bytes(trial_bytes)
 
+        # Use a recorded copy of the installed, versioned world document. Health
+        # verifies declared world evidence before interpreting contact surface roles.
+        world_id, world_version = "hallway-open", "0.2.0"
+        world_path = work / "world" / "world.json"
+        world_path.parent.mkdir()
+        world_data = world_bytes(world_id, world_version)
+        world_path.write_bytes(world_data)
+
         manifest = {
             "format": "livingproof-hallway-evidence/2.0.0",
             "id": run_id,
             "scenario": "walk-hallway@0.2.0",
             "parameters": {"fall_base_height": 0.5, "fall_height": 0.5},
-            "world": {"id": "hallway", "version": "0.2.0", "sha256": "0" * 64},
+            "world": {"id": world_id, "version": world_version,
+                      "sha256": hashlib.sha256(world_data).hexdigest()},
             "trial": {
                 "name": run_id,
                 "path": f"trials/{run_id}/trial.json",
@@ -382,6 +392,24 @@ def health_probe():
             assert case_result.get("scenario", {}).get("verdict") == expected, (name, case_result)
             assert "advisory" not in case_result, (name, case_result)
             assert "success_copy" not in case_result["descriptor"], (name, case_result)
+
+        # Declared recorded world evidence must not be silently ignored.
+        world_path.unlink()
+        missing_world_dir = work / "missing-world"
+        missing_world_dir.mkdir()
+        assert "Declared world document is missing" in run([
+            sys.executable, "-m", "livingproof_evaluator_health",
+            str(manifest_path), "--out", str(missing_world_dir),
+        ], expected=2)
+        assert not (missing_world_dir / "result.json").exists()
+        world_path.write_bytes(world_data + b"\n")
+        changed_world_dir = work / "changed-world"
+        changed_world_dir.mkdir()
+        assert "World document SHA-256 mismatch" in run([
+            sys.executable, "-m", "livingproof_evaluator_health",
+            str(manifest_path), "--out", str(changed_world_dir),
+        ], expected=2)
+        assert not (changed_world_dir / "result.json").exists()
     finally:
         shutil.rmtree(work)
 
