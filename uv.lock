@@ -345,7 +345,7 @@ image = [
     { name = "livingproof-sim", marker = "python_full_version == '3.12.*'", specifier = ">=1.5.0" },
     { name = "livingproof-sim-mujoco", extras = ["media"], marker = "python_full_version == '3.12.*'", specifier = ">=5.1.0" },
     { name = "livingproof-unitree-g1", marker = "python_full_version == '3.12.*'", specifier = ">=5.6.17" },
-    { name = "livingproof-unitree-go1", marker = "python_full_version == '3.12.*'", specifier = ">=4.0.0" },
+    { name = "livingproof-unitree-go1", marker = "python_full_version == '3.12.*'", specifier = ">=4.6.14" },
     { name = "livingproof-verifier", marker = "python_full_version == '3.12.*'", specifier = ">=20.18.3" },
     { name = "livingproof-worlds", marker = "python_full_version == '3.12.*'", specifier = ">=2.2.0" },
     { name = "torch", marker = "python_full_version == '3.12.*'", specifier = ">=2.15.0", index = "https://download.pytorch.org/whl/cpu" },
@@ -566,7 +566,7 @@ wheels = [
 
 [[package]]
 name = "livingproof-unitree-go1"
-version = "4.6.13"
+version = "4.6.16"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-health" },
@@ -574,9 +574,9 @@ dependencies = [
     { name = "numpy" },
     { name = "onnxruntime" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b8/47/676feb4909f65cf8a6c656c9b9f40d6229c1b720c18149a326be7989d740/livingproof_unitree_go1-4.6.13.tar.gz", hash = "sha256:a374098501e76b5916ed27851c1e3a0f7d0c528591b29935b0d55ceb03067eb2", size = 253681, upload-time = "2026-12-29T19:12:15.937Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9e/7b/41f2a09f12f6d3f9931b5f192ad3ded49bece81d91467f631a1e44c4c0df/livingproof_unitree_go1-4.6.16.tar.gz", hash = "sha256:201926a0fb07511f16beb30c6576f53d46f0f852e0fd07df5609f0fb8f4b4c3e", size = 4287662, upload-time = "2026-12-30T22:22:50.168Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/dd/72/3c687d36aff3d41968d464facaf626f1348c1b96d64673d4b0c1855bd6a4/livingproof_unitree_go1-4.6.13-py3-none-any.whl", hash = "sha256:7cccea5a91c4cba636527e2ca0132a4da32fc51d85c6741d3505558ac6154d93", size = 52729, upload-time = "2026-12-29T19:12:14.741Z" },
+    { url = "https://files.pythonhosted.org/packages/bb/7e/70c6f99e65d7ce9735f077f70f20be8f12a76dc87da9129fe33e312cbde0/livingproof_unitree_go1-4.6.16-py3-none-any.whl", hash = "sha256:a6706b6b133194306689a641accabba2cf843b38b0cee85259605410a5f1e059", size = 4091374, upload-time = "2026-12-30T22:22:48.475Z" },
 ]
 
 [[package]]
