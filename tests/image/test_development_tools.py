@@ -235,6 +235,20 @@ def test_the_reporter_will_not_install_beside_a_results_that_refuses_the_images_
     assert requirement.specifier.contains(result['results']), result
 
 
+def test_the_reporter_preserves_more_available_without_unlisted_runs():
+    """Capped results with more_available: true assemble cleanly without an unlisted older run."""
+    result = _probe('reporter_assemble_probe.py')
+    assert (result['capped_index'], result['capped_assemble'], result['capped_assembled']) == (
+        0, 0, True), result
+    summary = result['capped_summary']
+    assert summary['limit'] == 1, result
+    assert summary['count'] == 1, result
+    assert len(summary['listed']) == 1, result
+    assert summary['stored'] == summary['listed'], result
+    assert summary['more_available'] is True, result
+    assert summary['problems'] == [], result
+
+
 def test_the_g1_robot_uses_the_images_livingproof_robot_schemas():
     """The image's G1 robot reports actuator_targets and refuses unknown inputs, and the
     image's livingproof-robot refuses an int too large for a float, a non-finite Decimal
