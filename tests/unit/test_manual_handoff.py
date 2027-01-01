@@ -115,7 +115,7 @@ def test_pr_preview_and_release_bundle_contracts():
     assert 'name: pr-preview-site' in packages_yaml
 
     previews = yaml.safe_load((ROOT / '.github/workflows/manual-previews.yml').read_text())
-    steps = {step['id']: step for step in previews['jobs']['publish-previews']['steps']}
+    steps = {step['id']: step for step in previews['jobs']['publish-previews']['steps'] if 'id' in step}
     upstream = 'Living-Proof-Labs/living-proof-labs.github.io/.github/actions/'
     resolver_prefix = f'{upstream}resolve-latest-release@'
     resolver = steps['release']['uses']
