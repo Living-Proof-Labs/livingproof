@@ -23,6 +23,8 @@ RUN --mount=type=bind,source=.,target=/tmp/gazebo-apt/tools \
     LPL_APT_INSTALL_TIMEOUT="${LPL_APT_DEADLINE}" \
     bash /tmp/gazebo-apt/tools/install-gazebo-apt.sh
 # Install the Gazebo adapter locked in uv.lock, only into this image variant.
+# Use the locked version and hash from the package index so provenance records
+# the adapter as part of the image.
 # Enable system site packages to expose gz.math7 and gz.sim8 while /opt/livingproof
 # keeps precedence over Ubuntu's older protobuf package.
 RUN --mount=type=bind,source=gazebo-requirements.txt,target=/tmp/gazebo-requirements.txt \
