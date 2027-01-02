@@ -231,7 +231,12 @@ def adapter_requirements(lock_path=ROOT / "uv.lock"):
             "Invalid livingproof-sim-gazebo wheel URL in uv.lock")
     require(re.fullmatch(r"sha256:[0-9a-f]{64}", digest) is not None,
             "Invalid livingproof-sim-gazebo wheel hash in uv.lock")
-    return f"livingproof-sim-gazebo @ {url} --hash={digest}" + "\n"
+    # Install by version from the package index, like the base image. A direct URL
+    # writes direct_url.json, which the verifier reports as a runtime installation.
+    version = packages[0].get("version", "")
+    require(isinstance(version, str) and re.fullmatch(r"[0-9][A-Za-z0-9.!+_-]*", version),
+            "Invalid livingproof-sim-gazebo version in uv.lock")
+    return f"livingproof-sim-gazebo=={version} --hash={digest}" + "\n"
 
 
 def verify_image(
@@ -282,7 +287,7 @@ def verify_image(
         'v = m.version("livingproof"); '
         'assert v == os.environ["EXPECTED_VERSION"], (v, os.environ["EXPECTED_VERSION"]); '
         'print("livingproof", v)\'\n'
-        "/opt/livingproof/bin/python <<'PY'\nimport importlib.metadata as m, google.protobuf, gz.math7, gz.sim8\nfrom livingproof_sim import ControlledSimulator, load_sim\nsim = load_sim('gazebo')\nassert not google.protobuf.__version__.startswith('3.'), google.protobuf.__version__\nassert type(sim).__name__ == 'GazeboSimulator', type(sim)\nassert isinstance(sim, ControlledSimulator)\nprint('livingproof-sim-gazebo', m.version('livingproof-sim-gazebo'))\nPY\n"
+        "/opt/livingproof/bin/python <<'PY'\nimport importlib.metadata as m, google.protobuf, gz.math7, gz.sim8\nfrom livingproof_sim import ControlledSimulator, load_sim\nsim = load_sim('gazebo')\nassert not google.protobuf.__version__.startswith('3.'), google.protobuf.__version__\nassert type(sim).__name__ == 'GazeboSimulator', type(sim)\nassert isinstance(sim, ControlledSimulator)\nassert m.distribution('livingproof-sim-gazebo').read_text('direct_url.json') is None, 'Gazebo adapter must be recorded as part of the image'\nprint('livingproof-sim-gazebo', m.version('livingproof-sim-gazebo'))\nPY\n"
         "livingproof --help >/dev/null\n"
         '/usr/bin/python3 -c \'import gz.math7, gz.sim8; print("gz.math7", gz.math7.__file__); '
         'print("gz.sim8", gz.sim8.__file__)\'\n'

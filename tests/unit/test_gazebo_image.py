@@ -678,7 +678,7 @@ def test_adapter_requirements_use_locked_wheel(tmp_path):
         f'wheels = [{{ url = "{url}", hash = "{digest}" }}]\n'
     )
     lock.write_text(content, encoding="utf-8")
-    assert gazebo_image.adapter_requirements(lock) == f"livingproof-sim-gazebo @ {url} --hash={digest}\n"
+    assert gazebo_image.adapter_requirements(lock) == f"livingproof-sim-gazebo==2.11.0 --hash={digest}\n"
 
     lock.write_text(content.replace(digest, "sha256:bad"), encoding="utf-8")
     with pytest.raises(ValueError, match="wheel hash"):
@@ -754,3 +754,119 @@ def test_gazebo_probe_loads_simulator_despite_unrelated_system_metadata(tmp_path
     (modules / "gz" / "sim8.py").unlink()
     result = run()
     assert result.returncode != 0
+
+
+def test_gazebo_adapter_install_records_image_package(tmp_path):
+    import hashlib
+    import importlib.metadata
+    import importlib.util
+    import zipfile
+
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+    info = "livingproof_sim_gazebo-9.8.7.dist-info"
+    wheel = wheels / "livingproof_sim_gazebo-9.8.7-py3-none-any.whl"
+    contents = {
+        "gazebo_adapter_probe.py": "VALUE = 1\n",
+        info + "/METADATA": "Metadata-Version: 2.1\nName: livingproof-sim-gazebo\nVersion: 9.8.7\n",
+        info + "/WHEEL": "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+    }
+    record = "".join(name + ",,\n" for name in contents) + info + "/RECORD,,\n"
+    contents[info + "/RECORD"] = record
+    with zipfile.ZipFile(wheel, "w") as archive:
+        for name, content in contents.items():
+            archive.writestr(name, content)
+
+    lock = tmp_path / "uv.lock"
+    digest = "sha256:" + hashlib.sha256(wheel.read_bytes()).hexdigest()
+
+    # Unit tests run in the development virtualenv, which may not contain pip.
+    pip_python = sys.executable
+    if importlib.util.find_spec("pip") is None:
+        pip_python = "/opt/livingproof/bin/python"
+    assert Path(pip_python).is_file(), "A Python interpreter with pip is required"
+
+    def install(target, wheel_digest):
+        lock.write_text(
+            '[[package]]\nname = "livingproof-sim-gazebo"\nversion = "9.8.7"\n'
+            f'wheels = [{{ url = "https://files.pythonhosted.org/packages/example/{wheel.name}", '
+            f'hash = "{wheel_digest}" }}]\n'
+        )
+        requirements = tmp_path / "requirements.txt"
+        requirements.write_text(gazebo_image.adapter_requirements(lock))
+        # Serve the same local wheel for either installation method, without network access.
+        guard = tmp_path / "guard"
+        guard.mkdir(exist_ok=True)
+        (guard / "sitecustomize.py").write_text(
+            "import io, socket\n"
+            "from pathlib import Path\n"
+            "import pip._vendor.requests as requests\n"
+            "from pip._vendor.urllib3.response import HTTPResponse\n"
+            "def offline(*args, **kwargs):\n"
+            "    raise OSError('network disabled in test')\n"
+            "socket.socket.connect = offline\n"
+            "socket.create_connection = offline\n"
+            "def send(self, request, **kwargs):\n"
+            "    if not request.url.startswith('https://files.pythonhosted.org/'):\n"
+            "        raise OSError('unexpected URL: ' + request.url)\n"
+            f"    data = Path({str(wheel)!r}).read_bytes()\n"
+            "    response = requests.Response()\n"
+            "    response.status_code = 200\n"
+            "    response._content = data\n"
+            "    response.headers['Content-Length'] = str(len(data))\n"
+            "    response.url = request.url\n"
+            "    response.request = request\n"
+            "    response.raw = HTTPResponse(body=io.BytesIO(data), headers=response.headers, preload_content=False)\n"
+            "    return response\n"
+            "requests.Session.send = send\n"
+        )
+        return subprocess.run(
+            [
+                pip_python, "-m", "pip", "install", "--disable-pip-version-check",
+                "--no-cache-dir", "--no-deps", "--only-binary=:all:", "--require-hashes",
+                "--no-index", "--find-links", str(wheels), "--target", str(target),
+                "-r", str(requirements), "--retries", "0",
+            ],
+            env={
+                "PATH": "/usr/bin:/bin",
+                "PYTHONPATH": str(guard),
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "PIP_CONFIG_FILE": "/dev/null",
+            },
+            capture_output=True,
+            text=True,
+        )
+
+    target = tmp_path / "installed"
+    result = install(target, digest)
+    assert result.returncode == 0, result.stdout + result.stderr
+    dist = next(d for d in importlib.metadata.distributions(path=[str(target)])
+                if d.metadata["Name"] == "livingproof-sim-gazebo")
+    assert dist.version == "9.8.7"
+    assert dist.read_text("direct_url.json") is None
+
+    bad = install(tmp_path / "bad", "sha256:" + "0" * 64)
+    assert bad.returncode != 0
+    assert "DO NOT MATCH THE HASHES" in bad.stderr
+
+    probe = []
+
+    def runner(cmd, **kwargs):
+        probe.append(cmd)
+        return subprocess.CompletedProcess(
+            cmd, 0,
+            stdout=_inspect_payload() if cmd[:3] == ["docker", "image", "inspect"] else "",
+            stderr="",
+        )
+
+    gazebo_image.verify_image("livingproof-gazebo:test", "17.4.0", AMD64_DEV, runner=runner)
+    checks = [line for line in probe[1][-1].splitlines() if "direct_url.json" in line]
+    assert len(checks) == 1
+    code = "import importlib.metadata, sys\n" \
+           "m = type('M', (), {'distribution': staticmethod(lambda name: next(iter(importlib.metadata.distributions(path=[sys.argv[1]]))))})\n" \
+           + checks[0]
+    def check():
+        return subprocess.run([sys.executable, "-c", code, str(target)], capture_output=True, text=True)
+    assert check().returncode == 0
+    (target / info / "direct_url.json").write_text('{"url":"file:///tmp/override.whl"}')
+    assert check().returncode != 0
