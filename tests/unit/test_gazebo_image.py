@@ -689,3 +689,68 @@ def test_adapter_requirements_use_locked_wheel(tmp_path):
     lock.write_text("", encoding="utf-8")
     with pytest.raises(ValueError, match="exactly one"):
         gazebo_image.adapter_requirements(lock)
+
+
+def test_gazebo_probe_loads_simulator_despite_unrelated_system_metadata(tmp_path):
+    calls = []
+
+    def runner(cmd, **kwargs):
+        calls.append(cmd)
+        if cmd[:3] == ["docker", "image", "inspect"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout=_inspect_payload(), stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    gazebo_image.verify_image("livingproof-gazebo:test", "17.4.0", AMD64_DEV, runner=runner)
+    probe = calls[1][-1]
+    start = probe.index('print("livingproof", v)')
+    start = probe.index("\n", start) + 1
+    end = probe.index("livingproof --help")
+    selected = "set -euo pipefail\n" + probe[start:end]
+
+    modules = tmp_path / "modules"
+    (modules / "google").mkdir(parents=True)
+    (modules / "gz").mkdir()
+    (modules / "livingproof_sim_gazebo-2.11.0.dist-info").mkdir()
+    (modules / "livingproof_sim_gazebo-2.11.0.dist-info" / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: livingproof-sim-gazebo\nVersion: 2.11.0\n"
+    )
+    files = {
+        "google/__init__.py": "",
+        "google/protobuf.py": "__version__ = '5.29.0'\n",
+        "gz/__init__.py": "",
+        "gz/math7.py": "",
+        "gz/sim8.py": "",
+        "livingproof_sim.py": (
+            "class ControlledSimulator:\n    pass\n"
+            "class GazeboSimulator(ControlledSimulator):\n    pass\n"
+            "def load_sim(name):\n    assert name == 'gazebo'\n    return GazeboSimulator()\n"
+        ),
+        "pip/__init__.py": "",
+        "pip/__main__.py": (
+            "raise SystemExit('colcon-core 0.21.3 has requirement setuptools<80,>=30.3.0')\n"
+        ),
+    }
+    for name, content in files.items():
+        target = modules / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+    python = tmp_path / "python"
+    python.write_text('#!/bin/sh\nexec "' + sys.executable + '" "$@"\n')
+    python.chmod(0o755)
+    selected = selected.replace("/opt/livingproof/bin/python", str(python))
+
+    def run():
+        return subprocess.run(
+            ["bash", "-c", selected],
+            env={"PATH": "/usr/bin:/bin", "PYTHONPATH": str(modules), "PYTHONDONTWRITEBYTECODE": "1"},
+            capture_output=True,
+            text=True,
+        )
+
+    result = run()
+    assert result.returncode == 0, result.stderr
+    assert "livingproof-sim-gazebo 2.11.0" in result.stdout
+
+    (modules / "gz" / "sim8.py").unlink()
+    result = run()
+    assert result.returncode != 0

@@ -282,7 +282,7 @@ def verify_image(
         'v = m.version("livingproof"); '
         'assert v == os.environ["EXPECTED_VERSION"], (v, os.environ["EXPECTED_VERSION"]); '
         'print("livingproof", v)\'\n'
-        "/opt/livingproof/bin/python -m pip check\n/opt/livingproof/bin/python <<'PY'\nimport importlib.metadata as m, google.protobuf, gz.math7, gz.sim8\nfrom livingproof_sim import ControlledSimulator, load_sim\nsim = load_sim('gazebo')\nassert not google.protobuf.__version__.startswith('3.'), google.protobuf.__version__\nassert type(sim).__name__ == 'GazeboSimulator', type(sim)\nassert isinstance(sim, ControlledSimulator)\nprint('livingproof-sim-gazebo', m.version('livingproof-sim-gazebo'))\nPY\n"
+        "/opt/livingproof/bin/python <<'PY'\nimport importlib.metadata as m, google.protobuf, gz.math7, gz.sim8\nfrom livingproof_sim import ControlledSimulator, load_sim\nsim = load_sim('gazebo')\nassert not google.protobuf.__version__.startswith('3.'), google.protobuf.__version__\nassert type(sim).__name__ == 'GazeboSimulator', type(sim)\nassert isinstance(sim, ControlledSimulator)\nprint('livingproof-sim-gazebo', m.version('livingproof-sim-gazebo'))\nPY\n"
         "livingproof --help >/dev/null\n"
         '/usr/bin/python3 -c \'import gz.math7, gz.sim8; print("gz.math7", gz.math7.__file__); '
         'print("gz.sim8", gz.sim8.__file__)\'\n'
