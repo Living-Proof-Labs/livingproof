@@ -787,15 +787,31 @@ def test_gazebo_adapter_install_records_image_package(tmp_path):
         )
         requirements = tmp_path / "requirements.txt"
         requirements.write_text(gazebo_image.adapter_requirements(lock))
-        # Any direct download from the file host is unavailable in this offline test.
+        # Serve the same local wheel for either installation method, without network access.
         guard = tmp_path / "guard"
         guard.mkdir(exist_ok=True)
         (guard / "sitecustomize.py").write_text(
-            "import socket\n"
+            "import io, socket\n"
+            "from pathlib import Path\n"
+            "import pip._vendor.requests as requests\n"
+            "from pip._vendor.urllib3.response import HTTPResponse\n"
             "def offline(*args, **kwargs):\n"
             "    raise OSError('network disabled in test')\n"
             "socket.socket.connect = offline\n"
             "socket.create_connection = offline\n"
+            "def send(self, request, **kwargs):\n"
+            "    if not request.url.startswith('https://files.pythonhosted.org/'):\n"
+            "        raise OSError('unexpected URL: ' + request.url)\n"
+            f"    data = Path({str(wheel)!r}).read_bytes()\n"
+            "    response = requests.Response()\n"
+            "    response.status_code = 200\n"
+            "    response._content = data\n"
+            "    response.headers['Content-Length'] = str(len(data))\n"
+            "    response.url = request.url\n"
+            "    response.request = request\n"
+            "    response.raw = HTTPResponse(body=io.BytesIO(data), headers=response.headers, preload_content=False)\n"
+            "    return response\n"
+            "requests.Session.send = send\n"
         )
         return subprocess.run(
             [
