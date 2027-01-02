@@ -8,3 +8,4 @@ downloaded/
 
 src/livingproof/_build_provenance.json
 .build-ca.*
+docker/gazebo/gazebo-requirements.txt

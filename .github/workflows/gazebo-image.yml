@@ -10,6 +10,8 @@ on:
   pull_request:
     paths:
       - 'docker/gazebo/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
       - 'tools/gazebo_image.py'
       - 'tools/published_image.py'
       - 'tools/pypi_handoff.py'
@@ -121,6 +123,8 @@ jobs:
           persist-credentials: false
       - name: Pull digest-pinned development base image
         run: docker pull --platform "$PLATFORM" "$BASE_IMAGE"
+      - name: Export locked Gazebo adapter requirement
+        run: python3 -m tools.gazebo_image adapter-requirements --output docker/gazebo/gazebo-requirements.txt
       - name: Build Gazebo image
         run: |
           set -euo pipefail
@@ -204,6 +208,8 @@ jobs:
           python3 -m tools.gazebo_image check-absent --image "$IMAGE_REPO:$VERSION"
       - name: Pull digest-pinned development base image
         run: docker pull --platform "$PLATFORM" "$BASE_IMAGE"
+      - name: Export locked Gazebo adapter requirement
+        run: python3 -m tools.gazebo_image adapter-requirements --output docker/gazebo/gazebo-requirements.txt
       - name: Build Gazebo image
         run: |
           set -euo pipefail

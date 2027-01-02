@@ -667,3 +667,25 @@ def test_gazebo_apt_deadline_fits_within_workflow_timeout():
     for job_name in ("build-pr", "publish-arch"):
         timeout_seconds = workflow["jobs"][job_name]["timeout-minutes"] * 60
         assert timeout_seconds - deadline >= 900, (job_name, timeout_seconds, deadline)
+
+
+def test_adapter_requirements_use_locked_wheel(tmp_path):
+    lock = tmp_path / "uv.lock"
+    url = "https://files.pythonhosted.org/packages/example/livingproof_sim_gazebo-2.11.0-py3-none-any.whl"
+    digest = "sha256:" + "a" * 64
+    content = (
+        '[[package]]\nname = "livingproof-sim-gazebo"\nversion = "2.11.0"\n'
+        f'wheels = [{{ url = "{url}", hash = "{digest}" }}]\n'
+    )
+    lock.write_text(content, encoding="utf-8")
+    assert gazebo_image.adapter_requirements(lock) == f"livingproof-sim-gazebo @ {url} --hash={digest}\n"
+
+    lock.write_text(content.replace(digest, "sha256:bad"), encoding="utf-8")
+    with pytest.raises(ValueError, match="wheel hash"):
+        gazebo_image.adapter_requirements(lock)
+    lock.write_text(content.replace("https://files.pythonhosted.org/", "https://example.com/"), encoding="utf-8")
+    with pytest.raises(ValueError, match="wheel URL"):
+        gazebo_image.adapter_requirements(lock)
+    lock.write_text("", encoding="utf-8")
+    with pytest.raises(ValueError, match="exactly one"):
+        gazebo_image.adapter_requirements(lock)

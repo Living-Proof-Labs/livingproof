@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tomllib
 
 from tools.published_image import (
     CONSUMPTION,
@@ -216,6 +217,23 @@ def check_absent(image_ref, runner=subprocess.run):
     raise ValueError(f"Could not confirm tag absence for {image_ref}: {combined}")
 
 
+def adapter_requirements(lock_path=ROOT / "uv.lock"):
+    """Return the locked Gazebo adapter wheel and its hash for the image build."""
+    with Path(lock_path).open("rb") as stream:
+        lock = tomllib.load(stream)
+    packages = [p for p in lock.get("package", []) if p.get("name") == "livingproof-sim-gazebo"]
+    require(len(packages) == 1, "uv.lock must contain exactly one livingproof-sim-gazebo package")
+    wheels = packages[0].get("wheels", [])
+    require(len(wheels) == 1, "livingproof-sim-gazebo must have exactly one locked wheel")
+    url = wheels[0].get("url", "")
+    digest = wheels[0].get("hash", "")
+    require(url.startswith("https://files.pythonhosted.org/") and url.endswith(".whl"),
+            "Invalid livingproof-sim-gazebo wheel URL in uv.lock")
+    require(re.fullmatch(r"sha256:[0-9a-f]{64}", digest) is not None,
+            "Invalid livingproof-sim-gazebo wheel hash in uv.lock")
+    return f"livingproof-sim-gazebo @ {url} --hash={digest}" + "\n"
+
+
 def verify_image(
     image_ref,
     expected_version,
@@ -264,6 +282,7 @@ def verify_image(
         'v = m.version("livingproof"); '
         'assert v == os.environ["EXPECTED_VERSION"], (v, os.environ["EXPECTED_VERSION"]); '
         'print("livingproof", v)\'\n'
+        "/opt/livingproof/bin/python -m pip check\n/opt/livingproof/bin/python <<'PY'\nimport importlib.metadata as m, google.protobuf, gz.math7, gz.sim8\nfrom livingproof_sim import ControlledSimulator, load_sim\nsim = load_sim('gazebo')\nassert not google.protobuf.__version__.startswith('3.'), google.protobuf.__version__\nassert type(sim).__name__ == 'GazeboSimulator', type(sim)\nassert isinstance(sim, ControlledSimulator)\nprint('livingproof-sim-gazebo', m.version('livingproof-sim-gazebo'))\nPY\n"
         "livingproof --help >/dev/null\n"
         '/usr/bin/python3 -c \'import gz.math7, gz.sim8; print("gz.math7", gz.math7.__file__); '
         'print("gz.sim8", gz.sim8.__file__)\'\n'
@@ -377,6 +396,8 @@ def main():
     absent_parser.add_argument("--image", required=True)
     manifest_parser = sub.add_parser("verify-manifest")
     manifest_parser.add_argument("--image", required=True)
+    requirements_parser = sub.add_parser("adapter-requirements")
+    requirements_parser.add_argument("--output", required=True)
     verify_parser = sub.add_parser("verify")
     verify_parser.add_argument("--image", required=True)
     verify_parser.add_argument("--version", required=True)
@@ -411,6 +432,8 @@ def main():
             values = resolve_release_tag(args.tag)
             _write_github_output(values)
             print(json.dumps(values, indent=2))
+        elif args.command == "adapter-requirements":
+            Path(args.output).write_text(adapter_requirements(), encoding="utf-8")
         elif args.command == "check-absent":
             check_absent(args.image)
         elif args.command == "verify-manifest":
