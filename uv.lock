@@ -357,7 +357,7 @@ image = [
 
 [[package]]
 name = "livingproof-booster-t1"
-version = "4.7.6"
+version = "5.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-health" },
@@ -365,9 +365,9 @@ dependencies = [
     { name = "numpy" },
     { name = "onnxruntime" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/94/dd/20878512c8a8980e67b09ad0bf8b09ceadab86d635195f5e253f12a2c253/livingproof_booster_t1-4.7.6.tar.gz", hash = "sha256:ee48b62b2a6858ceb6487328e2ddf4c96f3eb68df967f7eb19ab2dead5fe2ec3", size = 7863314, upload-time = "2027-01-01T18:39:36.246Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/06/a0/ea8041fcc1f871e8adb23c79e998c5b32317016b88555ef6580651aa1931/livingproof_booster_t1-5.0.1.tar.gz", hash = "sha256:dcc2ef2ab8751fb3c8fdaf0454970893e41036e23705cfb0ba63a597b0d032a4", size = 7863423, upload-time = "2027-01-02T07:23:15.876Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/64/dc/2484e7dcf3af907090a784ca1afdf51d4719a15b5a67873b7345e9746c10/livingproof_booster_t1-4.7.6-py3-none-any.whl", hash = "sha256:cc8e7df53109a86323a661c3b13fd62c787bf4ec6fa91ac4f85198cc42a0ccc3", size = 7615649, upload-time = "2027-01-01T18:39:34.153Z" },
+    { url = "https://files.pythonhosted.org/packages/69/c8/f21e0d5abbc2e8ce653e5894b5fe3e4b451bb70bc06a6c64e3679e28874b/livingproof_booster_t1-5.0.1-py3-none-any.whl", hash = "sha256:6437e366e877347c9a87712a76756e58803406e2ec8bb8b65b40efcb901699b7", size = 7615650, upload-time = "2027-01-02T07:23:13.992Z" },
 ]
 
 [[package]]
@@ -390,15 +390,15 @@ wheels = [
 
 [[package]]
 name = "livingproof-evaluator-health"
-version = "2.3.59"
+version = "2.3.61"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-common" },
     { name = "livingproof-health" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9c/74/473819af6aad2bb41a6e1f2ce9748c975e287f0edc2bf53a138ae9f17915/livingproof_evaluator_health-2.3.59.tar.gz", hash = "sha256:9f775698547b18295073ac30e0af119ed2b2c41766b19ba11555000c3a9a06b8", size = 8659769, upload-time = "2027-01-02T04:55:28.584Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ff/c2/77e5978e8b35174694e1e45b064c5cd17cf5e6017a1da4a6a0ee9ee0c93e/livingproof_evaluator_health-2.3.61.tar.gz", hash = "sha256:ebba71d91935f1ab35b6c97d84698e89e3c3c4f9ae9f9c89ff1015e167573ce4", size = 8659580, upload-time = "2027-01-02T07:39:03.04Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0f/b8/d08c2ec12140c4cab47e2ad8fe81925d4197e6b25a2ab7c493a7a5c37639/livingproof_evaluator_health-2.3.59-py3-none-any.whl", hash = "sha256:639b7ed5b9c4a719fca626f886765c527f21f054509f9d2b3aad1d744ec8e2cd", size = 84649, upload-time = "2027-01-02T04:55:27.125Z" },
+    { url = "https://files.pythonhosted.org/packages/5a/ef/fd78039d441b27260b5b0227456f98ebdf2756a47e298ace448d8e371584/livingproof_evaluator_health-2.3.61-py3-none-any.whl", hash = "sha256:4451d93903d397ff5b98a252a69703a678d8b53a98b9f0893bb6860c3d52973a", size = 84646, upload-time = "2027-01-02T07:39:01.337Z" },
 ]
 
 [[package]]
@@ -568,7 +568,7 @@ media = [
 
 [[package]]
 name = "livingproof-unitree-g1"
-version = "5.7.6"
+version = "6.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-health" },
@@ -576,14 +576,14 @@ dependencies = [
     { name = "numpy" },
     { name = "onnxruntime" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fc/20/68061fd1b8ac168952b308dc3452dd309e28baf576ebf78897f598624773/livingproof_unitree_g1-5.7.6.tar.gz", hash = "sha256:1df04f1f866406e823f05be82a8f7e9fd655532ab28fcbc0da71e9f2d995b652", size = 9705569, upload-time = "2027-01-01T19:40:52.89Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/37/1f/18df20bbe15d4d00d689aaa21015048e5924c4fd37a0e489d0d54e5989d0/livingproof_unitree_g1-6.0.1.tar.gz", hash = "sha256:dad73e905767fec62fb1013a3024168d10ed66776544abfccc9432097b2c1c36", size = 9705576, upload-time = "2027-01-02T07:25:01.183Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e3/f7/119fe5b2e6a1e91e9115c070f0b59259ee72aafc654dc8ffce7602f46798/livingproof_unitree_g1-5.7.6-py3-none-any.whl", hash = "sha256:060b2d62647fab6d123b9dc5b0356f2d8addb19ba479b58b18218987b1abb078", size = 9716153, upload-time = "2027-01-01T19:40:50.716Z" },
+    { url = "https://files.pythonhosted.org/packages/3d/84/ae44213897bca6b9d8713876ed0a45de22171c65b5346da41e6fe157340a/livingproof_unitree_g1-6.0.1-py3-none-any.whl", hash = "sha256:d5f23c91146feb49e3e3b4454f52f88fe5acb847c2bf201d40792bb6e901dbe1", size = 9716154, upload-time = "2027-01-02T07:24:59.102Z" },
 ]
 
 [[package]]
 name = "livingproof-unitree-go1"
-version = "4.7.6"
+version = "5.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "livingproof-health" },
@@ -591,9 +591,9 @@ dependencies = [
     { name = "numpy" },
     { name = "onnxruntime" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e9/03/b7c254be90f023be65ee85c0a3df6f520f0000684e4adbf6163eacf3f2b3/livingproof_unitree_go1-4.7.6.tar.gz", hash = "sha256:4a3bde32d716302fd31be2c02ca16f9a20bb8ba764ed19c68b29513e89c19329", size = 4278044, upload-time = "2027-01-01T19:25:58.702Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2e/48/a9e46b9eb2f1c570c8315b6d26109b4cb95419da9278572341beb3822c50/livingproof_unitree_go1-5.0.1.tar.gz", hash = "sha256:ac7b04f43deeb42bdc3f6932b1568fc31077afd120ffeaac249a1b10110982c8", size = 4278164, upload-time = "2027-01-02T07:25:00.756Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cf/d7/cc2811cffc89baab4be943f81aefca1ff5237a17b8734559a55f67ceff30/livingproof_unitree_go1-4.7.6-py3-none-any.whl", hash = "sha256:942386c72e8539f1de373a79adb958b3d1fc8567ba11fe334e8f0f3afdee82d1", size = 4077404, upload-time = "2027-01-01T19:25:56.666Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/d2/efff3d914fb29d2ec4e931e54d2ab03d6aea2df7448a7db80dc988a16a2b/livingproof_unitree_go1-5.0.1-py3-none-any.whl", hash = "sha256:0b03edee9c7c0184dc118afbb293e9eea7e2b020bc451e7fa539fc3f5340a6de", size = 4077397, upload-time = "2027-01-02T07:24:59.072Z" },
 ]
 
 [[package]]
