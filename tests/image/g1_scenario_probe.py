@@ -22,7 +22,7 @@ import livingproof_scenario_parameters
 
 G1_ROOT = Path(os.environ["LIVINGPROOF_UNITREE_G1_ROOT"])
 # livingproof-evaluator-scenario's own descriptor (livingproof-evaluator.json), without its media step.
-# Its catalog roots are conditional: a scenario on its own world (walk-hallway 0.2.0) is graded
+# Its catalog roots are conditional: a scenario on its own world (walk-hallway 0.3.0) is graded
 # through them, and the verifier fills them from the trial's specs_root and worlds_root.
 SCENARIO = {
     "format": "livingproof-evaluator-implementation/1",
@@ -51,8 +51,8 @@ shutil.copyfile(
     Path(livingproof_scenario_parameters.__file__).parent / "scenarios" / "walk-hallway" / "parameters.json",
     work / "specs" / "specs" / "scenarios" / "walk-hallway" / "parameters.json",
 )
-(work / "worlds" / "worlds" / "hallway-open" / "0.2.0").mkdir(parents=True)
-shutil.copyfile(work / "hallway-open.json", work / "worlds" / "worlds" / "hallway-open" / "0.2.0" / "world.json")
+(work / "worlds" / "worlds" / "hallway-open" / "0.9.0").mkdir(parents=True)
+shutil.copyfile(work / "hallway-open.json", work / "worlds" / "worlds" / "hallway-open" / "0.9.0" / "world.json")
 (work / "scenario.json").write_text(json.dumps(SCENARIO))
 # argv[2], when given, is a JSON object of trial keys (duration_s, command) to run instead of the
 # default one-second walk.
@@ -73,7 +73,7 @@ trial_extra = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
 done = subprocess.run(
     ["/opt/livingproof/bin/livingproof-verifier", "run", "--config", str(work / "config.json"),
      "--output", str(work / "out"), "--robot", "g1", "--sim", "mujoco",
-     "--scenario", "walk-hallway@0.2.0"],
+     "--scenario", "walk-hallway@0.3.0"],
     capture_output=True, text=True, cwd=work,
     env={**os.environ, "HOME": str(work), "MUJOCO_GL": "egl", "PYOPENGL_PLATFORM": "egl"},
 )

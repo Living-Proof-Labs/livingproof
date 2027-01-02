@@ -280,18 +280,25 @@ def _hallway():
     return base64.b64encode((ROOT / 'tests/image/fixtures/hallway-open.json').read_bytes()).decode()
 
 
+def _hallway_0_9_0():
+    return base64.b64encode(
+        (ROOT / 'tests/image/fixtures/hallway-open-0.9.0.json').read_bytes()
+    ).decode()
+
+
 def test_the_g1_robot_walks_the_hallway_scenario_and_the_scenario_evaluator_grades_it():
     """G1 walks the walk-hallway scenario in the image's MuJoCo simulator, and the image's
     scenario evaluator grades the trial the verifier recorded.
 
     The trial is cut to one second, so the exit is not reached: G1 must walk forward and stay
     up, and the lateral, wall and fall steps are graded from the recorded limits. The scenario is
-    walk-hallway 0.2.0, which livingproof-scenario-parameters 5 provides and 4 does not, on the
-    bounded hallway-open 0.2.0 world; the evaluator grades it through the catalog roots the trial
-    names, which evaluator-scenario 1 ignored for walk-hallway (INCONCLUSIVE, whatever G1 did).
-    G1 4.x stops the run (its observation has targets, which livingproof-robot 2 refuses).
+    walk-hallway 0.3.0 (livingproof-scenario-parameters 6) on the supported finish-line
+    hallway-open 0.9.0 world (world contract 0.6.0); the evaluator grades it through the catalog
+    roots the trial names, which evaluator-scenario 1 ignored for walk-hallway (INCONCLUSIVE,
+    whatever G1 did). G1 4.x stops the run (its observation has targets, which livingproof-robot
+    2 refuses).
     """
-    found = _probe('g1_scenario_probe.py', _hallway())
+    found = _probe('g1_scenario_probe.py', _hallway_0_9_0())
     assert (found['code'], found.get('outcome'), found.get('end')) == (0, 'PASS', 'time_limit'), found
     # The config sets no trial.name, so the verifier names the trial after its scenario, robot
     # and sim (livingproof-verifier 20.11.0), with an x hash for the trial's duration and profile files.
@@ -309,12 +316,12 @@ def test_the_g1_hallway_trial_starts_at_the_scenarios_start_place():
     """The image's verifier passes the scenario's start place to the simulator setup, and the
     image's MuJoCo simulator puts G1 there.
 
-    walk-hallway 0.2.0 starts at the world's spawn-entrance pose. livingproof-verifier before 20
+    walk-hallway 0.3.0 starts at the world's spawn-entrance pose. livingproof-verifier before 20
     sends no start, so the base begins at the world origin instead.
     """
-    world = json.loads((ROOT / 'tests/image/fixtures/hallway-open.json').read_text())
+    world = json.loads((ROOT / 'tests/image/fixtures/hallway-open-0.9.0.json').read_text())
     spawn, = [place['position'] for place in world['places'] if place['name'] == 'spawn-entrance']
-    found = _probe('g1_scenario_probe.py', _hallway())
+    found = _probe('g1_scenario_probe.py', _hallway_0_9_0())
     assert found['code'] == 0, found
     x, y = found['start_xy']
     assert abs(x - spawn[0]) < 0.1 and abs(y - spawn[1]) < 0.1, found
@@ -325,17 +332,17 @@ def test_the_g1_run_names_its_scenario_and_world_and_lists_their_copies():
 
     run.json has top-level scenario and world, each {id, version, sha256}. Each sha256 is the
     sha256 of the catalog file the run used (the installed walk-hallway parameters, the
-    hallway-open 0.2.0 world bytes) and equals its artifact entry's sha256 (roles x-scenario-spec
+    hallway-open 0.9.0 world bytes) and equals its artifact entry's sha256 (roles x-scenario-spec
     and x-world). A verifier before 18.0.0 writes neither, and livingproof-results before 3.2.0
     refuses them.
     """
-    found = _probe('g1_scenario_probe.py', _hallway())
+    found = _probe('g1_scenario_probe.py', _hallway_0_9_0())
     assert found['code'] == 0, found
     assert found['copies'] == found['catalog'], found
     assert found['named'] == {
-        'scenario': {'id': 'walk-hallway', 'version': '0.2.0',
+        'scenario': {'id': 'walk-hallway', 'version': '0.3.0',
                      'sha256': found['catalog']['x-scenario-spec']},
-        'world': {'id': 'hallway-open', 'version': '0.2.0',
+        'world': {'id': 'hallway-open', 'version': '0.9.0',
                   'sha256': found['catalog']['x-world']},
     }, found
 
@@ -365,8 +372,8 @@ def test_the_image_ships_the_round_trip_scenarios_in_livingproof_scenario_parame
     still resolve and retain the exact scenario and world, but must not run or grade them.
     """
     expected = {
-        'walk-hallway-turn-return@0.1.0': ('hallway-open', '0.2.0'),
-        'walk-hallway-backward-return@0.1.0': ('hallway-open', '0.2.0'),
+        'walk-hallway-turn-return@0.2.0': ('hallway-open', '0.9.0'),
+        'walk-hallway-backward-return@0.2.0': ('hallway-open', '0.9.0'),
         'walk-corner-turn-return@0.1.0': ('hallway-corner', '0.3.0'),
         'walk-corner-backward-return@0.1.0': ('hallway-corner', '0.3.0'),
     }
@@ -414,7 +421,7 @@ def test_a_trial_that_leaves_the_bounded_hallway_ends_there_and_is_graded_failed
     trial there (end left-world) instead of running on to the time limit, and the scenario
     evaluator fails the lateral-limit step. livingproof-verifier 16 and livingproof-sim-mujoco 9.1
     have no boundary ending, so the trial runs to the time limit and nothing fails."""
-    found = _probe('g1_scenario_probe.py', _hallway(),
+    found = _probe('g1_scenario_probe.py', _hallway_0_9_0(),
                    '{"duration_s": 25, "command": {"velocity_command": [0.0, 0.5, 0.0]}}')
     assert (found['code'], found.get('outcome'), found.get('end')) == (0, 'PASS', 'left-world'), found
     assert found['verdict'] == 'FAIL', found
