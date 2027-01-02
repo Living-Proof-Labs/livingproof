@@ -17,8 +17,8 @@ import livingproof_scenario_parameters
 import livingproof_worlds
 
 SCENARIOS = [
-    ("walk-hallway-turn-return@0.1.0", "hallway-open", "0.2.0"),
-    ("walk-hallway-backward-return@0.1.0", "hallway-open", "0.2.0"),
+    ("walk-hallway-turn-return@0.2.0", "hallway-open", "0.9.0"),
+    ("walk-hallway-backward-return@0.2.0", "hallway-open", "0.9.0"),
     ("walk-corner-turn-return@0.1.0", "hallway-corner", "0.3.0"),
     ("walk-corner-backward-return@0.1.0", "hallway-corner", "0.3.0"),
 ]
