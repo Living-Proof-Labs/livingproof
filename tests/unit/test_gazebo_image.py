@@ -759,6 +759,7 @@ def test_gazebo_probe_loads_simulator_despite_unrelated_system_metadata(tmp_path
 def test_gazebo_adapter_install_records_image_package(tmp_path):
     import hashlib
     import importlib.metadata
+    import importlib.util
     import zipfile
 
     wheels = tmp_path / "wheels"
@@ -778,6 +779,12 @@ def test_gazebo_adapter_install_records_image_package(tmp_path):
 
     lock = tmp_path / "uv.lock"
     digest = "sha256:" + hashlib.sha256(wheel.read_bytes()).hexdigest()
+
+    # Unit tests run in the development virtualenv, which may not contain pip.
+    pip_python = sys.executable
+    if importlib.util.find_spec("pip") is None:
+        pip_python = "/opt/livingproof/bin/python"
+    assert Path(pip_python).is_file(), "A Python interpreter with pip is required"
 
     def install(target, wheel_digest):
         lock.write_text(
@@ -815,7 +822,7 @@ def test_gazebo_adapter_install_records_image_package(tmp_path):
         )
         return subprocess.run(
             [
-                sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+                pip_python, "-m", "pip", "install", "--disable-pip-version-check",
                 "--no-cache-dir", "--no-deps", "--only-binary=:all:", "--require-hashes",
                 "--no-index", "--find-links", str(wheels), "--target", str(target),
                 "-r", str(requirements), "--retries", "0",
