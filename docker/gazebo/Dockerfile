@@ -22,4 +22,14 @@ RUN --mount=type=bind,source=.,target=/tmp/gazebo-apt/tools \
     LPL_APT_DEADLINE="${LPL_APT_DEADLINE}" \
     LPL_APT_INSTALL_TIMEOUT="${LPL_APT_DEADLINE}" \
     bash /tmp/gazebo-apt/tools/install-gazebo-apt.sh
+# Install the Gazebo adapter locked in uv.lock, only into this image variant.
+# Enable system site packages to expose gz.math7 and gz.sim8 while /opt/livingproof
+# keeps precedence over Ubuntu's older protobuf package.
+RUN --mount=type=bind,source=gazebo-requirements.txt,target=/tmp/gazebo-requirements.txt \
+    set -eu; \
+    /opt/livingproof/bin/python -m pip install --no-cache-dir --no-deps --only-binary=:all: --require-hashes -r /tmp/gazebo-requirements.txt; \
+    /opt/livingproof/bin/python -m pip check; \
+    sed -i 's/^include-system-site-packages = .*/include-system-site-packages = true/' /opt/livingproof/pyvenv.cfg; \
+    grep -q '^include-system-site-packages = true$' /opt/livingproof/pyvenv.cfg; \
+    chmod -R a+rX /opt/livingproof
 USER vscode

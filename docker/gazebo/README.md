@@ -65,7 +65,10 @@ The SHA-256 values below record the original copied files.
 ## Python environments and apt sources inside the image
 
 - `/opt/livingproof/bin/python` holds the Living Proof virtualenv inherited
-  unchanged from the development image.
+  from the development image, plus livingproof-sim-gazebo from the gazebo
+  dependency group in pyproject.toml and uv.lock. Update it with
+  uv lock --upgrade-package livingproof-sim-gazebo. The virtualenv enables
+  system site packages, while remaining first on the module search path.
 - `/usr/bin/python3` holds the system Gazebo Python bindings (`gz.math7`,
   `gz.sim8`), matching `livingproof-sim-gazebo`'s `--system-site-packages`
   installation instructions.
